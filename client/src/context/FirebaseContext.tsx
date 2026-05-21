@@ -6,7 +6,8 @@ import React, {
     useRef,
     useState,
 } from 'react';
-import { getApp, getApps, initializeApp } from '@react-native-firebase/app';
+import { getApps } from '@react-native-firebase/app';
+import auth, { FirebaseAuthTypes } from '@react-native-firebase/auth';
 import { 
     getFirestore, 
     collection, 
@@ -14,6 +15,7 @@ import {
     query, 
     where, 
     orderBy, 
+    limit,
     onSnapshot, 
     addDoc, 
     setDoc, 
@@ -21,7 +23,8 @@ import {
     writeBatch, 
     increment,
     getDocs,
-    getDoc
+    getDoc,
+    startAfter,
 } from '@react-native-firebase/firestore';
 import { 
     getDatabase, 
@@ -34,10 +37,14 @@ import {
 
 // React Native Firebase usually auto-initializes the '[DEFAULT]' app 
 // from GoogleService-Info.plist / google-services.json via native code.
-// We check for its existence before making Firebase calls.
 const isAppInitialized = getApps().length > 0;
 if (!isAppInitialized) {
     console.log('[Firebase] Default app not found yet. Ensure native initialization is configured.');
+}
+
+function logRtdbError(context: string, err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn(`[Firebase RTDB] ${context}:`, message);
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -69,6 +76,8 @@ interface FirebaseContextType {
     conversations: FirebaseConversation[];
     // Messages
     getMessages: (conversationId: string, onUpdate: (msgs: FirebaseMessage[]) => void) => () => void;
+    loadOlderMessages: (conversationId: string) => Promise<boolean>;
+    hasMoreOlderMessages: (conversationId: string) => boolean;
     // Send
     sendMessage: (
         senderId: string,
@@ -108,6 +117,35 @@ export function buildConversationId(uid1: string, uid2: string): string {
     return [uid1, uid2].sort().join('_');
 }
 
+const MESSAGES_PAGE_SIZE = 50;
+const MARK_READ_BATCH_SIZE = 450;
+
+type MessagePageState = {
+    older: FirebaseMessage[];
+    oldestDoc: any | null;
+    hasMoreOlder: boolean;
+    onUpdate: ((msgs: FirebaseMessage[]) => void) | null;
+};
+
+const messagePagesRef: { current: Map<string, MessagePageState> } = { current: new Map() };
+
+function mapMessageDocs(docs: { id: string; data: () => object }[]): FirebaseMessage[] {
+    return docs
+        .map(docSnapshot => ({
+            id: docSnapshot.id,
+            ...(docSnapshot.data() as Omit<FirebaseMessage, 'id'>),
+        }))
+        .sort((a, b) => a.createdAt - b.createdAt);
+}
+
+function emitMergedMessages(conversationId: string, latestAsc: FirebaseMessage[]) {
+    const state = messagePagesRef.current.get(conversationId);
+    if (!state?.onUpdate) return;
+    const merged = [...state.older, ...latestAsc].sort((a, b) => a.createdAt - b.createdAt);
+    const deduped = Array.from(new Map(merged.map(m => [m.id, m])).values());
+    state.onUpdate(deduped);
+}
+
 // ─────────────────────────────────────────────────────────────
 // Provider
 // ─────────────────────────────────────────────────────────────
@@ -118,19 +156,25 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
     const convoUnsubRef = useRef<(() => void) | null>(null);
     const statusListenersRef = useRef<Set<string>>(new Set());
 
-    const [isFirebaseReady, setIsFirebaseReady] = useState(false);
+    const [nativeReady, setNativeReady] = useState(false);
+    const [firebaseAuthUid, setFirebaseAuthUid] = useState<string | null>(null);
     const [db, setDb] = useState<any>(null);
     const [rtdb, setRtdb] = useState<any>(null);
 
-    // ── Pre-flight check ──────────────────────────────────────
+    const isFirebaseReady =
+        nativeReady &&
+        !!db &&
+        !!rtdb &&
+        !!currentUserId &&
+        firebaseAuthUid === currentUserId;
+
+    // ── Native Firebase app + auth state ───────────────────────
     useEffect(() => {
         try {
             if (getApps().length > 0) {
-                const firestoreInstance = getFirestore();
-                const databaseInstance = getDatabase();
-                setDb(firestoreInstance);
-                setRtdb(databaseInstance);
-                setIsFirebaseReady(true);
+                setDb(getFirestore());
+                setRtdb(getDatabase());
+                setNativeReady(true);
             } else {
                 console.log('[Firebase] App not ready yet in Provider...');
             }
@@ -139,26 +183,91 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
         }
     }, []);
 
-    // ── Real-time messages for a single conversation ──────────
-    const getMessages = useCallback((conversationId: string, onUpdate: (msgs: FirebaseMessage[]) => void) => {
-        if (!db) return () => {};
+    useEffect(() => {
+        const unsub = auth().onAuthStateChanged((user: FirebaseAuthTypes.User | null) => {
+            setFirebaseAuthUid(user?.uid ?? null);
+        });
+        return unsub;
+    }, []);
 
-        const messagesQuery = query(
-            collection(doc(db, 'conversations', conversationId), 'messages'),
-            orderBy('createdAt', 'asc')
+    // ── Real-time messages (latest page + optional older pages) ──
+    const getMessages = useCallback((conversationId: string, onUpdate: (msgs: FirebaseMessage[]) => void) => {
+        if (!isFirebaseReady || !db) return () => {};
+
+        const messagesCol = collection(doc(db, 'conversations', conversationId), 'messages');
+        const latestQuery = query(
+            messagesCol,
+            orderBy('createdAt', 'desc'),
+            limit(MESSAGES_PAGE_SIZE)
         );
 
-        const unsub = onSnapshot(messagesQuery, snapshot => {
-            const msgs: FirebaseMessage[] = snapshot.docs.map(docSnapshot => ({
-                id: docSnapshot.id,
-                ...(docSnapshot.data() as Omit<FirebaseMessage, 'id'>),
-            }));
-            onUpdate(msgs);
+        messagePagesRef.current.set(conversationId, {
+            older: [],
+            oldestDoc: null,
+            hasMoreOlder: true,
+            onUpdate,
+        });
+
+        const unsub = onSnapshot(latestQuery, snapshot => {
+            const latestAsc = mapMessageDocs(snapshot.docs as any);
+            const state = messagePagesRef.current.get(conversationId);
+            if (!state) return;
+            if (snapshot.docs.length > 0) {
+                state.oldestDoc = snapshot.docs[snapshot.docs.length - 1];
+            }
+            state.hasMoreOlder = snapshot.docs.length >= MESSAGES_PAGE_SIZE;
+            emitMergedMessages(conversationId, latestAsc);
         }, err => {
             console.error('[Firebase] messages snapshot error:', err);
         });
-        return unsub;
-    }, [db]);
+
+        return () => {
+            unsub();
+            messagePagesRef.current.delete(conversationId);
+        };
+    }, [db, isFirebaseReady]);
+
+    const loadOlderMessages = useCallback(async (conversationId: string): Promise<boolean> => {
+        if (!isFirebaseReady || !db) return false;
+        const state = messagePagesRef.current.get(conversationId);
+        if (!state?.hasMoreOlder || !state.oldestDoc) return false;
+
+        try {
+            const messagesCol = collection(doc(db, 'conversations', conversationId), 'messages');
+            const olderQuery = query(
+                messagesCol,
+                orderBy('createdAt', 'desc'),
+                startAfter(state.oldestDoc),
+                limit(MESSAGES_PAGE_SIZE)
+            );
+            const snap = await getDocs(olderQuery);
+            if (snap.empty) {
+                state.hasMoreOlder = false;
+                return false;
+            }
+
+            const pageAsc = mapMessageDocs(snap.docs as any);
+            state.older = [...pageAsc, ...state.older];
+            state.oldestDoc = snap.docs[snap.docs.length - 1];
+            state.hasMoreOlder = snap.docs.length >= MESSAGES_PAGE_SIZE;
+
+            const latestQuery = query(
+                messagesCol,
+                orderBy('createdAt', 'desc'),
+                limit(MESSAGES_PAGE_SIZE)
+            );
+            const latestSnap = await getDocs(latestQuery);
+            emitMergedMessages(conversationId, mapMessageDocs(latestSnap.docs as any));
+            return state.hasMoreOlder;
+        } catch (err) {
+            console.error('[Firebase] loadOlderMessages error:', err);
+            return false;
+        }
+    }, [db, isFirebaseReady]);
+
+    const hasMoreOlderMessages = useCallback((conversationId: string) => {
+        return messagePagesRef.current.get(conversationId)?.hasMoreOlder ?? false;
+    }, []);
 
     // ── Send a message ────────────────────────────────────────
     const sendMessage = useCallback(async (
@@ -170,9 +279,9 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
         receiverName?: string,
         receiverAvatar?: string
     ): Promise<string> => {
-        if (!db) {
-            console.error('[Firebase] sendMessage called before Firestore was ready.');
-            throw new Error('Firestore not initialized');
+        if (!isFirebaseReady || !db) {
+            console.error('[Firebase] sendMessage called before Firebase was ready.');
+            throw new Error('Firebase chat is not ready. Please try again.');
         }
 
         const convId = buildConversationId(senderId, receiverId);
@@ -212,11 +321,11 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
         }
 
         return convId;
-    }, [db]);
+    }, [db, isFirebaseReady]);
 
     // ── Mark conversation as read ─────────────────────────────
     const markConversationRead = useCallback(async (conversationId: string, userId: string) => {
-        if (!db) return;
+        if (!isFirebaseReady || !db) return;
         try {
             const convRef = doc(db, 'conversations', conversationId);
             const convoSnap = await getDoc(convRef);
@@ -227,7 +336,12 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
 
             // Mark individual messages as read (avoid read + senderId != composite index — filter in memory)
             const messagesRef = collection(convRef, 'messages');
-            const unreadQuery = query(messagesRef, where('read', '==', false));
+            const unreadQuery = query(
+                messagesRef,
+                where('read', '==', false),
+                orderBy('createdAt', 'desc'),
+                limit(100)
+            );
             const unreadSnap = await getDocs(unreadQuery);
 
             const toMark = unreadSnap.docs.filter(docSnapshot => {
@@ -236,26 +350,29 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
             });
             if (toMark.length === 0) return;
 
-            const batch = writeBatch(db);
-            toMark.forEach(docSnapshot => batch.update(docSnapshot.ref, { read: true }));
-            await batch.commit();
+            for (let i = 0; i < toMark.length; i += MARK_READ_BATCH_SIZE) {
+                const chunk = toMark.slice(i, i + MARK_READ_BATCH_SIZE);
+                const batch = writeBatch(db);
+                chunk.forEach(docSnapshot => batch.update(docSnapshot.ref, { read: true }));
+                await batch.commit();
+            }
         } catch (err) {
             console.error('[Firebase] markRead error:', err);
         }
-    }, [db]);
+    }, [db, isFirebaseReady]);
 
     // ── Online Presence (Realtime Database) ───────────────────
     const setOffline = useCallback((userId: string) => {
-        if (!userId || !rtdb) return;
+        if (!userId || !rtdb || !isFirebaseReady) return;
         set(ref(rtdb, `/status/${userId}`), { 
             online: false, 
             lastSeen: ServerValue.TIMESTAMP 
-        });
-    }, [rtdb]);
+        }).catch((err) => logRtdbError('setOffline', err));
+    }, [rtdb, isFirebaseReady]);
 
     // ── Watch a specific user's online status ─────────────────
     const watchOnlineStatus = useCallback((userId: string) => {
-        if (!userId || !rtdb || statusListenersRef.current.has(userId)) return;
+        if (!userId || !rtdb || !isFirebaseReady || statusListenersRef.current.has(userId)) return;
 
         statusListenersRef.current.add(userId);
         const userStatusRef = ref(rtdb, `/status/${userId}`);
@@ -265,33 +382,37 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
                 ...prev,
                 [userId]: val?.online === true,
             }));
-        });
-    }, [rtdb]);
+        }, (err) => logRtdbError(`watchOnlineStatus/${userId}`, err));
+    }, [rtdb, isFirebaseReady]);
 
     const watchUserPresence = watchOnlineStatus;
 
     // ── Typing Indicators (Realtime Database) ─────────────────
     const setTyping = useCallback((conversationId: string, userId: string, isTyping: boolean) => {
-        if (!rtdb) return;
-        set(ref(rtdb, `/typing/${conversationId}/${userId}`), isTyping);
-    }, [rtdb]);
+        if (!rtdb || !isFirebaseReady) return;
+        set(ref(rtdb, `/typing/${conversationId}/${userId}`), isTyping).catch((err) =>
+            logRtdbError('setTyping', err)
+        );
+    }, [rtdb, isFirebaseReady]);
 
     const getTypingStatus = useCallback(
         (conversationId: string, otherUserId: string, onUpdate: (isTyping: boolean) => void) => {
-            if (!rtdb) return () => {};
+            if (!rtdb || !isFirebaseReady) return () => {};
             const typingRef = ref(rtdb, `/typing/${conversationId}/${otherUserId}`);
             return onValue(typingRef, snapshot => {
                 onUpdate(!!snapshot.val());
-            });
+            }, (err) => logRtdbError('getTypingStatus', err));
         },
-        [rtdb]
+        [rtdb, isFirebaseReady]
     );
 
     const registerTypingOnDisconnect = useCallback((conversationId: string, userId: string) => {
-        if (!rtdb) return;
+        if (!rtdb || !isFirebaseReady) return;
         const typingRef = ref(rtdb, `/typing/${conversationId}/${userId}`);
-        void onDisconnect(typingRef).set(false);
-    }, [rtdb]);
+        onDisconnect(typingRef)
+            .set(false)
+            .catch((err) => logRtdbError('registerTypingOnDisconnect', err));
+    }, [rtdb, isFirebaseReady]);
 
     // ── Subscribe to this user's conversations ────────────────
     const subscribeToConversations = useCallback((userId: string) => {
@@ -308,6 +429,7 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
         const convosQuery = query(
             collection(db, 'conversations'),
             where('participants', 'array-contains', userId),
+            limit(50),
         );
 
         const unsub = onSnapshot(convosQuery, snapshot => {
@@ -326,7 +448,7 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
 
     // Single .info/connected listener: set RTDB presence when connected, clear on logout/user switch
     useEffect(() => {
-        if (!rtdb || !currentUserId) return;
+        if (!isFirebaseReady || !rtdb || !currentUserId) return;
 
         const userStatusRef = ref(rtdb, `/status/${currentUserId}`);
         const connectedRef = ref(rtdb, '.info/connected');
@@ -339,22 +461,23 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
                     online: false,
                     lastSeen: ServerValue.TIMESTAMP,
                 })
-                .then(() => {
+                .then(() =>
                     set(userStatusRef, {
                         online: true,
                         lastSeen: ServerValue.TIMESTAMP,
-                    });
-                });
-        });
+                    })
+                )
+                .catch((err) => logRtdbError('presence onDisconnect/set', err));
+        }, (err) => logRtdbError('connected listener', err));
 
         return () => {
             unsub();
             set(ref(rtdb, `/status/${currentUserId}`), {
                 online: false,
                 lastSeen: ServerValue.TIMESTAMP,
-            });
+            }).catch((err) => logRtdbError('presence cleanup', err));
         };
-    }, [rtdb, currentUserId]);
+    }, [rtdb, currentUserId, isFirebaseReady]);
 
     // Resubscribe when the current user changes (login/logout)
     useEffect(() => {
@@ -362,30 +485,21 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
             subscribeToConversations(currentUserId);
         } else {
             // Signed out — clear
-            if (currentUserId === null) {
-                // Clear state
-                if (convoUnsubRef.current) convoUnsubRef.current();
-                convoUnsubRef.current = null;
-                setConversations([]);
-                setOnlineUsers({});
-            }
+            if (convoUnsubRef.current) convoUnsubRef.current();
+            convoUnsubRef.current = null;
+            setConversations([]);
+            setOnlineUsers({});
+            statusListenersRef.current.clear();
         }
     }, [currentUserId, isFirebaseReady, subscribeToConversations]);
-
-    // Watch online status for all conversation participants
-    useEffect(() => {
-        conversations.forEach(conv => {
-            conv.participants.forEach(uid => {
-                if (uid !== currentUserId) watchOnlineStatus(uid);
-            });
-        });
-    }, [conversations, currentUserId, watchOnlineStatus]);
 
     return (
         <FirebaseContext.Provider
             value={{
                 conversations,
                 getMessages,
+                loadOlderMessages,
+                hasMoreOlderMessages,
                 sendMessage,
                 setOffline,
                 onlineUsers,

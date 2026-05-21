@@ -26,10 +26,22 @@ export default function SearchMessages() {
     const { conversations } = useFirebase();
     const { user, blockedUserIds, fetchAllUsers } = useApp();
     const [allUsers, setAllUsers] = useState<any[]>([]);
+    const [debouncedQuery, setDebouncedQuery] = React.useState("");
 
     React.useEffect(() => {
-        fetchAllUsers().then(setAllUsers).catch(() => {});
-    }, [fetchAllUsers]);
+        const t = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 220);
+        return () => clearTimeout(t);
+    }, [searchQuery]);
+
+    React.useEffect(() => {
+        if (debouncedQuery.length < 2) {
+            setAllUsers([]);
+            return;
+        }
+        fetchAllUsers(debouncedQuery)
+            .then(({ items }) => setAllUsers(items))
+            .catch(() => setAllUsers([]));
+    }, [debouncedQuery, fetchAllUsers]);
 
     const userMap = React.useMemo(() => {
         const map: Record<string, any> = {};

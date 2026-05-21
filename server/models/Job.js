@@ -19,4 +19,7 @@ const jobSchema = new mongoose.Schema({
     status: { type: String, enum: ['open', 'pending', 'closed'], default: 'open' }
 });
 
+jobSchema.index({ postedAt: -1 });
+jobSchema.index({ clientId: 1, postedAt: -1 });
+
 module.exports = mongoose.model('Job', jobSchema);

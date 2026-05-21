@@ -88,6 +88,9 @@ const userSchema = new mongoose.Schema({
     createdAt: { type: Date, default: Date.now }
 });
 
+userSchema.index({ name: 1 });
+userSchema.index({ createdAt: -1 });
+
 // Hash password before saving
 userSchema.pre('save', async function () {
     console.log('User pre-save hook triggered. Modified password:', this.isModified('password'));

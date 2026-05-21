@@ -5,17 +5,16 @@ const Application = require('../models/Application');
 const { protect, optionalAuth } = require('../middleware/authMiddleware');
 const { getBlockedUserIdsFor } = require('../utils/blocking');
 const { trackReferralEvent } = require('../utils/referralService');
+const { parseLimit, buildCursorFilter } = require('../utils/pagination');
 
-// @desc    Get all jobs
-// @route   GET /api/jobs
-// @access  Public
-// @desc    Get all jobs
-// @route   GET /api/jobs
+// @desc    Get jobs (paginated)
+// @route   GET /api/jobs?limit=20&cursor=<ISO date>&search=&category=
 // @access  Public
 router.get('/', optionalAuth, async (req, res) => {
     try {
+        const limit = parseLimit(req.query.limit);
         const { search, category } = req.query;
-        let query = {};
+        let query = { ...buildCursorFilter(req.query.cursor, 'postedAt') };
 
         if (search) {
             query.$or = [
@@ -35,9 +34,17 @@ router.get('/', optionalAuth, async (req, res) => {
                 query.clientId = { ...query.clientId, $nin: blockedUserIds };
             }
         }
-        
-        const jobs = await Job.find(query).sort({ postedAt: -1 });
-        res.json(jobs);
+
+        const jobs = await Job.find(query).sort({ postedAt: -1 }).limit(limit + 1).lean();
+        const hasMore = jobs.length > limit;
+        const items = hasMore ? jobs.slice(0, limit) : jobs;
+        const last = items[items.length - 1];
+
+        res.json({
+            items,
+            nextCursor: hasMore && last?.postedAt ? new Date(last.postedAt).toISOString() : null,
+            hasMore,
+        });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }

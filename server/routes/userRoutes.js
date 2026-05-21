@@ -7,6 +7,9 @@ const { protect } = require('../middleware/authMiddleware');
 const { getBlockedUserIdsFor, toObjectId } = require('../utils/blocking');
 
 const USERNAME_REGEX = /^[A-Za-z0-9_]{3,20}$/;
+const { parseLimit, buildCursorFilter } = require('../utils/pagination');
+
+const USERS_ALL_MAX = 30;
 
 // @desc    Check username availability
 // @route   GET /api/users/username-available?username=...
@@ -57,17 +60,38 @@ router.get('/freelancers', protect, async (req, res) => {
     }
 });
 
-// @desc    Get all users except self (for NewChat contact list)
+// @desc    Search users for New Chat (?search=&limit=30&cursor=)
 // @route   GET /api/users/all
 // @access  Private
 router.get('/all', protect, async (req, res) => {
     try {
+        const limit = Math.min(parseInt(req.query.limit, 10) || USERS_ALL_MAX, USERS_ALL_MAX);
+        const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+
         const blockedUserIds = await getBlockedUserIdsFor(req.user._id);
         const excludeIds = [req.user._id, ...blockedUserIds.map((id) => toObjectId(id)).filter(Boolean)];
 
-        const users = await User.find({ _id: { $nin: excludeIds } })
-            .select('name avatar profilePic role tagline skills _id');
-        res.json(users);
+        const query = { _id: { $nin: excludeIds }, ...buildCursorFilter(req.query.cursor, 'createdAt') };
+
+        if (search.length >= 2) {
+            query.name = { $regex: search, $options: 'i' };
+        }
+
+        const users = await User.find(query)
+            .select('name avatar profilePic role tagline skills _id createdAt')
+            .sort({ createdAt: -1 })
+            .limit(limit + 1)
+            .lean();
+
+        const hasMore = users.length > limit;
+        const items = hasMore ? users.slice(0, limit) : users;
+        const last = items[items.length - 1];
+
+        res.json({
+            items,
+            nextCursor: hasMore && last?.createdAt ? new Date(last.createdAt).toISOString() : null,
+            hasMore,
+        });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }

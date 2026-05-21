@@ -27,6 +27,12 @@ const {
     updateReferralConfig,
     getTopReferrers
 } = require('../controllers/adminController');
+const {
+    listConversations,
+    getConversationMessages,
+    deleteConversation,
+    deleteMessage,
+} = require('../controllers/adminChatController');
 const { adminProtect } = require('../middleware/adminAuth');
 
 // Public route: Admin login
@@ -62,5 +68,10 @@ router.put('/referrals/:id/reject', adminProtect, rejectReferralReward);
 router.get('/referral-config', adminProtect, getReferralConfig);
 router.put('/referral-config', adminProtect, updateReferralConfig);
 router.get('/top-referrers', adminProtect, getTopReferrers);
+
+router.get('/chat/conversations', adminProtect, listConversations);
+router.get('/chat/conversations/:id/messages', adminProtect, getConversationMessages);
+router.delete('/chat/conversations/:id', adminProtect, deleteConversation);
+router.delete('/chat/conversations/:id/messages/:msgId', adminProtect, deleteMessage);
 
 module.exports = router;

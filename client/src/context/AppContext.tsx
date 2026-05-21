@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { apiClient, uploadImage } from "@/utils/apiClient";
 import database from '@react-native-firebase/database';
+import { syncFirebaseAuthWithBackend, signOutFirebase } from '@/services/firebaseAuthBridge';
 import { Alert } from "react-native";
 import { IStatus, IStatusViewer } from "@/navigation/types";
 
@@ -194,13 +195,17 @@ interface AppContextType {
     signIn: (emailOrPhone: string, password: string) => Promise<void>;
     signUp: (name: string, email: string, password: string, role: UserRole, referredByCode?: string) => Promise<void>;
     signOut: () => Promise<void>;
-    fetchPosts: () => Promise<void>;
+    fetchPosts: (userId?: string, options?: { refresh?: boolean }) => Promise<void>;
+    loadMorePosts: () => Promise<void>;
+    postsHasMore: boolean;
     toggleLike: (postId: string) => Promise<void>;
     addPost: (post: Partial<Post>) => Promise<void>;
     updateProfile: (profileData: Partial<User>) => Promise<void>;
     /** Re-fetch the logged-in user from the API (same shape as app launch). Use after refresh or when opening Profile. */
     refreshCurrentUser: () => Promise<void>;
-    fetchJobs: () => Promise<void>;
+    fetchJobs: (options?: { refresh?: boolean }) => Promise<void>;
+    loadMoreJobs: () => Promise<void>;
+    jobsHasMore: boolean;
     addJob: (jobData: any) => Promise<void>;
     forgotPassword: (emailOrPhone: string) => Promise<void>;
     verifyOTP: (email: string, otp: string) => Promise<void>;
@@ -220,7 +225,7 @@ interface AppContextType {
     addComment: (postId: string, text: string) => Promise<Comment>;
     addReply: (postId: string, commentId: string, text: string) => Promise<Reply>;
     deletePost: (postId: string) => Promise<void>;
-    fetchAllUsers: () => Promise<any[]>;
+    fetchAllUsers: (search?: string, cursor?: string) => Promise<{ items: any[]; nextCursor: string | null; hasMore: boolean }>;
     statuses: IStatus[];
     blockedUserIds: string[];
     fetchBlockedUsers: () => Promise<BlockedUser[]>;
@@ -263,6 +268,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
     const [savedJobIds, setSavedJobIds] = useState<string[]>([]);
     const [appliedJobIds, setAppliedJobIds] = useState<string[]>([]);
+    const [postsHasMore, setPostsHasMore] = useState(false);
+    const [jobsHasMore, setJobsHasMore] = useState(false);
+    const postsCursorRef = useRef<string | null>(null);
+    const jobsCursorRef = useRef<string | null>(null);
 
     // presenceRef holds the RTDB connected listener so we can detach on sign-out
     const presenceRef = useRef<any>(null);
@@ -334,6 +343,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 if (userData.savedJobs) {
                     setSavedJobIds(userData.savedJobs.map((id: any) => String(id)));
                 }
+                await syncFirebaseAuthWithBackend();
                 // Firebase presence is handled by FirebaseProvider via currentUserId prop
                 await fetchBlockedUsers();
                 await Promise.all([
@@ -365,24 +375,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }));
     };
 
-    const fetchPosts = async (userId?: string) => {
+    const fetchPosts = async (userId?: string, options?: { refresh?: boolean }) => {
         try {
-            const data = await apiClient("/posts");
+            const refresh = options?.refresh !== false;
+            if (refresh) {
+                postsCursorRef.current = null;
+            }
+            const params = new URLSearchParams({ limit: '20' });
+            if (postsCursorRef.current) {
+                params.set('cursor', postsCursorRef.current);
+            }
+            const data = await apiClient(`/posts?${params.toString()}`);
+            const items = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
             const uid = userId || user?._id;
             const filtered = blockedUserIds.length
-                ? data.filter((p: any) => !blockedUserIds.includes(String(p.userId)))
-                : data;
+                ? items.filter((p: any) => !blockedUserIds.includes(String(p.userId)))
+                : items;
             const enriched = enrichPosts(filtered, uid);
-            
-            // Deduplicate incoming data as a safety measure
+
+            postsCursorRef.current = data?.nextCursor ?? null;
+            setPostsHasMore(!!data?.hasMore && !!data?.nextCursor);
+
             setPosts(prev => {
-                const unique = new Map();
+                const unique = new Map<string, Post>();
+                if (!refresh) {
+                    prev.forEach(p => unique.set(p._id, p));
+                }
                 enriched.forEach(p => unique.set(p._id, p));
                 return Array.from(unique.values());
             });
         } catch (error) {
             console.error("Fetch Posts Error:", error);
         }
+    };
+
+    const loadMorePosts = async () => {
+        if (!postsHasMore || !postsCursorRef.current) return;
+        await fetchPosts(user?._id, { refresh: false });
     };
 
     const fetchBlockedUsers = async (): Promise<BlockedUser[]> => {
@@ -412,15 +441,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
 
-    const fetchJobs = async () => {
+    const fetchJobs = async (options?: { refresh?: boolean }) => {
         try {
-            const data = await apiClient("/jobs");
+            const refresh = options?.refresh !== false;
+            if (refresh) {
+                jobsCursorRef.current = null;
+            }
+            const params = new URLSearchParams({ limit: '20' });
+            if (jobsCursorRef.current) {
+                params.set('cursor', jobsCursorRef.current);
+            }
+            const data = await apiClient(`/jobs?${params.toString()}`);
+            const items = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
             const filtered = blockedUserIds.length
-                ? data.filter((j: any) => !blockedUserIds.includes(String(j.clientId || '')))
-                : data;
-            // Deduplicate incoming jobs as a safety measure
+                ? items.filter((j: any) => !blockedUserIds.includes(String(j.clientId || '')))
+                : items;
+
+            jobsCursorRef.current = data?.nextCursor ?? null;
+            setJobsHasMore(!!data?.hasMore && !!data?.nextCursor);
+
             setJobs(prev => {
-                const unique = new Map();
+                const unique = new Map<string, Job>();
+                if (!refresh) {
+                    prev.forEach(j => unique.set(j._id || j.id || '', j));
+                }
                 filtered.forEach((j: any) => unique.set(j._id || j.id, j));
                 return Array.from(unique.values());
             });
@@ -429,21 +473,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
     };
 
+    const loadMoreJobs = async () => {
+        if (!jobsHasMore || !jobsCursorRef.current) return;
+        await fetchJobs({ refresh: false });
+    };
+
 
 
     /** Same canonical user shape as cold start — login/signup responses may omit nested profile fields. */
-    const hydrateUserAfterAuth = async (fallback: User | (User & { token?: string })) => {
+    const hydrateUserAfterAuth = async (
+        fallback: User | (User & { token?: string; firebaseToken?: string })
+    ) => {
         const id = fallback._id;
+        const firebaseToken = (fallback as { firebaseToken?: string }).firebaseToken;
         try {
             const userData = await apiClient("/profile/me");
             setUser(userData as User);
             await fetchBlockedUsers();
             fetchPosts(userData._id);
         } catch {
-            const { token: _t, ...rest } = fallback as User & { token?: string };
+            const { token: _t, firebaseToken: _ft, ...rest } = fallback as User & {
+                token?: string;
+                firebaseToken?: string;
+            };
             setUser(rest as User);
             fetchPosts(id);
         }
+        await syncFirebaseAuthWithBackend(firebaseToken);
         fetchJobs();
         loadStatuses();
     };
@@ -497,6 +553,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             database().ref('.info/connected').off('value', presenceRef.current);
             presenceRef.current = null;
         }
+        await signOutFirebase();
         await AsyncStorage.removeItem(AUTH_TOKEN_KEY);
         setUser(null);
         setBlockedUserIds([]);
@@ -598,8 +655,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     // Fetch all users except self — for NewChat screen
-    const fetchAllUsers = async () => {
-        return await apiClient('/users/all');
+    const fetchAllUsers = async (search?: string, cursor?: string) => {
+        const params = new URLSearchParams({ limit: '30' });
+        if (search?.trim()) params.set('search', search.trim());
+        if (cursor) params.set('cursor', cursor);
+        const data = await apiClient(`/users/all?${params.toString()}`);
+        return {
+            items: Array.isArray(data?.items) ? data.items : [],
+            nextCursor: data?.nextCursor ?? null,
+            hasMore: !!data?.hasMore,
+        };
     };
 
     const applyToJob = async (jobId: string, coverLetter: string) => {
@@ -636,9 +701,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (search) queryParams.append("search", search);
         if (category) queryParams.append("category", category);
 
-        const results = await apiClient(`/jobs?${queryParams.toString()}`);
-        setJobs(results || []);
-        return results;
+        const data = await apiClient(`/jobs?${queryParams.toString()}&limit=20`);
+        const items = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
+        jobsCursorRef.current = data?.nextCursor ?? null;
+        setJobsHasMore(!!data?.hasMore && !!data?.nextCursor);
+        setJobs(items);
+        return items;
     };
 
     const fetchMyPostings = async () => {
@@ -920,7 +988,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 signUp,
                 signOut,
                 fetchPosts,
+                loadMorePosts,
+                postsHasMore,
                 fetchJobs,
+                loadMoreJobs,
+                jobsHasMore,
                 addJob,
                 forgotPassword,
                 verifyOTP,

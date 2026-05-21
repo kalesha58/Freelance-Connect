@@ -1,8 +1,8 @@
 const crypto = require('crypto');
 const User = require('../models/User');
 const Referral = require('../models/Referral');
-const Notification = require('../models/Notification');
 const ReferralConfig = require('../models/ReferralConfig');
+const { notifyUser } = require('./notifyUser');
 
 const MAX_GENERATE_ATTEMPTS = 6;
 
@@ -47,13 +47,13 @@ const rewardForRole = (config, role) => {
 };
 
 /**
- * Insert a notification (best-effort; logs and swallows errors so caller never fails).
+ * In-app notification + FCM (tokens from Firestore). Best-effort; never throws to callers.
  */
-const pushNotification = async ({ userId, type, title, body, data }) => {
+const pushNotification = async (payload) => {
     try {
-        await Notification.create({ userId, type, title, body: body || '', data: data || {} });
+        await notifyUser(payload);
     } catch (err) {
-        console.error('Notification create failed:', err.message);
+        console.error('notifyUser failed:', err.message);
     }
 };
 

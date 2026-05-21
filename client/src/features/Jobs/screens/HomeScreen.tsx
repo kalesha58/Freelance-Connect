@@ -28,7 +28,7 @@ const SKILLS_FILTER = ["All", "React Native", "UI/UX Design", "Python", "Swift",
 export default function HomeScreen() {
     const colors = useColors();
     const insets = useSafeAreaInsets();
-    const { user, jobs, searchFreelancers, searchJobs, fetchJobs, appliedJobIds, toggleSaveJob, savedJobIds } = useApp();
+    const { user, jobs, searchFreelancers, searchJobs, fetchJobs, loadMoreJobs, jobsHasMore, appliedJobIds, toggleSaveJob, savedJobIds } = useApp();
     const navigation = useNavigation<any>();
     const [search, setSearch] = useState("");
     const [activeFilter, setActiveFilter] = useState("All");
@@ -329,6 +329,12 @@ export default function HomeScreen() {
                     { paddingBottom: 80 + insets.bottom }
                 ]}
                 showsVerticalScrollIndicator={false}
+                onEndReached={() => {
+                    if (!isHiringRole && jobsHasMore && !search && activeFilter === 'All') {
+                        loadMoreJobs();
+                    }
+                }}
+                onEndReachedThreshold={0.4}
                 ListEmptyComponent={() => (
                     <View style={styles.emptyResultsBox}>
                         <Feather name={isHiringRole ? "users" : "briefcase"} size={48} color={colors.mutedForeground} />

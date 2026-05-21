@@ -165,6 +165,8 @@ export default function ChatScreen() {
     const { user } = useApp();
     const {
         getMessages,
+        loadOlderMessages,
+        hasMoreOlderMessages,
         sendMessage,
         setTyping,
         getTypingStatus,
@@ -178,6 +180,8 @@ export default function ChatScreen() {
     const [messages, setMessages] = useState<FirebaseMessage[]>([]);
     const [text, setText] = useState("");
     const [isOtherTyping, setIsOtherTyping] = useState(false);
+    const [loadingOlder, setLoadingOlder] = useState(false);
+    const [canLoadOlder, setCanLoadOlder] = useState(false);
     const flatRef = useRef<FlatList>(null);
     const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -227,7 +231,7 @@ export default function ChatScreen() {
 
         const unsubscribe = getMessages(resolvedConversationId, (msgs) => {
             setMessages(msgs);
-            // Scroll to bottom on new message
+            setCanLoadOlder(hasMoreOlderMessages(resolvedConversationId));
             setTimeout(() => flatRef.current?.scrollToEnd({ animated: true }), 100);
         });
 
@@ -237,7 +241,18 @@ export default function ChatScreen() {
         }
 
         return unsubscribe;
-    }, [resolvedConversationId, user?._id, isFirebaseReady, getMessages, markConversationRead]);
+    }, [resolvedConversationId, user?._id, isFirebaseReady, getMessages, hasMoreOlderMessages, markConversationRead]);
+
+    const handleLoadOlder = useCallback(async () => {
+        if (!resolvedConversationId || loadingOlder) return;
+        setLoadingOlder(true);
+        try {
+            const hasMore = await loadOlderMessages(resolvedConversationId);
+            setCanLoadOlder(hasMore);
+        } finally {
+            setLoadingOlder(false);
+        }
+    }, [resolvedConversationId, loadingOlder, loadOlderMessages]);
 
     // ── Subscribe to partner's typing status ──────────────────
     useEffect(() => {
@@ -387,6 +402,19 @@ export default function ChatScreen() {
                         </View>
                     ) : null
                 }
+                ListHeaderComponent={
+                    canLoadOlder ? (
+                        <TouchableOpacity
+                            style={styles.loadOlderBtn}
+                            onPress={handleLoadOlder}
+                            disabled={loadingOlder}
+                        >
+                            <Text style={[styles.loadOlderText, { color: colors.primary }]}>
+                                {loadingOlder ? 'Loading…' : 'Load earlier messages'}
+                            </Text>
+                        </TouchableOpacity>
+                    ) : null
+                }
                 ListEmptyComponent={() => (
                     <View style={styles.emptyConversationBox}>
                         <Ionicons name="chatbubbles-outline" size={48} color={colors.mutedForeground} />
@@ -511,6 +539,8 @@ const styles = StyleSheet.create({
     emptyConversationBox: { alignItems: "center", paddingTop: 60, gap: 10 },
     emptyConversationMsg: { fontSize: 16, fontWeight: "600", marginTop: 8 },
     emptyConversationSub: { fontSize: 12, fontWeight: "400" },
+    loadOlderBtn: { alignItems: 'center', paddingVertical: 12 },
+    loadOlderText: { fontSize: 13, fontWeight: '600' },
     chatInputBar: {
         flexDirection: "row",
         alignItems: "flex-end",

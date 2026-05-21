@@ -30,7 +30,7 @@ export default function FeedScreen() {
     const colors = useColors();
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
-    const { posts, fetchPosts, toggleLike, isLoading } = useApp();
+    const { posts, fetchPosts, loadMorePosts, postsHasMore, toggleLike, isLoading } = useApp();
     
     const [refreshing, setRefreshing] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
@@ -38,7 +38,7 @@ export default function FeedScreen() {
 
     const onRefresh = async () => {
         setRefreshing(true);
-        await fetchPosts();
+        await fetchPosts(undefined, { refresh: true });
         setRefreshing(false);
     };
 
@@ -141,6 +141,12 @@ export default function FeedScreen() {
                     { paddingBottom: 100 + insets.bottom } // Increased to avoid tab bar overlap
                 ]}
                 showsVerticalScrollIndicator={false}
+                onEndReached={() => {
+                    if (postsHasMore && !searchQuery.trim()) {
+                        loadMorePosts();
+                    }
+                }}
+                onEndReachedThreshold={0.4}
                 ListEmptyComponent={() => {
                     if (isLoading) {
                         return (

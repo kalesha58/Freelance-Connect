@@ -44,16 +44,10 @@ export default function NewChat() {
     const [loading, setLoading] = useState(true);
     const [startingChat, setStartingChat] = useState<string | null>(null);
 
-    useEffect(() => {
-        loadUsers();
-    }, []);
-
-    const loadUsers = async () => {
+    const loadUsers = async (searchText?: string) => {
         try {
-            const data = await fetchAllUsers();
-            const visible = Array.isArray(data)
-                ? data.filter((u: ContactUser) => !blockedUserIds.includes(String(u._id)))
-                : [];
+            const { items } = await fetchAllUsers(searchText);
+            const visible = items.filter((u: ContactUser) => !blockedUserIds.includes(String(u._id)));
             setContacts(visible);
             setFiltered(visible);
         } catch (err) {
@@ -63,21 +57,16 @@ export default function NewChat() {
         }
     };
 
+    useEffect(() => {
+        const t = setTimeout(() => {
+            setLoading(true);
+            loadUsers(search.trim() || undefined);
+        }, search.trim() ? 300 : 0);
+        return () => clearTimeout(t);
+    }, [search]);
+
     const handleSearch = (text: string) => {
         setSearch(text);
-        if (!text.trim()) {
-            setFiltered(contacts);
-            return;
-        }
-        const lower = text.toLowerCase();
-        setFiltered(
-            contacts.filter(
-                c =>
-                    c.name.toLowerCase().includes(lower) ||
-                    c.role?.toLowerCase().includes(lower) ||
-                    c.tagline?.toLowerCase().includes(lower)
-            )
-        );
     };
 
     const handleStartChat = async (contact: ContactUser) => {

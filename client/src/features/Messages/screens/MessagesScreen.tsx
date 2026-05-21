@@ -114,7 +114,7 @@ export default function MessagesScreen() {
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
     const { user, blockedUserIds, isLoading, fetchAllUsers } = useApp();
-    const { conversations, onlineUsers } = useFirebase();
+    const { conversations } = useFirebase();
     /** Immediate value for the TextInput so typing stays responsive */
     const [searchInput, setSearchInput] = useState("");
     /** Debounced value drives filtering so list work does not run every keystroke */
@@ -123,8 +123,14 @@ export default function MessagesScreen() {
     const [allUsers, setAllUsers] = useState<any[]>([]);
 
     useEffect(() => {
-        fetchAllUsers().then(setAllUsers).catch(() => {});
-    }, [fetchAllUsers]);
+        if (debouncedSearch.length < 2) {
+            setAllUsers([]);
+            return;
+        }
+        fetchAllUsers(debouncedSearch)
+            .then(({ items }) => setAllUsers(items))
+            .catch(() => setAllUsers([]));
+    }, [debouncedSearch, fetchAllUsers]);
 
     useEffect(() => {
         if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
@@ -257,7 +263,7 @@ export default function MessagesScreen() {
     const renderConversation = useCallback(
         ({ item }: { item: (typeof filteredConversations)[number] }) => {
             const otherParticipantId = item.participants.find(id => id !== user._id) ?? "";
-            const isOnline = !!onlineUsers[otherParticipantId];
+            const isOnline = false;
             const unread = item.unreadCounts?.[user._id] ?? 0;
 
             const nameFromDoc = item.participantNames?.[otherParticipantId];
@@ -290,7 +296,7 @@ export default function MessagesScreen() {
                 </View>
             );
         },
-        [navigation, onlineUsers, user._id, userMap]
+        [navigation, user._id, userMap]
     );
 
     const keyExtractor = useCallback((item: (typeof filteredConversations)[number]) => item.id, []);

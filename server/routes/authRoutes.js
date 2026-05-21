@@ -10,6 +10,21 @@ const {
     linkReferralOnSignup,
     hashDeviceId
 } = require('../utils/referralService');
+const { createFirebaseCustomToken } = require('../utils/firebaseTokens');
+const { isFirebaseAdminReady } = require('../config/firebaseAdmin');
+
+async function attachFirebaseToken(payload, user) {
+    if (!isFirebaseAdminReady() || !user) {
+        return payload;
+    }
+    try {
+        const firebaseToken = await createFirebaseCustomToken(user);
+        return { ...payload, firebaseToken };
+    } catch (err) {
+        console.error('[Auth] Firebase token error:', err.message);
+        return payload;
+    }
+}
 
 const OTP_TTL_MS = 10 * 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
@@ -88,10 +103,11 @@ router.post('/signup', async (req, res) => {
             });
 
             const fresh = await User.findById(user._id).select('-password').lean();
-            res.status(201).json({
-                ...fresh,
-                token: generateToken(user._id)
-            });
+            const body = await attachFirebaseToken(
+                { ...fresh, token: generateToken(user._id) },
+                user
+            );
+            res.status(201).json(body);
         } else {
             res.status(400).json({ message: 'Invalid user data' });
         }
@@ -115,10 +131,11 @@ router.post('/login', async (req, res) => {
         if (user && (await user.matchPassword(password))) {
             const userObj = user.toObject();
             delete userObj.password;
-            res.json({
-                ...userObj,
-                token: generateToken(user._id)
-            });
+            const body = await attachFirebaseToken(
+                { ...userObj, token: generateToken(user._id) },
+                user
+            );
+            res.json(body);
         } else {
             res.status(401).json({ message: 'Invalid email/phone or password' });
         }
@@ -292,6 +309,22 @@ router.post('/change-password', protect, async (req, res) => {
     } catch (err) {
         console.error('Change password error:', err);
         res.status(500).json({ message: err.message || 'Could not change password.' });
+    }
+});
+
+// @desc    Firebase custom token for chat (uid = Mongo user id)
+// @route   GET /api/auth/firebase-token
+// @access  Private
+router.get('/firebase-token', protect, async (req, res) => {
+    try {
+        if (!isFirebaseAdminReady()) {
+            return res.status(503).json({ message: 'Firebase is not configured on the server' });
+        }
+        const firebaseToken = await createFirebaseCustomToken(req.user);
+        res.json({ firebaseToken });
+    } catch (error) {
+        console.error('[Auth] firebase-token:', error.message);
+        res.status(500).json({ message: error.message });
     }
 });
 
