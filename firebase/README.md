@@ -17,15 +17,17 @@ Restart the API after changing env vars.
 
 ## Deploy security rules
 
-1. Install Firebase CLI: `npm install -g firebase-tools`
-2. `firebase login`
-3. From repo root, initialize if needed: `firebase use skill-link-281a0`
-4. Point `firebase.json` at this folder or copy rules into your Firebase project.
-5. Deploy:
+From the **repo root** (where `firebase.json` and `.firebaserc` live). You do not need a global `firebase` command — use `npx`:
 
 ```bash
-firebase deploy --only firestore:rules,firestore:indexes,database,functions
+npm install --prefix functions
+npx firebase-tools login
+npx firebase-tools deploy --only firestore:rules,firestore:indexes,database,functions
 ```
+
+Optional global install: `npm install -g firebase-tools`, then use `firebase` instead of `npx firebase-tools`.
+
+Project `skill-link-281a0` is already set in [`.firebaserc`](../.firebaserc). If you use the global CLI: `firebase use skill-link-281a0` once.
 
 ### Firestore indexes
 

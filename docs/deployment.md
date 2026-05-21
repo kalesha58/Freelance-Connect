@@ -20,7 +20,9 @@
 - Deploy Firebase rules/functions separately: see [`firebase/README.md`](../firebase/README.md).
 
 ```bash
-cd firebase && firebase deploy --only firestore:rules,firestore:indexes,database,functions
+npm install --prefix functions
+npx firebase-tools login
+npx firebase-tools deploy --only firestore:rules,firestore:indexes,database,functions
 ```
 
 ## Hostinger (recommended for production API)

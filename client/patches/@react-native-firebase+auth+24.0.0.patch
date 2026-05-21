@@ -1,0 +1,31 @@
+diff --git a/node_modules/@react-native-firebase/auth/ios/RNFBAuth/RNFBAuthModule.h b/node_modules/@react-native-firebase/auth/ios/RNFBAuth/RNFBAuthModule.h
+index dd7b077..9ec45dd 100644
+--- a/node_modules/@react-native-firebase/auth/ios/RNFBAuth/RNFBAuthModule.h
++++ b/node_modules/@react-native-firebase/auth/ios/RNFBAuth/RNFBAuthModule.h
+@@ -15,9 +15,9 @@
+  *
+  */
+ 
+-#import <Firebase/Firebase.h>
+-#import <Foundation/Foundation.h>
+ #import <React/RCTBridgeModule.h>
++#import <Foundation/Foundation.h>
++#import <Firebase/Firebase.h>
+ 
+ @interface RNFBAuthModule : NSObject <RCTBridgeModule>
+ @end
+diff --git a/node_modules/@react-native-firebase/auth/ios/RNFBAuth/RNFBAuthModule.m b/node_modules/@react-native-firebase/auth/ios/RNFBAuth/RNFBAuthModule.m
+index 40ee9aa..1ce18f8 100644
+--- a/node_modules/@react-native-firebase/auth/ios/RNFBAuth/RNFBAuthModule.m
++++ b/node_modules/@react-native-firebase/auth/ios/RNFBAuth/RNFBAuthModule.m
+@@ -15,8 +15,9 @@
+  *
+  */
+ 
+-#import <Firebase/Firebase.h>
++#import <React/RCTBridgeModule.h>
+ #import <React/RCTUtils.h>
++#import <Firebase/Firebase.h>
+ 
+ #import "RNFBApp/RCTConvert+FIRApp.h"
+ #import "RNFBApp/RNFBAppModule.h"
