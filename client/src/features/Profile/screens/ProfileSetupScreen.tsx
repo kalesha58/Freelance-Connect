@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
     StyleSheet,
     View,
@@ -10,13 +10,14 @@ import {
     Image,
     ActivityIndicator,
     Alert,
+    Keyboard,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";
 import { useNavigation } from "@react-navigation/native";
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
-import { useApp } from "@/context/AppContext";
+import { useApp, userHasCompletedProfile } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat/KeyboardAwareScrollViewCompat";
 import { apiClient, uploadImage } from "@/utils/apiClient";
@@ -46,7 +47,8 @@ export default function ProfileSetupScreen() {
     const colors = useColors();
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
-    const { user, updateProfile } = useApp();
+    const { user, updateProfile, markProfileComplete } = useApp();
+    const profileSetupFinishedRef = useRef(false);
 
     const [currentStep, setCurrentStep] = useState(0);
     const [bio, setBio] = useState(user?.bio || "");
@@ -91,6 +93,7 @@ export default function ProfileSetupScreen() {
     const [expDesc, setExpDesc] = useState("");
     const [portfolioUrl, setPortfolioUrl] = useState((user as { portfolioUrl?: string })?.portfolioUrl || "");
     const [workStatus, setWorkStatus] = useState<"none" | "freelance" | "company">("none");
+    const [isSaving, setIsSaving] = useState(false);
 
     const isHiring = user?.role === "hiring" || user?.role === "requester";
     const STEPS = isHiring ? HIRING_STEPS : FREELANCER_STEPS;
@@ -142,6 +145,9 @@ export default function ProfileSetupScreen() {
 
     // Save progress on state change
     useEffect(() => {
+        if (profileSetupFinishedRef.current || userHasCompletedProfile(user)) {
+            return;
+        }
         const saveProgress = async () => {
             try {
                 const data = {
@@ -187,7 +193,8 @@ export default function ProfileSetupScreen() {
         companyName, companyWebsite, location, industry, 
         education, experience, portfolioUrl, workStatus,
         eduInstitution, eduDegree, eduStart, eduEnd,
-        expCompany, expRole, expStart, expEnd, expDesc
+        expCompany, expRole, expStart, expEnd, expDesc,
+        user?.isProfileComplete,
     ]);
 
     useEffect(() => {
@@ -340,33 +347,140 @@ export default function ProfileSetupScreen() {
 
     const phoneValid = !phone.trim() || PHONE_REGEX.test(phone.trim());
 
-    const isNextDisabled = () => {
+    const resolvedUsername = () => username.trim() || (user?.username || "").trim();
+
+    const isUsernameReady = () => {
+        const trimmed = resolvedUsername();
+        if (!trimmed) return false;
+        if (!USERNAME_REGEX.test(trimmed)) return false;
+        if (trimmed.toLowerCase() === currentUsernameLower && currentUsernameLower) {
+            return true;
+        }
+        return usernameState === "available";
+    };
+
+    const getStepValidationError = (): string | null => {
         if (isHiring) {
             switch (currentStep) {
-                case 0: return companyName.trim().length < 2 || usernameState !== "available" || !phoneValid;
-                case 1: return bio.trim().length < 10;
-                case 2: return industry.trim().length < 2 || location.trim().length < 2;
-                default: return false;
+                case 0:
+                    if (companyName.trim().length < 2) return "Enter your company name (at least 2 characters).";
+                    if (!isUsernameReady()) {
+                        if (!resolvedUsername()) return "Choose a username to continue.";
+                        if (usernameState === "checking") return "Please wait while we check your username.";
+                        if (usernameState === "taken") return "That username is already taken — try another.";
+                        if (usernameState === "invalid" || usernameState === "error") {
+                            return usernameMessage || "Enter a valid username (3–20 letters, numbers, underscores).";
+                        }
+                        return "Choose an available username to continue.";
+                    }
+                    if (!phoneValid) return "Enter a valid phone number, or leave it blank.";
+                    return null;
+                case 1:
+                    if (bio.trim().length < 10) return "Tell us about your company (at least 10 characters).";
+                    return null;
+                case 2:
+                    if (industry.trim().length < 2) return "Enter your industry.";
+                    if (location.trim().length < 2) return "Enter your location.";
+                    return null;
+                default:
+                    return null;
             }
-        } else {
-            switch (currentStep) {
-                case 0: return bio.trim().length < 10 || usernameState !== "available" || !phoneValid;
-                case 1: return services.length === 0;
-                case 2: return education.length === 0;
-                case 3: return experience.length === 0;
-                case 4: return false;
-                default: return false;
-            }
+        }
+        switch (currentStep) {
+            case 0:
+                if (!isUsernameReady()) {
+                    if (!resolvedUsername()) return "Choose a username to continue.";
+                    return usernameMessage || "Choose an available username to continue.";
+                }
+                if (!phoneValid) return "Enter a valid phone number, or leave it blank.";
+                if (bio.trim().length < 10) return "Write a short bio (at least 10 characters).";
+                return null;
+            case 1:
+                if (services.length === 0) return "Add at least one service you offer.";
+                return null;
+            case 2:
+                if (education.length === 0) return "Add at least one education entry, or tap Skip.";
+                return null;
+            case 3:
+                if (experience.length === 0) return "Add at least one experience entry, or tap Skip.";
+                return null;
+            default:
+                return null;
         }
     };
 
-    const handleNext = () => {
-        if (isNextDisabled()) return;
+    const getHiringCompleteValidationError = (): string | null => {
+        if (companyName.trim().length < 2) return "Enter your company name on step 1.";
+        const trimmedUsername = resolvedUsername();
+        if (!trimmedUsername && !currentUsernameLower) {
+            return "Choose a username on step 1.";
+        }
+        if (trimmedUsername && !USERNAME_REGEX.test(trimmedUsername)) {
+            return "Enter a valid username on step 1 (3–20 letters, numbers, underscores).";
+        }
+        if (!phoneValid) return "Fix your phone number on step 1, or clear it.";
+        if (bio.trim().length < 10) return "Complete the About section on step 2 (at least 10 characters).";
+        if (industry.trim().length < 2) return "Enter your industry.";
+        if (location.trim().length < 2) return "Enter your location.";
+        return null;
+    };
 
-        if (currentStep < STEPS.length - 1) {
+    /** Hiring finish re-checks username on the server (step 3 has no username field). */
+    const verifyUsernameBeforeSubmit = async (): Promise<string | null> => {
+        const trimmed = resolvedUsername();
+        if (!trimmed) {
+            return currentUsernameLower ? null : "Choose a username on step 1.";
+        }
+        if (!USERNAME_REGEX.test(trimmed)) {
+            return "Enter a valid username on step 1 (3–20 letters, numbers, underscores).";
+        }
+        if (currentUsernameLower && trimmed.toLowerCase() === currentUsernameLower) {
+            return null;
+        }
+        if (usernameState === "available") {
+            return null;
+        }
+        try {
+            const result = await apiClient(
+                `/users/username-available?username=${encodeURIComponent(trimmed)}`
+            );
+            if (result?.available) {
+                setUsernameState("available");
+                setUsernameMessage("Username is available.");
+                return null;
+            }
+            setUsernameState("taken");
+            setUsernameMessage("Username is already taken.");
+            return "That username is already taken — update it on step 1.";
+        } catch {
+            return "Could not verify username. Check your connection and try again.";
+        }
+    };
+
+    const isNextDisabled = () => {
+        if (isSaving) return true;
+        if (currentStep === STEPS.length - 1 && isHiring) {
+            return !!getHiringCompleteValidationError();
+        }
+        return !!getStepValidationError();
+    };
+
+    const handleNext = () => {
+        Keyboard.dismiss();
+        const isLastStep = currentStep >= STEPS.length - 1;
+        const validationError = isLastStep && isHiring
+            ? getHiringCompleteValidationError()
+            : getStepValidationError();
+
+        if (validationError) {
+            Alert.alert("Almost there", validationError);
+            return;
+        }
+
+        if (!isLastStep) {
             setCurrentStep(currentStep + 1);
         } else {
-            handleComplete();
+            void handleComplete();
         }
     };
 
@@ -382,14 +496,37 @@ export default function ProfileSetupScreen() {
     const showFreelancerSkip = !isHiring && currentStep >= 3;
 
     const handleComplete = async () => {
+        Keyboard.dismiss();
+        const completeError = isHiring ? getHiringCompleteValidationError() : getStepValidationError();
+        if (completeError) {
+            Alert.alert("Almost there", completeError);
+            return;
+        }
+        if (isSaving) return;
+
+        if (isHiring) {
+            const usernameErr = await verifyUsernameBeforeSubmit();
+            if (usernameErr) {
+                Alert.alert("Almost there", usernameErr);
+                return;
+            }
+        }
+
+        const finalUsername = resolvedUsername();
         const profileData: any = {
             bio,
             tagline,
             location,
-            username: username.trim(),
-            phone: phone.trim(),
             isProfileComplete: true,
         };
+
+        if (phone.trim()) {
+            profileData.phone = phone.trim();
+        }
+
+        if (finalUsername) {
+            profileData.username = finalUsername;
+        }
 
         if (avatarUrl) {
             profileData.avatar = avatarUrl;
@@ -397,9 +534,11 @@ export default function ProfileSetupScreen() {
         }
 
         if (isHiring) {
-            profileData.companyName = companyName;
-            profileData.companyWebsite = companyWebsite;
-            profileData.industry = industry;
+            profileData.companyName = companyName.trim();
+            if (companyWebsite.trim()) {
+                profileData.companyWebsite = companyWebsite.trim();
+            }
+            profileData.industry = industry.trim();
         } else {
             profileData.services = services;
             profileData.skills = skills;
@@ -413,12 +552,12 @@ export default function ProfileSetupScreen() {
         }
 
         try {
+            setIsSaving(true);
             await updateProfile(profileData);
+            profileSetupFinishedRef.current = true;
+            markProfileComplete();
             await AsyncStorage.removeItem(STORAGE_KEY);
-            // If the user opened this screen from Settings (i.e. they already had
-            // isProfileComplete === true), the RootNavigator branch won't switch on
-            // its own, so we have to pop ourselves off the stack. During first-time
-            // signup canGoBack() is false and the navigator will swap branches.
+            // Re-opened from Settings: pop back. First-time setup: RootNavigator remounts to Main (Community).
             if (navigation.canGoBack()) {
                 navigation.goBack();
             }
@@ -433,6 +572,8 @@ export default function ProfileSetupScreen() {
             } else {
                 Alert.alert("Could not save", errorMessage || "Something went wrong while saving your profile.");
             }
+        } finally {
+            setIsSaving(false);
         }
     };
 
@@ -1022,15 +1163,22 @@ export default function ProfileSetupScreen() {
                         { backgroundColor: isNextDisabled() ? colors.muted + "40" : colors.buttonPrimary, flex: 1 }
                     ]}
                     onPress={handleNext}
-                    disabled={isNextDisabled()}
+                    disabled={isSaving}
+                    activeOpacity={0.85}
                 >
-                    <Text style={[styles.nextBtnText, {
-                        opacity: isNextDisabled() ? 0.7 : 1,
-                        color: isNextDisabled() ? colors.mutedForeground : colors.onButtonPrimary,
-                    }]}>
-                        {currentStep === STEPS.length - 1 ? "Finish" : "Next Step"}
-                    </Text>
-                    <Feather name="arrow-right" size={18} color={isNextDisabled() ? colors.mutedForeground : colors.onButtonPrimary} style={{ marginLeft: 8, opacity: isNextDisabled() ? 0.5 : 1 }} />
+                    {isSaving ? (
+                        <ActivityIndicator color={colors.onButtonPrimary} />
+                    ) : (
+                        <>
+                            <Text style={[styles.nextBtnText, {
+                                opacity: isNextDisabled() ? 0.7 : 1,
+                                color: isNextDisabled() ? colors.mutedForeground : colors.onButtonPrimary,
+                            }]}>
+                                {currentStep === STEPS.length - 1 ? "Finish" : "Next Step"}
+                            </Text>
+                            <Feather name="arrow-right" size={18} color={isNextDisabled() ? colors.mutedForeground : colors.onButtonPrimary} style={{ marginLeft: 8, opacity: isNextDisabled() ? 0.5 : 1 }} />
+                        </>
+                    )}
                 </TouchableOpacity>
             </View>
         </View>

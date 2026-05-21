@@ -11,6 +11,20 @@ import { IStatus, IStatusViewer } from "@/navigation/types";
 
 export type UserRole = "freelancer" | "requester" | "hiring" | null;
 
+/** Normalize API/Mongo values so navigation can leave profile setup reliably. */
+export function userHasCompletedProfile(user: User | null | undefined): boolean {
+    if (!user) return false;
+    const v = user.isProfileComplete as unknown;
+    return v === true || v === 1 || v === "true";
+}
+
+function withProfileCompleteFlag(user: User, forceComplete = false): User {
+    return {
+        ...user,
+        isProfileComplete: forceComplete || userHasCompletedProfile(user),
+    };
+}
+
 export interface User {
     _id: string; // Backend uses _id
     name: string;
@@ -192,6 +206,8 @@ interface AppContextType {
     isFirstLaunch: boolean;
     jobs: Job[];
     posts: Post[];
+    /** True while the feed has no data yet and the first fetch (or refresh) is in progress */
+    postsInitialLoading: boolean;
     signIn: (emailOrPhone: string, password: string) => Promise<void>;
     signUp: (name: string, email: string, password: string, role: UserRole, referredByCode?: string) => Promise<void>;
     signOut: () => Promise<void>;
@@ -200,7 +216,8 @@ interface AppContextType {
     postsHasMore: boolean;
     toggleLike: (postId: string) => Promise<void>;
     addPost: (post: Partial<Post>) => Promise<void>;
-    updateProfile: (profileData: Partial<User>) => Promise<void>;
+    updateProfile: (profileData: Partial<User>) => Promise<User>;
+    markProfileComplete: () => void;
     /** Re-fetch the logged-in user from the API (same shape as app launch). Use after refresh or when opening Profile. */
     refreshCurrentUser: () => Promise<void>;
     fetchJobs: (options?: { refresh?: boolean }) => Promise<void>;
@@ -257,10 +274,13 @@ const AppContext = createContext<AppContextType | null>(null);
 
 // Module-level constants — kept only for the auth storage key (status storage moved to DB).
 const AUTH_TOKEN_KEY = "skill_link_token";
+/** Minimum splash visibility so auth restore does not flash Login before Main. */
+const SPLASH_MIN_MS = 1500;
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
     const [user, setUser] = useState<User | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [splashMinElapsed, setSplashMinElapsed] = useState(false);
     const [isFirstLaunch, setIsFirstLaunch] = useState(false);
     const [jobs, setJobs] = useState<Job[]>([]);
     const [posts, setPosts] = useState<Post[]>([]);
@@ -269,6 +289,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const [savedJobIds, setSavedJobIds] = useState<string[]>([]);
     const [appliedJobIds, setAppliedJobIds] = useState<string[]>([]);
     const [postsHasMore, setPostsHasMore] = useState(false);
+    const [postsLoading, setPostsLoading] = useState(false);
+    const [postsLoadedOnce, setPostsLoadedOnce] = useState(false);
     const [jobsHasMore, setJobsHasMore] = useState(false);
     const postsCursorRef = useRef<string | null>(null);
     const jobsCursorRef = useRef<string | null>(null);
@@ -277,8 +299,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const presenceRef = useRef<any>(null);
 
     useEffect(() => {
+        const splashTimer = setTimeout(() => setSplashMinElapsed(true), SPLASH_MIN_MS);
         loadUser();
         loadSavedJobs();
+        return () => clearTimeout(splashTimer);
     }, []);
 
     // Load statuses independently so the story bar appears quickly
@@ -325,7 +349,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
             if (!token) return;
             const userData = await apiClient("/profile/me");
-            setUser(userData as User);
+            setUser(withProfileCompleteFlag(userData as User));
             if (userData.savedJobs) {
                 setSavedJobIds(userData.savedJobs.map((id: any) => String(id)));
             }
@@ -339,18 +363,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             const token = await AsyncStorage.getItem(AUTH_TOKEN_KEY);
             if (token) {
                 const userData = await apiClient("/profile/me");
-                setUser(userData as User);
+                setUser(withProfileCompleteFlag(userData as User));
                 if (userData.savedJobs) {
                     setSavedJobIds(userData.savedJobs.map((id: any) => String(id)));
                 }
-                await syncFirebaseAuthWithBackend();
-                // Firebase presence is handled by FirebaseProvider via currentUserId prop
-                await fetchBlockedUsers();
-                await Promise.all([
-                    fetchPosts(userData._id),
-                    fetchJobs(),
-                    fetchMyAppliedJobs(),
-                ]);
+                setPostsLoadedOnce(false);
+                setPostsLoading(true);
+                // Warm app data after splash — do not block navigation on feed/jobs fetches
+                void syncFirebaseAuthWithBackend();
+                void fetchBlockedUsers().then(() =>
+                    Promise.all([
+                        fetchPosts(userData._id),
+                        fetchJobs(),
+                        fetchMyAppliedJobs(),
+                    ])
+                );
             } else {
                 // If no token, check if this is the first launch ever
                 const seenOnboarding = await AsyncStorage.getItem('seen_onboarding');
@@ -376,8 +403,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     const fetchPosts = async (userId?: string, options?: { refresh?: boolean }) => {
+        const refresh = options?.refresh !== false;
+        let showFeedLoading = false;
+        setPosts((prev) => {
+            showFeedLoading = refresh || prev.length === 0;
+            return prev;
+        });
+        if (showFeedLoading) {
+            setPostsLoading(true);
+        }
         try {
-            const refresh = options?.refresh !== false;
             if (refresh) {
                 postsCursorRef.current = null;
             }
@@ -406,6 +441,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             });
         } catch (error) {
             console.error("Fetch Posts Error:", error);
+        } finally {
+            if (showFeedLoading) {
+                setPostsLoading(false);
+                setPostsLoadedOnce(true);
+            }
         }
     };
 
@@ -535,13 +575,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
     };
 
+    const markProfileComplete = useCallback(() => {
+        setUser((prev) => (prev ? { ...prev, isProfileComplete: true } : prev));
+    }, []);
+
     const updateProfile = async (profileData: Partial<User>) => {
         try {
+            const markingComplete = profileData.isProfileComplete === true;
             const updatedUser = await apiClient("/profile", {
                 method: "PUT",
                 body: profileData,
             });
-            setUser(updatedUser);
+            const merged = withProfileCompleteFlag(updatedUser as User, markingComplete);
+            setUser(merged);
+            return merged;
         } catch (error) {
             throw error;
         }
@@ -556,6 +603,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await signOutFirebase();
         await AsyncStorage.removeItem(AUTH_TOKEN_KEY);
         setUser(null);
+        setPosts([]);
+        setPostsLoadedOnce(false);
+        setPostsLoading(false);
         setBlockedUserIds([]);
         setStatuses([]); // Clear statuses on logout
     };
@@ -981,9 +1031,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             value={{
                 user,
                 isAuthenticated: !!user,
-                isLoading: !!user && isLoading, // Simplify slightly or keep as is
+                isLoading: isLoading || !splashMinElapsed,
                 jobs,
                 posts,
+                postsInitialLoading: posts.length === 0 && (!postsLoadedOnce || postsLoading),
                 signIn,
                 signUp,
                 signOut,
@@ -1011,6 +1062,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 toggleLike,
                 addPost,
                 updateProfile,
+                markProfileComplete,
                 refreshCurrentUser,
                 fetchComments,
                 addComment,

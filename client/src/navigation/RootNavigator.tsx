@@ -45,7 +45,7 @@ import StatusViewerScreen from '@/features/Feed/screens/StatusViewerScreen';
 import CreateStatusScreen from '@/features/Feed/screens/CreateStatusScreen';
 import { MainTabNavigator } from './MainNavigator';
 
-import { useApp } from '@/context/AppContext';
+import { useApp, userHasCompletedProfile } from '@/context/AppContext';
 import { useColors } from '@/hooks/useColors';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -58,8 +58,18 @@ export const RootNavigator = () => {
     const { user, isLoading, isFirstLaunch } = useApp();
     const colors = useColors();
 
+    const needsProfileSetup = !!user && !userHasCompletedProfile(user);
+    const navigatorKey = isLoading
+        ? 'splash'
+        : !user
+            ? 'auth'
+            : needsProfileSetup
+                ? 'profile-setup'
+                : 'main';
+
     return (
         <Stack.Navigator
+            key={navigatorKey}
             screenOptions={{
                 headerShown: false,
                 animation: 'fade_from_bottom',
@@ -88,7 +98,7 @@ export const RootNavigator = () => {
                     <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
                     <Stack.Screen name="Terms" component={TermsScreen} />
                 </>
-            ) : user.isProfileComplete === false ? (
+            ) : needsProfileSetup ? (
                 <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
             ) : (
                 <>

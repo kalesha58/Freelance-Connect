@@ -42,9 +42,23 @@ class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
 
   override func bundleURL() -> URL? {
 #if DEBUG
-    RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index")
+    let provider = RCTBundleURLProvider.sharedSettings()
+    Self.configurePackagerHostIfNeeded(provider)
+    return provider.jsBundleURL(forBundleRoot: "index")
 #else
     Bundle.main.url(forResource: "main", withExtension: "jsbundle")
 #endif
+  }
+
+  /// Physical devices cannot use localhost. Xcode writes Mac LAN IP to ip.txt at build time.
+  private static func configurePackagerHostIfNeeded(_ provider: RCTBundleURLProvider) {
+    guard let ipPath = Bundle.main.path(forResource: "ip", ofType: "txt"),
+          let ip = try? String(contentsOf: URL(fileURLWithPath: ipPath), encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+          !ip.isEmpty
+    else {
+      return
+    }
+    provider.jsLocation = ip.contains(":") ? ip : "\(ip):8081"
   }
 }

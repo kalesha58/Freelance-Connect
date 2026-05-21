@@ -1,6 +1,10 @@
 const admin = require('firebase-admin');
+const fs = require('fs');
+const path = require('path');
 
 let initialized = false;
+
+const DEFAULT_CREDENTIALS_PATH = path.join(__dirname, '..', 'skil-lynk-admin-sdk.json');
 
 function parseServiceAccount() {
     const json = process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -14,6 +18,9 @@ function parseServiceAccount() {
     const credPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
     if (credPath) {
         return credPath;
+    }
+    if (fs.existsSync(DEFAULT_CREDENTIALS_PATH)) {
+        return DEFAULT_CREDENTIALS_PATH;
     }
     return null;
 }

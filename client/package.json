@@ -7,8 +7,9 @@
     "ios": "react-native run-ios",
     "lint": "eslint .",
     "postinstall": "patch-package",
-    "start": "react-native start",
-    "test": "jest"
+    "start": "react-native start --host 0.0.0.0",
+    "test": "jest",
+    "ios-kalesha": "npm run ios -- --device \"Kalesha's iPad\""
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "^3.0.2",

@@ -30,7 +30,7 @@ export default function FeedScreen() {
     const colors = useColors();
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
-    const { posts, fetchPosts, loadMorePosts, postsHasMore, toggleLike, isLoading } = useApp();
+    const { posts, fetchPosts, loadMorePosts, postsHasMore, toggleLike, postsInitialLoading } = useApp();
     
     const [refreshing, setRefreshing] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
@@ -148,9 +148,10 @@ export default function FeedScreen() {
                 }}
                 onEndReachedThreshold={0.4}
                 ListEmptyComponent={() => {
-                    if (isLoading) {
+                    if (postsInitialLoading) {
                         return (
                             <View style={{ paddingVertical: 10 }}>
+                                <PostCardSkeleton />
                                 <PostCardSkeleton />
                                 <PostCardSkeleton />
                             </View>

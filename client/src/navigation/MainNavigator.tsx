@@ -30,6 +30,7 @@ export const MainTabNavigator = () => {
 
     return (
         <Tab.Navigator
+            initialRouteName="Feed"
             screenOptions={{
                 headerShown: false,
                 tabBarActiveTintColor: colors.primary,

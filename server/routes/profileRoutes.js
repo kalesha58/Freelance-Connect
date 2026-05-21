@@ -73,13 +73,19 @@ router.put('/', protect, async (req, res) => {
             req.user._id,
             updatePayload,
             { new: true, runValidators: true }
-        ).select('-password');
+        )
+            .select('-password')
+            .lean();
 
-        if (!wasComplete && user?.isProfileComplete) {
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+
+        if (!wasComplete && user.isProfileComplete) {
             trackReferralEvent({ userId: user._id, milestone: 'profileCompleted' }).catch(() => {});
         }
 
-        res.json(user);
+        res.json({ ...user, isProfileComplete: true });
     } catch (err) {
         if (err?.code === 11000) {
             if (err?.keyPattern?.usernameLower) {

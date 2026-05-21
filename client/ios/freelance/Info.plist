@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>freelance</string>
+	<string>Skil Lynk</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -35,10 +35,10 @@
 	</dict>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_http._tcp</string>
+		<string>_react-native._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Freelance Connect needs access to your local network to load JavaScript from the Metro development server during debugging.</string>
+	<string>Skil Lynk needs access to your local network to load JavaScript from the Metro development server during debugging.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>$(PRODUCT_NAME) needs access to your camera to take photos for your posts.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
