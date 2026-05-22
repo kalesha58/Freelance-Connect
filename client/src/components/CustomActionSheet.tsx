@@ -1,20 +1,16 @@
 import React from 'react';
-import { 
-    StyleSheet, 
-    Text, 
-    TouchableOpacity, 
-    View, 
-    Modal, 
-    Dimensions, 
-    Platform 
+import {
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
+    Modal,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 import { useColors } from '@/hooks/useColors';
 
-const { width } = Dimensions.get('window');
-
-interface Action {
+export interface ActionSheetAction {
     label: string;
     icon?: string;
     onPress: () => void;
@@ -26,7 +22,7 @@ interface CustomActionSheetProps {
     onClose: () => void;
     title?: string;
     description?: string;
-    actions: Action[];
+    actions: ActionSheetAction[];
 }
 
 const CustomActionSheet: React.FC<CustomActionSheetProps> = ({
@@ -46,18 +42,16 @@ const CustomActionSheet: React.FC<CustomActionSheetProps> = ({
             animationType="slide"
             onRequestClose={onClose}
         >
-            <TouchableOpacity 
-                style={styles.overlay} 
-                activeOpacity={1} 
-                onPress={onClose}
-            >
-                <View 
+            <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={onClose}>
+                <TouchableOpacity
+                    activeOpacity={1}
+                    onPress={() => {}}
                     style={[
-                        styles.sheet, 
-                        { 
-                            backgroundColor: colors.background,
-                            paddingBottom: (insets.bottom || 20) + 12
-                        }
+                        styles.sheet,
+                        {
+                            backgroundColor: colors.card,
+                            paddingBottom: (insets.bottom || 20) + 12,
+                        },
                     ]}
                 >
                     <View style={[styles.handle, { backgroundColor: colors.border }]} />
@@ -69,17 +63,17 @@ const CustomActionSheet: React.FC<CustomActionSheetProps> = ({
                         </View>
                     )}
 
-                    <View style={styles.actionsList}>
+                    <View style={[styles.actionsList, { backgroundColor: colors.muted + '30' }]}>
                         {actions.map((action, index) => (
                             <TouchableOpacity
                                 key={index}
                                 style={[
                                     styles.actionItem,
-                                    { borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.border + "30" }
+                                    { borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.border + '30' },
                                 ]}
                                 onPress={() => {
-                                    onPress: action.onPress();
                                     onClose();
+                                    action.onPress();
                                 }}
                             >
                                 <View style={styles.actionLeft}>
@@ -110,7 +104,7 @@ const CustomActionSheet: React.FC<CustomActionSheetProps> = ({
                     >
                         <Text style={[styles.cancelText, { color: colors.foreground }]}>Cancel</Text>
                     </TouchableOpacity>
-                </View>
+                </TouchableOpacity>
             </TouchableOpacity>
         </Modal>
     );

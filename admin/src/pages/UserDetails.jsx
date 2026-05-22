@@ -181,8 +181,16 @@ const UserDetails = () => {
                             <h3 style={{ fontSize: '1rem', fontWeight: '700', marginBottom: '1.25rem' }}>Freelancer Metrics</h3>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                                 <div style={{ background: 'var(--bg-main)', padding: '1rem', borderRadius: '10px', border: '1px solid var(--border)', textAlign: 'center' }}>
-                                    <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.25rem' }}>Rate</div>
-                                    <div style={{ fontWeight: '800', fontSize: '1.25rem', color: 'var(--success)' }}>₹{user.hourlyRate}/hr</div>
+                                    <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.25rem' }}>Per hour</div>
+                                    <div style={{ fontWeight: '800', fontSize: '1.25rem', color: 'var(--success)' }}>
+                                        {(user.hourlyRate ?? 0) > 0 ? `₹${user.hourlyRate}/hr` : '—'}
+                                    </div>
+                                </div>
+                                <div style={{ background: 'var(--bg-main)', padding: '1rem', borderRadius: '10px', border: '1px solid var(--border)', textAlign: 'center' }}>
+                                    <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.25rem' }}>Per project</div>
+                                    <div style={{ fontWeight: '800', fontSize: '1.25rem', color: 'var(--success)' }}>
+                                        {(user.projectRate ?? 0) > 0 ? `₹${user.projectRate}/project` : '—'}
+                                    </div>
                                 </div>
                                 <div style={{ background: 'var(--bg-main)', padding: '1rem', borderRadius: '10px', border: '1px solid var(--border)', textAlign: 'center' }}>
                                     <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.25rem' }}>Rating</div>
@@ -374,10 +382,16 @@ const UserDetails = () => {
                         <input className="form-input" value={formContent.location || ''} onChange={e => setFormContent({...formContent, location: e.target.value})} />
                     </div>
                     {user.role === 'freelancer' && (
-                        <div className="form-group">
-                            <label className="form-label">Hourly Rate (₹)</label>
-                            <input type="number" className="form-input" value={formContent.hourlyRate || 0} onChange={e => setFormContent({...formContent, hourlyRate: Number(e.target.value)})} />
-                        </div>
+                        <>
+                            <div className="form-group">
+                                <label className="form-label">Per hour rate (₹)</label>
+                                <input type="number" className="form-input" value={formContent.hourlyRate || 0} onChange={e => setFormContent({...formContent, hourlyRate: Number(e.target.value)})} />
+                            </div>
+                            <div className="form-group">
+                                <label className="form-label">Per project rate (₹)</label>
+                                <input type="number" className="form-input" value={formContent.projectRate || 0} onChange={e => setFormContent({...formContent, projectRate: Number(e.target.value)})} />
+                            </div>
+                        </>
                     )}
                     <div className="form-group">
                         <label className="form-label">Tagline</label>

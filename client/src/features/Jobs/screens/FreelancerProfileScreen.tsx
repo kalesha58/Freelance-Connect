@@ -18,11 +18,13 @@ import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";
 import MaterialCommunityIcons from "react-native-vector-icons/MaterialCommunityIcons";
 
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
 import { apiClient } from "@/utils/apiClient";
 import { formatRelativeTime } from "@/utils/formatRelativeTime";
 import { normalizeHttpUrl } from "@/utils/urlHelpers";
+import { formatFreelancerRates } from "@/utils/formatFreelancerRates";
 import type { IPublicFreelancerProfile } from "./FreelancerProfileScreen.interfaces";
 import { useFirebase, buildConversationId } from "@/context/FirebaseContext";
 
@@ -231,7 +233,10 @@ export default function FreelancerProfileScreen() {
                             <Text style={[styles.availabilityBadgeLabel, { color: colors.success }]}>Available for hire</Text>
                         </View>
                     )}
-                    <Text style={[styles.profileNameHeading, { color: colors.foreground }]}>{profile.name}</Text>
+                    <View style={styles.profileNameRow}>
+                        <Text style={[styles.profileNameHeading, { color: colors.foreground }]}>{profile.name}</Text>
+                        <VerifiedBadge isVerified={profile.isVerified} size={18} style={styles.verifiedBadge} />
+                    </View>
                     <Text style={[styles.professionalTitleLabel, { color: colors.mutedForeground }]}>{title}</Text>
                     <View style={styles.metadataBriefRow}>
                         <Feather name="map-pin" size={13} color={colors.mutedForeground} />
@@ -243,6 +248,11 @@ export default function FreelancerProfileScreen() {
                         <Text style={[styles.ratingNumericVal, { color: colors.foreground }]}>{ratingVal.toFixed(1)}</Text>
                         <Text style={[styles.metadataBriefLabel, { color: colors.mutedForeground }]}>({reviewsCount} reviews)</Text>
                     </View>
+                    {(profile.hourlyRate ?? 0) > 0 || (profile.projectRate ?? 0) > 0 ? (
+                        <Text style={[styles.ratesSummaryLabel, { color: colors.success }]}>
+                            {formatFreelancerRates(profile.hourlyRate, profile.projectRate)}
+                        </Text>
+                    ) : null}
                     <Text style={[styles.biographyTextBody, { color: colors.mutedForeground }]}>
                         {profile.bio?.trim() || "No bio yet."}
                     </Text>
@@ -259,12 +269,6 @@ export default function FreelancerProfileScreen() {
                     {[
                         { label: "Projects", value: String(profile.projectsCompleted ?? 0), color: colors.primary, icon: "briefcase" as const },
                         { label: "Reviews", value: String(reviewsCount), color: colors.warning, icon: "star" as const },
-                        {
-                            label: "Rate/hr",
-                            value: `₹${profile.hourlyRate ?? 0}`,
-                            color: colors.success,
-                            icon: "credit-card" as const,
-                        },
                         { label: "Success", value: `${successPct}%`, color: colors.purpleAccent, icon: "trending-up" as const },
                     ].map((stat) => (
                         <View key={stat.label} style={[styles.individualStatCell, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -510,10 +514,13 @@ const styles = StyleSheet.create({
     availabilityIndicatorBadge: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, marginBottom: 8 },
     pulseStatusDot: { width: 6, height: 6, borderRadius: 3 },
     availabilityBadgeLabel: { fontSize: 11, fontWeight: "600" },
-    profileNameHeading: { fontSize: 20, fontWeight: "700", marginBottom: 2 },
+    profileNameRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginBottom: 2 },
+    profileNameHeading: { fontSize: 20, fontWeight: "700" },
+    verifiedBadge: { marginTop: 1 },
     professionalTitleLabel: { fontSize: 13, fontWeight: "400", marginBottom: 8 },
     metadataBriefRow: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 12, flexWrap: "wrap", justifyContent: "center" },
     metadataBriefLabel: { fontSize: 12, fontWeight: "400" },
+    ratesSummaryLabel: { fontSize: 13, fontWeight: "600", marginTop: 6, marginBottom: 4 },
     ratingNumericVal: { fontSize: 12, fontWeight: "700" },
     biographyTextBody: { fontSize: 13, fontWeight: "400", textAlign: "center", lineHeight: 19, marginBottom: 14, paddingHorizontal: 8 },
     skillsTagCloud: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 6 },

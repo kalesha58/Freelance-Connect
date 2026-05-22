@@ -5,7 +5,7 @@ import FadeIn from '../components/animations/FadeIn';
 import AnimatedHeading from '../components/animations/AnimatedHeading';
 
 const Login = ({ setAuth }) => {
-    const [email, setEmail] = useState('admin@example.com');
+    const [email, setEmail] = useState('admin@skilllink.app');
     const [password, setPassword] = useState('admin1234');
     const [showPass, setShowPass] = useState(false);
     const [loading, setLoading] = useState(false);

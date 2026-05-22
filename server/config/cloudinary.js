@@ -14,6 +14,8 @@ const imageMime = new Set([
   'image/jpg',
   'image/png',
   'image/webp',
+  'image/heic',
+  'image/heif',
 ]);
 
 const fileFilter = (req, file, cb) => {

@@ -1,11 +1,31 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { ThemeProvider } from '@/context/ThemeContext';
-import { AppProvider, useApp } from '@/context/AppContext';
+import { AppFeedbackProvider } from '@/components/AppFeedback';
+import { AppProvider, useApp, userHasCompletedProfile } from '@/context/AppContext';
 import { FirebaseProvider } from '@/context/FirebaseContext';
 import { RootNavigator } from '@/navigation/RootNavigator';
+import { navigationRef, resetToCommunityFeed } from '@/navigation/navigationRef';
+
+/**
+ * When profile setup completes, ensure the main stack shows Community (Feed).
+ */
+function ProfileCompletionNavigation(): null {
+    const { user } = useApp();
+    const wasCompleteRef = useRef(userHasCompletedProfile(user));
+
+    useEffect(() => {
+        const isComplete = userHasCompletedProfile(user);
+        if (isComplete && !wasCompleteRef.current) {
+            requestAnimationFrame(() => resetToCommunityFeed());
+        }
+        wasCompleteRef.current = isComplete;
+    }, [user?.isProfileComplete, user?._id]);
+
+    return null;
+}
 
 /**
  * Inner wrapper so we can read `user._id` from AppContext
@@ -15,7 +35,8 @@ function AppWithFirebase(): React.JSX.Element {
     const { user } = useApp();
     return (
         <FirebaseProvider currentUserId={user?._id ?? null}>
-            <NavigationContainer>
+            <NavigationContainer ref={navigationRef}>
+                <ProfileCompletionNavigation />
                 <RootNavigator />
             </NavigationContainer>
         </FirebaseProvider>
@@ -32,7 +53,9 @@ function App(): React.JSX.Element {
             <KeyboardProvider statusBarTranslucent={true}>
                 <ThemeProvider>
                     <AppProvider>
-                        <AppWithFirebase />
+                        <AppFeedbackProvider>
+                            <AppWithFirebase />
+                        </AppFeedbackProvider>
                     </AppProvider>
                 </ThemeProvider>
             </KeyboardProvider>

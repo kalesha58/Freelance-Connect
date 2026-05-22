@@ -6,7 +6,6 @@ import {
     View,
     Image,
     ActivityIndicator,
-    Alert,
 } from "react-native";
 import Animated, { 
     useAnimatedStyle, 
@@ -26,6 +25,7 @@ import { UserRole } from "@/types/auth";
 import { useApp } from "@/context/AppContext";
 import { apiClient } from "@/utils/apiClient";
 import { ShareBottomSheet } from "@/components/ShareBottomSheet/ShareBottomSheet";
+import { showActionSheet, showAlert, toast } from "@/components/AppFeedback";
 
 
 /**
@@ -184,7 +184,7 @@ function PostCardInner({ post, onLike, onFollowChanged }: IPostCardProps) {
         } catch (e: unknown) {
             setFollowing(!next);
             const msg = e instanceof Error ? e.message : "Try again.";
-            Alert.alert("Follow", msg);
+            toast.error(msg);
         } finally {
             setFollowLoading(false);
         }
@@ -192,70 +192,78 @@ function PostCardInner({ post, onLike, onFollowChanged }: IPostCardProps) {
 
     const handleMorePress = () => {
         const isOwner = myId === authorId;
-        
+        const postId = post.id || post._id || "";
+
         if (isOwner) {
-            Alert.alert(
-                "Post Options",
-                "What would you like to do with this post?",
-                [
+            showActionSheet({
+                title: "Post Options",
+                description: "What would you like to do with this post?",
+                actions: [
                     {
-                        text: "Delete Post",
-                        style: "destructive",
+                        label: "Delete Post",
+                        icon: "trash-2",
+                        destructive: true,
                         onPress: () => {
-                            Alert.alert(
-                                "Delete Post",
-                                "Are you sure you want to delete this post? This action cannot be undone.",
-                                [
+                            showAlert({
+                                title: "Delete Post",
+                                message:
+                                    "Are you sure you want to delete this post? This action cannot be undone.",
+                                buttons: [
                                     { text: "Cancel", style: "cancel" },
-                                    { 
-                                        text: "Delete", 
-                                        style: "destructive", 
+                                    {
+                                        text: "Delete",
+                                        style: "destructive",
                                         onPress: async () => {
                                             try {
-                                                await deletePost(post.id || post._id || "");
-                                            } catch (e: any) {
-                                                Alert.alert("Error", e.message || "Failed to delete post");
+                                                await deletePost(postId);
+                                            } catch (e: unknown) {
+                                                const msg =
+                                                    e instanceof Error
+                                                        ? e.message
+                                                        : "Failed to delete post";
+                                                toast.error(msg);
                                             }
-                                        }
-                                    }
-                                ]
-                            );
-                        }
+                                        },
+                                    },
+                                ],
+                            });
+                        },
                     },
-                    { text: "Cancel", style: "cancel" }
-                ]
-            );
+                ],
+            });
         } else {
-            // Options for other people's posts (e.g., Report)
-            Alert.alert(
-                "Post Options",
-                "Report this post if it violates our community guidelines.",
-                [
-                    { 
-                        text: "Report Post", 
-                        onPress: () => navigation.navigate("Report", { 
-                            targetId: post.id || post._id,
-                            targetType: 'post',
-                            targetName: post.userName,
-                        }) 
+            showActionSheet({
+                title: "Post Options",
+                description: "Report this post if it violates our community guidelines.",
+                actions: [
+                    {
+                        label: "Report Post",
+                        icon: "flag",
+                        onPress: () =>
+                            navigation.navigate("Report", {
+                                targetId: postId,
+                                targetType: "post",
+                                targetName: post.userName,
+                            }),
                     },
                     {
-                        text: "Block User",
-                        style: "destructive",
-                        onPress: () => navigation.navigate("Report", {
-                            targetId: post.userId,
-                            targetType: "user",
-                            targetName: post.userName,
-                        }),
+                        label: "Block User",
+                        icon: "user-x",
+                        destructive: true,
+                        onPress: () =>
+                            navigation.navigate("Report", {
+                                targetId: post.userId,
+                                targetType: "user",
+                                targetName: post.userName,
+                            }),
                     },
-                    { text: "Cancel", style: "cancel" }
-                ]
-            );
+                ],
+            });
         }
     };
 
     return (
-        <View style={[styles.cardSurface, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={[styles.cardSurface, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
             {/* Header: User Info */}
             <View style={styles.cardHeaderArea}>
                 <TouchableOpacity 
@@ -264,9 +272,17 @@ function PostCardInner({ post, onLike, onFollowChanged }: IPostCardProps) {
                     activeOpacity={0.7}
                 >
                     {post.userAvatar ? (
-                        <Image source={{ uri: post.userAvatar }} style={styles.profileAvatarImg} />
+                        <Image
+                            source={{ uri: post.userAvatar }}
+                            style={[styles.profileAvatarImg, { borderColor: colors.border }]}
+                        />
                     ) : (
-                        <View style={[styles.profileAvatarPlaceholder, { backgroundColor: colors.headerBackground }]}>
+                        <View
+                            style={[
+                                styles.profileAvatarPlaceholder,
+                                { backgroundColor: colors.headerBackground, borderColor: colors.border },
+                            ]}
+                        >
                             <Text style={styles.avatarLabel}>{post.userName.charAt(0)}</Text>
                         </View>
                     )}
@@ -275,9 +291,19 @@ function PostCardInner({ post, onLike, onFollowChanged }: IPostCardProps) {
                             {post.userName}
                         </Text>
                         <View style={styles.authorBadgeRow}>
-                            <View style={[styles.roleIndicatorDot, { backgroundColor: roleDisplayColor }]} />
-                            <Text style={[styles.roleLabelText, { color: roleDisplayColor }]}>{formattedRoleLabel}</Text>
-                            <Text style={[styles.postTimestamp, { color: colors.mutedForeground }]}> • {formatRelativeTime(post.createdAt)}</Text>
+                            <View
+                                style={[
+                                    styles.rolePill,
+                                    { backgroundColor: roleDisplayColor + '18' },
+                                ]}
+                            >
+                                <Text style={[styles.rolePillText, { color: roleDisplayColor }]}>
+                                    {formattedRoleLabel}
+                                </Text>
+                            </View>
+                            <Text style={[styles.postTimestamp, { color: colors.mutedForeground }]}>
+                                {formatRelativeTime(post.createdAt)}
+                            </Text>
                         </View>
                     </View>
                 </TouchableOpacity>
@@ -316,7 +342,11 @@ function PostCardInner({ post, onLike, onFollowChanged }: IPostCardProps) {
 
             {/* Post Content: Image (Instagram Style) */}
             {(post.postImage || post.imageUrl) && (
-                <TouchableOpacity activeOpacity={1} onPress={handleImagePress} style={styles.imageContainer}>
+                <TouchableOpacity
+                    activeOpacity={1}
+                    onPress={handleImagePress}
+                    style={[styles.imageContainer, { backgroundColor: colors.muted }]}
+                >
                     <Image
                         source={{ uri: post.postImage || post.imageUrl }}
                         style={styles.postMediaImage}
@@ -378,7 +408,12 @@ function PostCardInner({ post, onLike, onFollowChanged }: IPostCardProps) {
                 {post.tags && post.tags.length > 0 && (
                     <View style={styles.postTagsWrapper}>
                         {post.tags.map((tagName, idx) => (
-                            <Text key={`${tagName}-${idx}`} style={[styles.postTagLabel, { color: colors.primary }]}>#{tagName}</Text>
+                            <View
+                                key={`${tagName}-${idx}`}
+                                style={[styles.tagChip, { backgroundColor: colors.primary + '14' }]}
+                            >
+                                <Text style={[styles.tagChipText, { color: colors.primary }]}>#{tagName}</Text>
+                            </View>
                         ))}
                     </View>
                 )}
@@ -411,9 +446,8 @@ export const PostCard = React.memo(PostCardInner);
 
 const styles = StyleSheet.create({
     cardSurface: {
-        marginBottom: 16,
         paddingBottom: 16,
-        borderBottomWidth: 1,
+        borderBottomWidth: StyleSheet.hairlineWidth,
     },
     cardHeaderArea: {
         flexDirection: "row",
@@ -438,7 +472,7 @@ const styles = StyleSheet.create({
     followPill: {
         paddingHorizontal: 10,
         paddingVertical: 5,
-        borderRadius: 4,
+        borderRadius: 8,
         borderWidth: 1,
         minWidth: 78,
         alignItems: "center",
@@ -452,6 +486,7 @@ const styles = StyleSheet.create({
         width: 40,
         height: 40,
         borderRadius: 20,
+        borderWidth: 1,
         alignItems: "center",
         justifyContent: "center",
     },
@@ -459,6 +494,7 @@ const styles = StyleSheet.create({
         width: 40,
         height: 40,
         borderRadius: 20,
+        borderWidth: 1,
     },
     avatarLabel: {
         color: "#fff",
@@ -471,26 +507,28 @@ const styles = StyleSheet.create({
         justifyContent: "center",
     },
     postAuthorName: {
-        fontSize: 13,
+        fontSize: 15,
         fontWeight: '700',
     },
     authorBadgeRow: {
         flexDirection: "row",
         alignItems: "center",
+        gap: 6,
+        marginTop: 2,
+        flexWrap: "wrap",
     },
-    roleIndicatorDot: {
-        width: 4,
-        height: 4,
-        borderRadius: 2,
-        marginRight: 4,
+    rolePill: {
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 6,
     },
-    roleLabelText: {
+    rolePillText: {
         fontSize: 10,
-        fontWeight: '600',
+        fontWeight: '700',
     },
     postTimestamp: {
-        fontSize: 10,
-        fontWeight: '400',
+        fontSize: 11,
+        fontWeight: '500',
     },
     moreBtn: {
         padding: 4,
@@ -498,7 +536,6 @@ const styles = StyleSheet.create({
     imageContainer: {
         width: '100%',
         aspectRatio: 1,
-        backgroundColor: '#f0f0f0',
     },
     postMediaImage: {
         width: '100%',
@@ -519,29 +556,33 @@ const styles = StyleSheet.create({
         alignItems: "center",
         justifyContent: "space-between",
         paddingHorizontal: 12,
-        paddingVertical: 12,
+        paddingTop: 8,
+        paddingBottom: 4,
     },
     actionGroupLeft: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 16,
+        gap: 4,
     },
     actionItemBtn: {
+        width: 44,
+        height: 44,
         alignItems: "center",
         justifyContent: "center",
     },
     likesCountText: {
-        fontSize: 13,
+        fontSize: 14,
         fontWeight: '700',
         paddingHorizontal: 12,
-        marginBottom: 6,
+        marginBottom: 4,
     },
     captionSection: {
         paddingHorizontal: 12,
+        paddingBottom: 4,
     },
     captionContent: {
-        fontSize: 13,
-        lineHeight: 18,
+        fontSize: 14,
+        lineHeight: 20,
         fontWeight: '400',
     },
     captionUser: {
@@ -550,12 +591,17 @@ const styles = StyleSheet.create({
     postTagsWrapper: {
         flexDirection: "row",
         flexWrap: "wrap",
-        gap: 6,
-        marginTop: 6,
+        gap: 8,
+        marginTop: 8,
     },
-    postTagLabel: {
+    tagChip: {
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 8,
+    },
+    tagChipText: {
         fontSize: 12,
-        fontWeight: '500',
+        fontWeight: '600',
     },
     viewCommentsBtn: {
         marginTop: 8,

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getDeviceId } from './deviceId';
+import { isRemoteImageUri, resolveImageMimeType } from './resolveImageMimeType';
 
 // Use your local IP address for mobile devices, or 'http://localhost:5001/api' for iOS simulator
 // and 'http://10.0.2.2:5001/api' for Android emulator.
@@ -62,19 +63,27 @@ export const apiClient = async (endpoint: string, options: RequestOptions = {}) 
 };
 
 export const uploadImage = async (imageUri: string) => {
+    const trimmedUri = imageUri.trim();
+    if (!trimmedUri) {
+        throw new Error('No image selected.');
+    }
+
+    // Remote URLs (e.g. sharing a post image as status) are already hosted — skip multipart upload.
+    if (isRemoteImageUri(trimmedUri)) {
+        return { url: trimmedUri, imageUrl: trimmedUri, secure_url: trimmedUri };
+    }
+
     const token = await AsyncStorage.getItem('skill_link_token');
     const deviceId = await getDeviceId();
 
     const formData = new FormData();
-    // In React Native, the file object in FormData needs special handling
-    const filename = imageUri.split('/').pop() || 'upload.jpg';
-    const match = /\.(\w+)$/.exec(filename);
-    const type = match ? `image/${match[1]}` : `image`;
+    const filename = trimmedUri.split('/').pop()?.split('?')[0] || 'upload.jpg';
+    const type = resolveImageMimeType(trimmedUri, filename);
 
     formData.append('image', {
-        uri: imageUri,
-        name: filename,
-        type: type,
+        uri: trimmedUri,
+        name: filename.includes('.') ? filename : 'upload.jpg',
+        type,
     } as any);
 
     try {
@@ -110,7 +119,10 @@ export const uploadImage = async (imageUri: string) => {
             url: `${BASE_URL}/upload`
         });
         if (error.message === 'Network request failed') {
-            console.warn('Connectivity Check: Ensure your device has internet and the backend server at ' + BASE_URL + ' is reachable.');
+            throw new Error(
+                `Could not upload the image. Check your internet connection and that the API at ${BASE_URL} is reachable. ` +
+                    'If you run the server locally, point apiClient.ts BASE_URL to your machine IP (not localhost on a physical device).'
+            );
         }
         throw error;
     }

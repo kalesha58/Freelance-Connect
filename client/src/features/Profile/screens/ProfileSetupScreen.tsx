@@ -22,6 +22,7 @@ import { useColors } from "@/hooks/useColors";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat/KeyboardAwareScrollViewCompat";
 import { apiClient, uploadImage } from "@/utils/apiClient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { resetToCommunityFeed } from "@/navigation/navigationRef";
 
 const PHONE_REGEX = /^[+]?[0-9\s-]{6,20}$/;
 
@@ -47,8 +48,10 @@ export default function ProfileSetupScreen() {
     const colors = useColors();
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
-    const { user, updateProfile, markProfileComplete } = useApp();
+    const { user, updateProfile, markProfileComplete, revertProfileCompletion } = useApp();
     const profileSetupFinishedRef = useRef(false);
+    const progressHydratedRef = useRef(false);
+    const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const [currentStep, setCurrentStep] = useState(0);
     const [bio, setBio] = useState(user?.bio || "");
@@ -69,6 +72,9 @@ export default function ProfileSetupScreen() {
     const [phone, setPhone] = useState<string>(user?.phone || "");
     const [hourlyRate, setHourlyRate] = useState<string>(
         typeof user?.hourlyRate === 'number' && user.hourlyRate > 0 ? String(user.hourlyRate) : ""
+    );
+    const [projectRate, setProjectRate] = useState<string>(
+        typeof user?.projectRate === 'number' && user.projectRate > 0 ? String(user.projectRate) : ""
     );
 
     // Hiring specific state
@@ -100,48 +106,71 @@ export default function ProfileSetupScreen() {
     const currentUsernameLower = (user?.username || "").trim().toLowerCase();
     const STORAGE_KEY = `PROFILE_SETUP_PROGRESS_${user?._id || "guest"}`;
 
-    // Load progress on mount
+    // Restore draft progress once on mount (cancelled if user advances before read completes).
     useEffect(() => {
+        if (userHasCompletedProfile(user) || profileSetupFinishedRef.current) {
+            return;
+        }
+
+        let cancelled = false;
         const loadProgress = async () => {
+            if (progressHydratedRef.current) return;
             try {
                 const saved = await AsyncStorage.getItem(STORAGE_KEY);
-                if (saved) {
-                    const data = JSON.parse(saved);
-                    if (data.currentStep !== undefined) setCurrentStep(data.currentStep);
-                    if (data.bio) setBio(data.bio);
-                    if (data.tagline) setTagline(data.tagline);
-                    if (data.username) setUsername(data.username);
-                    if (data.services) setServices(data.services);
-                    if (data.skills) setSkills(data.skills);
-                    if (data.avatarUrl) setAvatarUrl(data.avatarUrl);
-                    if (data.phone) setPhone(data.phone);
-                    if (data.hourlyRate) setHourlyRate(data.hourlyRate);
-                    if (data.companyName) setCompanyName(data.companyName);
-                    if (data.companyWebsite) setCompanyWebsite(data.companyWebsite);
-                    if (data.location) setLocation(data.location);
-                    if (data.industry) setIndustry(data.industry);
-                    if (data.education) setEducation(data.education);
-                    if (data.experience) setExperience(data.experience);
-                    if (data.portfolioUrl) setPortfolioUrl(data.portfolioUrl);
-                    if (data.workStatus) setWorkStatus(data.workStatus);
-
-                    // Temp fields
-                    if (data.eduInstitution) setEduInstitution(data.eduInstitution);
-                    if (data.eduDegree) setEduDegree(data.eduDegree);
-                    if (data.eduStart) setEduStart(data.eduStart);
-                    if (data.eduEnd) setEduEnd(data.eduEnd);
-                    if (data.expCompany) setExpCompany(data.expCompany);
-                    if (data.expRole) setExpRole(data.expRole);
-                    if (data.expStart) setExpStart(data.expStart);
-                    if (data.expEnd) setExpEnd(data.expEnd);
-                    if (data.expDesc) setExpDesc(data.expDesc);
+                if (cancelled || profileSetupFinishedRef.current || userHasCompletedProfile(user)) {
+                    return;
                 }
+                progressHydratedRef.current = true;
+                if (!saved) return;
+
+                const data = JSON.parse(saved);
+                // Never move the user backward — stale AsyncStorage can arrive after they've advanced.
+                if (data.currentStep !== undefined) {
+                    const savedStep = Number(data.currentStep);
+                    if (Number.isFinite(savedStep)) {
+                        setCurrentStep((prev) => Math.max(prev, savedStep));
+                    }
+                }
+                if (data.bio) setBio(data.bio);
+                if (data.tagline) setTagline(data.tagline);
+                if (data.username) setUsername(data.username);
+                if (data.services) setServices(data.services);
+                if (data.skills) setSkills(data.skills);
+                if (data.avatarUrl) setAvatarUrl(data.avatarUrl);
+                if (data.phone) setPhone(data.phone);
+                if (data.hourlyRate) setHourlyRate(data.hourlyRate);
+                if (data.projectRate) setProjectRate(data.projectRate);
+                if (data.companyName) setCompanyName(data.companyName);
+                if (data.companyWebsite) setCompanyWebsite(data.companyWebsite);
+                if (data.location) setLocation(data.location);
+                if (data.industry) setIndustry(data.industry);
+                if (data.education) setEducation(data.education);
+                if (data.experience) setExperience(data.experience);
+                if (data.portfolioUrl) setPortfolioUrl(data.portfolioUrl);
+                if (data.workStatus) setWorkStatus(data.workStatus);
+
+                if (data.eduInstitution) setEduInstitution(data.eduInstitution);
+                if (data.eduDegree) setEduDegree(data.eduDegree);
+                if (data.eduStart) setEduStart(data.eduStart);
+                if (data.eduEnd) setEduEnd(data.eduEnd);
+                if (data.expCompany) setExpCompany(data.expCompany);
+                if (data.expRole) setExpRole(data.expRole);
+                if (data.expStart) setExpStart(data.expStart);
+                if (data.expEnd) setExpEnd(data.expEnd);
+                if (data.expDesc) setExpDesc(data.expDesc);
             } catch (e) {
                 console.error("Failed to load profile setup progress", e);
             }
         };
-        loadProgress();
-    }, []);
+        void loadProgress();
+        return () => {
+            cancelled = true;
+        };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [STORAGE_KEY]);
+    // NOTE: intentionally omitting user?.isProfileComplete from deps — that flag flipping
+    // to true triggers this effect to re-run, which races with AsyncStorage.removeItem
+    // and can load stale step data into the freshly-remounted ProfileSetup screen.
 
     // Save progress on state change
     useEffect(() => {
@@ -149,6 +178,9 @@ export default function ProfileSetupScreen() {
             return;
         }
         const saveProgress = async () => {
+            if (profileSetupFinishedRef.current || userHasCompletedProfile(user)) {
+                return;
+            }
             try {
                 const data = {
                     currentStep,
@@ -160,6 +192,7 @@ export default function ProfileSetupScreen() {
                     avatarUrl,
                     phone,
                     hourlyRate,
+                    projectRate,
                     companyName,
                     companyWebsite,
                     location,
@@ -185,16 +218,29 @@ export default function ProfileSetupScreen() {
         };
 
         // Debounce save to avoid excessive writes
-        const timer = setTimeout(saveProgress, 1000);
-        return () => clearTimeout(timer);
+        if (saveTimerRef.current) {
+            clearTimeout(saveTimerRef.current);
+        }
+        saveTimerRef.current = setTimeout(() => {
+            saveTimerRef.current = null;
+            void saveProgress();
+        }, 1000);
+        return () => {
+            if (saveTimerRef.current) {
+                clearTimeout(saveTimerRef.current);
+                saveTimerRef.current = null;
+            }
+        };
     }, [
         currentStep, bio, tagline, username, services, skills,
-        avatarUrl, phone, hourlyRate,
-        companyName, companyWebsite, location, industry, 
+        avatarUrl, phone, hourlyRate, projectRate,
+        companyName, companyWebsite, location, industry,
         education, experience, portfolioUrl, workStatus,
         eduInstitution, eduDegree, eduStart, eduEnd,
         expCompany, expRole, expStart, expEnd, expDesc,
-        user?.isProfileComplete,
+        // NOTE: user?.isProfileComplete deliberately excluded — the profileSetupFinishedRef
+        // guard already prevents saves after completion, and including it here caused a
+        // spurious 1-second-delayed write racing with removeItem on finish.
     ]);
 
     useEffect(() => {
@@ -347,6 +393,18 @@ export default function ProfileSetupScreen() {
 
     const phoneValid = !phone.trim() || PHONE_REGEX.test(phone.trim());
 
+    const isOptionalRateValid = (value: string) => {
+        const trimmed = value.trim();
+        if (!trimmed) return true;
+        const rateNum = Number(trimmed);
+        return Number.isFinite(rateNum) && rateNum > 0;
+    };
+
+    const getOptionalRateError = (value: string, label: string) => {
+        if (isOptionalRateValid(value)) return null;
+        return `Enter a valid ${label} greater than 0, or leave it blank.`;
+    };
+
     const resolvedUsername = () => username.trim() || (user?.username || "").trim();
 
     const isUsernameReady = () => {
@@ -397,6 +455,8 @@ export default function ProfileSetupScreen() {
                 return null;
             case 1:
                 if (services.length === 0) return "Add at least one service you offer.";
+                if (!isOptionalRateValid(hourlyRate)) return getOptionalRateError(hourlyRate, "hourly rate");
+                if (!isOptionalRateValid(projectRate)) return getOptionalRateError(projectRate, "per project rate");
                 return null;
             case 2:
                 if (education.length === 0) return "Add at least one education entry, or tap Skip.";
@@ -424,6 +484,24 @@ export default function ProfileSetupScreen() {
         if (location.trim().length < 2) return "Enter your location.";
         return null;
     };
+
+    const getFreelancerCompleteValidationError = (): string | null => {
+        if (!isUsernameReady()) {
+            if (!resolvedUsername()) return "Choose a username on step 1.";
+            if (usernameState === "checking") return "Please wait while we check your username.";
+            if (usernameState === "taken") return "That username is already taken — try another.";
+            return usernameMessage || "Choose an available username on step 1.";
+        }
+        if (!phoneValid) return "Fix your phone number on step 1, or clear it.";
+        if (bio.trim().length < 10) return "Write a short bio on step 1 (at least 10 characters).";
+        if (services.length === 0) return "Add at least one service on step 2.";
+        if (!isOptionalRateValid(hourlyRate)) return getOptionalRateError(hourlyRate, "hourly rate");
+        if (!isOptionalRateValid(projectRate)) return getOptionalRateError(projectRate, "per project rate");
+        return null;
+    };
+
+    const getFinishValidationError = (): string | null =>
+        isHiring ? getHiringCompleteValidationError() : getFreelancerCompleteValidationError();
 
     /** Hiring finish re-checks username on the server (step 3 has no username field). */
     const verifyUsernameBeforeSubmit = async (): Promise<string | null> => {
@@ -459,8 +537,8 @@ export default function ProfileSetupScreen() {
 
     const isNextDisabled = () => {
         if (isSaving) return true;
-        if (currentStep === STEPS.length - 1 && isHiring) {
-            return !!getHiringCompleteValidationError();
+        if (currentStep === STEPS.length - 1) {
+            return !!getFinishValidationError();
         }
         return !!getStepValidationError();
     };
@@ -468,9 +546,7 @@ export default function ProfileSetupScreen() {
     const handleNext = () => {
         Keyboard.dismiss();
         const isLastStep = currentStep >= STEPS.length - 1;
-        const validationError = isLastStep && isHiring
-            ? getHiringCompleteValidationError()
-            : getStepValidationError();
+        const validationError = isLastStep ? getFinishValidationError() : getStepValidationError();
 
         if (validationError) {
             Alert.alert("Almost there", validationError);
@@ -497,7 +573,7 @@ export default function ProfileSetupScreen() {
 
     const handleComplete = async () => {
         Keyboard.dismiss();
-        const completeError = isHiring ? getHiringCompleteValidationError() : getStepValidationError();
+        const completeError = getFinishValidationError();
         if (completeError) {
             Alert.alert("Almost there", completeError);
             return;
@@ -510,6 +586,31 @@ export default function ProfileSetupScreen() {
                 Alert.alert("Almost there", usernameErr);
                 return;
             }
+        } else {
+            const trimmed = resolvedUsername();
+            if (
+                trimmed &&
+                trimmed.toLowerCase() !== currentUsernameLower &&
+                usernameState !== "available"
+            ) {
+                const usernameErr = await verifyUsernameBeforeSubmit();
+                if (usernameErr) {
+                    Alert.alert("Almost there", usernameErr);
+                    return;
+                }
+            }
+        }
+
+        profileSetupFinishedRef.current = true;
+        progressHydratedRef.current = true;
+        if (saveTimerRef.current) {
+            clearTimeout(saveTimerRef.current);
+            saveTimerRef.current = null;
+        }
+        try {
+            await AsyncStorage.removeItem(STORAGE_KEY);
+        } catch {
+            // Non-fatal — still attempt save
         }
 
         const finalUsername = resolvedUsername();
@@ -545,23 +646,32 @@ export default function ProfileSetupScreen() {
             profileData.education = education;
             profileData.experience = experience;
             profileData.portfolioUrl = portfolioUrl.trim();
-            const rateNum = Number(hourlyRate);
-            if (Number.isFinite(rateNum) && rateNum > 0) {
-                profileData.hourlyRate = rateNum;
+            const hourlyNum = Number(hourlyRate);
+            const projectNum = Number(projectRate);
+            if (Number.isFinite(hourlyNum) && hourlyNum > 0) {
+                profileData.hourlyRate = hourlyNum;
+            }
+            if (Number.isFinite(projectNum) && projectNum > 0) {
+                profileData.projectRate = projectNum;
             }
         }
+
+        const openedFromSettings = navigation.canGoBack();
+        markProfileComplete();
 
         try {
             setIsSaving(true);
             await updateProfile(profileData);
-            profileSetupFinishedRef.current = true;
-            markProfileComplete();
-            await AsyncStorage.removeItem(STORAGE_KEY);
-            // Re-opened from Settings: pop back. First-time setup: RootNavigator remounts to Main (Community).
-            if (navigation.canGoBack()) {
+            // First-time setup: RootNavigator key switches to main; reset ensures Feed (Community) is focused.
+            if (!openedFromSettings) {
+                requestAnimationFrame(() => resetToCommunityFeed());
+            } else {
                 navigation.goBack();
             }
         } catch (error) {
+            revertProfileCompletion();
+            profileSetupFinishedRef.current = false;
+            progressHydratedRef.current = false;
             console.error("Update Profile Error:", error);
             const errorMessage = String((error as Error)?.message || "");
             if (errorMessage.toLowerCase().includes("username is already taken")) {
@@ -861,13 +971,13 @@ export default function ProfileSetupScreen() {
 
                         <View style={[styles.divider, { backgroundColor: colors.border, marginTop: 18 }]} />
 
-                        <Text style={[styles.subSectionTitle, { color: colors.foreground }]}>Hourly rate</Text>
+                        <Text style={[styles.subSectionTitle, { color: colors.foreground }]}>Per hour (optional)</Text>
                         <Text style={[styles.stepDesc, { color: colors.mutedForeground }]}>
-                            Set the rate clients see on your profile (optional, you can change it later).
+                            Clients can see this on your profile if you add it.
                         </Text>
                         <View style={styles.rateRow}>
                             <View style={[styles.rateCurrency, { backgroundColor: colors.muted + "10", borderColor: colors.border }]}>
-                                <Text style={[styles.rateCurrencyText, { color: colors.mutedForeground }]}>$</Text>
+                                <Text style={[styles.rateCurrencyText, { color: colors.mutedForeground }]}>₹</Text>
                             </View>
                             <TextInput
                                 style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border }]}
@@ -880,6 +990,30 @@ export default function ProfileSetupScreen() {
                             />
                             <View style={[styles.ratePer, { backgroundColor: colors.muted + "10", borderColor: colors.border }]}>
                                 <Text style={[styles.rateCurrencyText, { color: colors.mutedForeground }]}>/ hr</Text>
+                            </View>
+                        </View>
+
+                        <View style={[styles.divider, { backgroundColor: colors.border, marginTop: 18 }]} />
+
+                        <Text style={[styles.subSectionTitle, { color: colors.foreground }]}>Per project (optional)</Text>
+                        <Text style={[styles.stepDesc, { color: colors.mutedForeground }]}>
+                            Add a typical project rate if you prefer fixed-price work.
+                        </Text>
+                        <View style={styles.rateRow}>
+                            <View style={[styles.rateCurrency, { backgroundColor: colors.muted + "10", borderColor: colors.border }]}>
+                                <Text style={[styles.rateCurrencyText, { color: colors.mutedForeground }]}>₹</Text>
+                            </View>
+                            <TextInput
+                                style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border }]}
+                                placeholder="0"
+                                placeholderTextColor={colors.mutedForeground}
+                                value={projectRate}
+                                onChangeText={(t) => setProjectRate(t.replace(/[^0-9.]/g, ''))}
+                                keyboardType="decimal-pad"
+                                maxLength={8}
+                            />
+                            <View style={[styles.ratePer, { backgroundColor: colors.muted + "10", borderColor: colors.border }]}>
+                                <Text style={[styles.rateCurrencyText, { color: colors.mutedForeground }]}>/ project</Text>
                             </View>
                         </View>
                     </View>
@@ -1163,7 +1297,7 @@ export default function ProfileSetupScreen() {
                         { backgroundColor: isNextDisabled() ? colors.muted + "40" : colors.buttonPrimary, flex: 1 }
                     ]}
                     onPress={handleNext}
-                    disabled={isSaving}
+                    disabled={isSaving || isNextDisabled()}
                     activeOpacity={0.85}
                 >
                     {isSaving ? (

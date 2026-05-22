@@ -1,3 +1,6 @@
+export * from './AppFeedback';
+export { VerifiedBadge } from './VerifiedBadge';
+export { default as CustomActionSheet } from './CustomActionSheet';
 export * from './ErrorBoundary/ErrorBoundary';
 export * from './ErrorFallback/ErrorFallback';
 export * from './FreelancerCard/FreelancerCard';

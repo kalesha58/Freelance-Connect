@@ -20,6 +20,7 @@ import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
 import { JobCard, IJob } from "@/components";
 import { JobCardSkeleton } from "@/components/SkeletonLoader.tsx";
+import { jobsListContentBackground } from "@/features/Jobs/jobsListLayout";
 
 
 
@@ -149,9 +150,12 @@ export default function MyJobsScreen() {
         </View>
     );
 
+    const listBg = jobsListContentBackground(colors);
+
     return (
-        <View style={[styles.root, { backgroundColor: colors.background }]}>
+        <View style={[styles.root, { backgroundColor: listBg }]}>
             <FlatList
+                style={{ backgroundColor: listBg }}
                 data={filteredJobs}
                 keyExtractor={(item) => item._id || item.id}
                 ListHeaderComponent={renderHeader()}
@@ -206,15 +210,11 @@ export default function MyJobsScreen() {
                         );
                     }
                     return (
-                        <View style={styles.jobItemWrapper}>
-                            <View style={{ paddingHorizontal: 16 }}>
-                                <JobCard 
-                                    job={item} 
-                                    isSaved={savedJobIds.includes(item._id || item.id)}
-                                    onSave={toggleSaveJob}
-                                />
-                            </View>
-                        </View>
+                        <JobCard
+                            job={item}
+                            isSaved={savedJobIds.includes(item._id || item.id)}
+                            onSave={toggleSaveJob}
+                        />
                     );
                 }}
                 ListEmptyComponent={() => !loading && (

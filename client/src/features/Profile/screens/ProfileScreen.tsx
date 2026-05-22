@@ -23,6 +23,7 @@ import MaterialCommunityIcons from "react-native-vector-icons/MaterialCommunityI
 const MCI = MaterialCommunityIcons;
 
 import { IPost, PostCard } from "@/components/PostCard/PostCard";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useColors } from "@/hooks/useColors";
 import { PostCardSkeleton } from "@/components/SkeletonLoader";
 import CustomActionSheet from "@/components/CustomActionSheet";
@@ -280,7 +281,10 @@ export default function ProfileScreen() {
                     </View>
 
                     <View style={styles.bioSection}>
-                        <Text style={[styles.profileNameBold, { color: colors.foreground }]}>{user.name}</Text>
+                        <View style={styles.profileNameRow}>
+                            <Text style={[styles.profileNameBold, { color: colors.foreground }]}>{user.name}</Text>
+                            <VerifiedBadge isVerified={user.isVerified} size={18} style={styles.verifiedBadge} />
+                        </View>
                         {user.tagline ? (
                             <Text style={[styles.taglineText, { color: colors.primary }]}>{user.tagline}</Text>
                         ) : null}
@@ -784,10 +788,18 @@ const styles = StyleSheet.create({
     bioSection: {
         marginBottom: 20,
     },
+    profileNameRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginBottom: 4,
+    },
     profileNameBold: {
         fontSize: 18,
         fontWeight: '800',
-        marginBottom: 4,
+    },
+    verifiedBadge: {
+        marginTop: 1,
     },
     roleBadgeCompact: {
         flexDirection: "row",

@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { StyleSheet, View, Dimensions, Animated, Easing } from 'react-native';
 import { useColors } from '@/hooks/useColors';
+import { jobsListRowSurface } from '@/features/Jobs/jobsListLayout';
 
 const { width } = Dimensions.get('window');
 
@@ -63,7 +64,15 @@ export const SkeletonItem: React.FC<SkeletonProps> = ({
 export const PostCardSkeleton = () => {
     const colors = useColors();
     return (
-        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View
+            style={[
+                styles.card,
+                {
+                    backgroundColor: colors.background,
+                    borderBottomColor: colors.border,
+                },
+            ]}
+        >
             <View style={styles.header}>
                 <SkeletonItem width={40} height={40} borderRadius={20} />
                 <View style={styles.headerText}>
@@ -71,14 +80,14 @@ export const PostCardSkeleton = () => {
                     <SkeletonItem width={80} height={10} />
                 </View>
             </View>
-            <SkeletonItem width="100%" height={width} borderRadius={0} style={{ marginVertical: 12 }} />
+            <SkeletonItem width="100%" height={width} borderRadius={0} />
             <View style={styles.footer}>
                 <View style={styles.actions}>
                     <SkeletonItem width={24} height={24} borderRadius={12} />
                     <SkeletonItem width={24} height={24} borderRadius={12} />
                     <SkeletonItem width={24} height={24} borderRadius={12} />
                 </View>
-                <SkeletonItem width={60} height={14} style={{ marginTop: 12 }} />
+                <SkeletonItem width={60} height={14} style={{ marginTop: 10 }} />
                 <SkeletonItem width="90%" height={12} style={{ marginTop: 8 }} />
                 <SkeletonItem width="60%" height={12} style={{ marginTop: 6 }} />
             </View>
@@ -86,39 +95,47 @@ export const PostCardSkeleton = () => {
     );
 };
 
-export const JobCardSkeleton = () => {
+const FlatBrowseRowSkeleton = () => {
     const colors = useColors();
     return (
-        <View style={[styles.jobCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={styles.jobHeader}>
-                <View style={styles.jobHeaderText}>
-                    <SkeletonItem width="70%" height={18} style={{ marginBottom: 8 }} />
-                    <SkeletonItem width="40%" height={12} />
+        <View style={jobsListRowSurface(colors)}>
+                <View style={styles.flatTopRow}>
+                    <SkeletonItem width={160} height={14} borderRadius={4} />
+                    <SkeletonItem width={22} height={22} borderRadius={4} />
                 </View>
-                <SkeletonItem width={24} height={24} borderRadius={4} />
-            </View>
-            <View style={styles.jobMeta}>
-                <SkeletonItem width={100} height={12} />
-                <SkeletonItem width={80} height={12} />
-            </View>
-            <View style={styles.jobSkills}>
-                <SkeletonItem width={60} height={24} borderRadius={12} />
-                <SkeletonItem width={80} height={24} borderRadius={12} />
-                <SkeletonItem width={70} height={24} borderRadius={12} />
-            </View>
-            <View style={styles.jobFooter}>
-                <SkeletonItem width={120} height={14} />
-                <SkeletonItem width={100} height={14} />
-            </View>
+                <SkeletonItem width={80} height={12} style={{ marginTop: 8, marginBottom: 10 }} />
+                <SkeletonItem width="92%" height={18} style={{ marginBottom: 12 }} />
+                <View style={styles.flatChips}>
+                    <SkeletonItem width={72} height={26} borderRadius={16} />
+                    <SkeletonItem width={88} height={26} borderRadius={16} />
+                    <SkeletonItem width={56} height={26} borderRadius={16} />
+                </View>
+                <View style={[styles.flatChips, { marginTop: 8 }]}>
+                    <SkeletonItem width={100} height={26} borderRadius={16} />
+                    <SkeletonItem width={80} height={26} borderRadius={16} />
+                </View>
+                <View style={styles.flatFooter}>
+                    <View style={styles.flatFooterCol}>
+                        <SkeletonItem width={130} height={12} />
+                        <SkeletonItem width={110} height={12} style={{ marginTop: 8 }} />
+                    </View>
+                    <View style={[styles.flatFooterCol, styles.flatFooterColRight]}>
+                        <SkeletonItem width={100} height={12} />
+                        <SkeletonItem width={90} height={12} style={{ marginTop: 8 }} />
+                    </View>
+                </View>
         </View>
     );
 };
 
+export const JobCardSkeleton = () => <FlatBrowseRowSkeleton />;
+
+export const FreelancerCardSkeleton = () => <FlatBrowseRowSkeleton />;
+
 const styles = StyleSheet.create({
     card: {
-        marginBottom: 16,
         paddingBottom: 16,
-        borderBottomWidth: 1,
+        borderBottomWidth: StyleSheet.hairlineWidth,
     },
     header: {
         flexDirection: 'row',
@@ -138,33 +155,24 @@ const styles = StyleSheet.create({
         gap: 16,
         marginTop: 4,
     },
-    jobCard: {
-        borderRadius: 20,
-        padding: 20,
-        marginBottom: 16,
-        borderWidth: 1,
-    },
-    jobHeader: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        marginBottom: 16,
-    },
-    jobHeaderText: {
-        flex: 1,
-    },
-    jobMeta: {
-        flexDirection: 'row',
-        gap: 12,
-        marginBottom: 16,
-    },
-    jobSkills: {
-        flexDirection: 'row',
-        gap: 8,
-        marginBottom: 16,
-    },
-    jobFooter: {
+    flatTopRow: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
+    },
+    flatChips: {
+        flexDirection: 'row',
+        gap: 8,
+        flexWrap: 'wrap',
+    },
+    flatFooter: {
+        flexDirection: 'row',
+        marginTop: 14,
+    },
+    flatFooterCol: {
+        flex: 1,
+    },
+    flatFooterColRight: {
+        alignItems: 'flex-end',
     },
 });

@@ -22,6 +22,7 @@ import { useColors } from "@/hooks/useColors";
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { uploadImage } from "@/utils/apiClient";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat/KeyboardAwareScrollViewCompat";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 
 const { width } = Dimensions.get("window");
 
@@ -254,7 +255,7 @@ export default function CreatePostScreen() {
                     <View style={styles.userInfo}>
                         <View style={styles.nameRow}>
                             <Text style={[styles.userName, { color: colors.foreground }]}>{user?.name || "User"}</Text>
-                            <Feather name="check-circle" size={14} color={colors.primary} style={styles.verifiedIcon} />
+                            <VerifiedBadge isVerified={user?.isVerified} size={14} style={styles.verifiedIcon} />
                         </View>
                         <TouchableOpacity 
                             style={[styles.postTypeBadge, { backgroundColor: colors.card, borderColor: colors.border }]}

@@ -69,6 +69,15 @@ router.put('/', protect, async (req, res) => {
             }
         }
 
+        for (const rateField of ['hourlyRate', 'projectRate']) {
+            if (!Object.prototype.hasOwnProperty.call(req.body, rateField)) continue;
+            const rateNum = Number(req.body[rateField]);
+            if (!Number.isFinite(rateNum) || rateNum < 0) {
+                return res.status(400).json({ message: `${rateField} must be a non-negative number.` });
+            }
+            updatePayload[rateField] = rateNum;
+        }
+
         const user = await User.findByIdAndUpdate(
             req.user._id,
             updatePayload,

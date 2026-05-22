@@ -21,6 +21,7 @@ import Ionicons from "react-native-vector-icons/Ionicons";
 import MaterialCommunityIcons from "react-native-vector-icons/MaterialCommunityIcons";
 
 import { PostCard } from "@/components/PostCard/PostCard";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
 import { apiClient } from "@/utils/apiClient";
@@ -201,7 +202,10 @@ export default function UserProfileScreen() {
                     </View>
 
                     <View style={styles.bioContainer}>
-                        <Text style={[styles.name, { color: colors.foreground }]}>{targetUser.name}</Text>
+                        <View style={styles.nameRow}>
+                            <Text style={[styles.name, { color: colors.foreground }]}>{targetUser.name}</Text>
+                            <VerifiedBadge isVerified={targetUser.isVerified} size={18} style={styles.verifiedBadge} />
+                        </View>
                         <View style={styles.roleBadge}>
                             <View style={[styles.roleDot, { backgroundColor: roleAccentColor }]} />
                             <Text style={[styles.roleText, { color: roleAccentColor }]}>{roleName}</Text>
@@ -354,7 +358,9 @@ const styles = StyleSheet.create({
     statValue: { fontSize: 16, fontWeight: "800" },
     statLabel: { fontSize: 10, fontWeight: "500", marginTop: 2 },
     bioContainer: { marginBottom: 16 },
-    name: { fontSize: 17, fontWeight: "800", marginBottom: 4 },
+    nameRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 },
+    name: { fontSize: 17, fontWeight: "800" },
+    verifiedBadge: { marginTop: 1 },
     roleBadge: { flexDirection: "row", alignItems: "center", marginBottom: 6 },
     roleDot: { width: 5, height: 5, borderRadius: 2.5, marginRight: 6 },
     roleText: { fontSize: 10, fontWeight: "800", textTransform: "uppercase" },

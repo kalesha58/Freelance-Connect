@@ -36,6 +36,7 @@ export interface IPublicFreelancerProfile {
     location?: string;
     rating?: number;
     hourlyRate?: number;
+    projectRate?: number;
     skills?: string[];
     projectsCompleted?: number;
     followers?: number;
@@ -46,5 +47,6 @@ export interface IPublicFreelancerProfile {
     portfolioItems?: IPortfolioItem[];
     freelancerReviews?: IFreelancerReview[];
     isAvailableForHire?: boolean;
+    isVerified?: boolean;
     role?: string;
 }

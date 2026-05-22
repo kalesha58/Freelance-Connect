@@ -197,6 +197,7 @@ const ALLOWED_USER_UPDATES = [
     'skills',
     'services',
     'hourlyRate',
+    'projectRate',
     'portfolioItems',
     'freelancerReviews',
     'isAvailableForHire',

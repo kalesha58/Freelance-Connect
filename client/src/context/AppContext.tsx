@@ -3,7 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { apiClient, uploadImage } from "@/utils/apiClient";
 import database from '@react-native-firebase/database';
 import { syncFirebaseAuthWithBackend, signOutFirebase } from '@/services/firebaseAuthBridge';
-import { Alert } from "react-native";
+import { toast } from "@/components/AppFeedback";
 import { IStatus, IStatusViewer } from "@/navigation/types";
 
 
@@ -11,11 +11,46 @@ import { IStatus, IStatusViewer } from "@/navigation/types";
 
 export type UserRole = "freelancer" | "requester" | "hiring" | null;
 
+/** In-memory guard so a stale GET /profile/me cannot trap users in setup after Finish. */
+const locallyCompleteUserIds = new Set<string>();
+
+export const profileCompleteStorageKey = (userId: string) => `profile_complete_${userId}`;
+
 /** Normalize API/Mongo values so navigation can leave profile setup reliably. */
 export function userHasCompletedProfile(user: User | null | undefined): boolean {
     if (!user) return false;
+    if (user._id && locallyCompleteUserIds.has(String(user._id))) {
+        return true;
+    }
     const v = user.isProfileComplete as unknown;
     return v === true || v === 1 || v === "true";
+}
+
+async function readLocalProfileComplete(userId: string): Promise<boolean> {
+    try {
+        const v = await AsyncStorage.getItem(profileCompleteStorageKey(userId));
+        return v === "true";
+    } catch {
+        return false;
+    }
+}
+
+async function persistLocalProfileComplete(userId: string): Promise<void> {
+    locallyCompleteUserIds.add(String(userId));
+    try {
+        await AsyncStorage.setItem(profileCompleteStorageKey(userId), "true");
+    } catch {
+        // Non-fatal — in-memory set still protects this session
+    }
+}
+
+async function clearLocalProfileComplete(userId: string): Promise<void> {
+    locallyCompleteUserIds.delete(String(userId));
+    try {
+        await AsyncStorage.removeItem(profileCompleteStorageKey(userId));
+    } catch {
+        // ignore
+    }
 }
 
 function withProfileCompleteFlag(user: User, forceComplete = false): User {
@@ -78,6 +113,7 @@ export interface User {
     chatUnlockCount?: number;
     isProfileComplete?: boolean;
     hourlyRate?: number;
+    projectRate?: number;
     portfolioItems?: { title?: string; imageUrl?: string; link?: string }[];
     freelancerReviews?: { clientName: string; rating: number; comment?: string; createdAt?: string }[];
     isAvailableForHire?: boolean;
@@ -218,6 +254,7 @@ interface AppContextType {
     addPost: (post: Partial<Post>) => Promise<void>;
     updateProfile: (profileData: Partial<User>) => Promise<User>;
     markProfileComplete: () => void;
+    revertProfileCompletion: () => void;
     /** Re-fetch the logged-in user from the API (same shape as app launch). Use after refresh or when opening Profile. */
     refreshCurrentUser: () => Promise<void>;
     fetchJobs: (options?: { refresh?: boolean }) => Promise<void>;
@@ -335,11 +372,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         
         try {
             await updateProfile({ savedJobs: newList });
-            Alert.alert("Success", isCurrentlySaved ? "Job removed from saved list." : "Job saved successfully!");
+            toast.success(
+                isCurrentlySaved ? "Job removed from saved list." : "Job saved successfully!"
+            );
         } catch (error) {
             // Revert on failure
             setSavedJobIds(savedJobIds);
-            Alert.alert("Error", "Failed to update saved jobs.");
+            toast.error("Failed to update saved jobs.");
         }
     };
 
@@ -349,7 +388,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
             if (!token) return;
             const userData = await apiClient("/profile/me");
-            setUser(withProfileCompleteFlag(userData as User));
+            const localComplete = userData._id
+                ? await readLocalProfileComplete(String(userData._id))
+                : false;
+            if (localComplete && userData._id) {
+                locallyCompleteUserIds.add(String(userData._id));
+            }
+            setUser((prev) => {
+                const next = withProfileCompleteFlag(userData as User, localComplete);
+                if (prev?.isProfileComplete || localComplete) next.isProfileComplete = true;
+                return next;
+            });
             if (userData.savedJobs) {
                 setSavedJobIds(userData.savedJobs.map((id: any) => String(id)));
             }
@@ -363,7 +412,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             const token = await AsyncStorage.getItem(AUTH_TOKEN_KEY);
             if (token) {
                 const userData = await apiClient("/profile/me");
-                setUser(withProfileCompleteFlag(userData as User));
+                const localComplete = userData._id
+                    ? await readLocalProfileComplete(String(userData._id))
+                    : false;
+                if (localComplete && userData._id) {
+                    locallyCompleteUserIds.add(String(userData._id));
+                }
+                setUser((prev) => {
+                    const next = withProfileCompleteFlag(userData as User, localComplete);
+                    if (prev?.isProfileComplete || localComplete) next.isProfileComplete = true;
+                    return next;
+                });
                 if (userData.savedJobs) {
                     setSavedJobIds(userData.savedJobs.map((id: any) => String(id)));
                 }
@@ -528,7 +587,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const firebaseToken = (fallback as { firebaseToken?: string }).firebaseToken;
         try {
             const userData = await apiClient("/profile/me");
-            setUser(userData as User);
+            const localComplete = userData._id
+                ? await readLocalProfileComplete(String(userData._id))
+                : false;
+            if (localComplete && userData._id) {
+                locallyCompleteUserIds.add(String(userData._id));
+            }
+            // Use functional updater so a concurrent markProfileComplete() or updateProfile()
+            // that already set isProfileComplete:true is never overwritten by this GET response.
+            setUser((prev) => {
+                const next = withProfileCompleteFlag(userData as User, localComplete);
+                if (prev?.isProfileComplete || localComplete) next.isProfileComplete = true;
+                return next;
+            });
             await fetchBlockedUsers();
             fetchPosts(userData._id);
         } catch {
@@ -536,7 +607,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 token?: string;
                 firebaseToken?: string;
             };
-            setUser(rest as User);
+            setUser((prev) => {
+                const next = withProfileCompleteFlag(rest as User);
+                if (prev?.isProfileComplete) next.isProfileComplete = true;
+                return next;
+            });
             fetchPosts(id);
         }
         await syncFirebaseAuthWithBackend(firebaseToken);
@@ -576,7 +651,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     const markProfileComplete = useCallback(() => {
-        setUser((prev) => (prev ? { ...prev, isProfileComplete: true } : prev));
+        setUser((prev) => {
+            if (prev?._id) {
+                void persistLocalProfileComplete(String(prev._id));
+            }
+            return prev ? { ...prev, isProfileComplete: true } : prev;
+        });
+    }, []);
+
+    const revertProfileCompletion = useCallback(() => {
+        setUser((prev) => {
+            if (prev?._id) {
+                void clearLocalProfileComplete(String(prev._id));
+            }
+            return prev ? { ...prev, isProfileComplete: false } : prev;
+        });
     }, []);
 
     const updateProfile = async (profileData: Partial<User>) => {
@@ -586,9 +675,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 method: "PUT",
                 body: profileData,
             });
-            const merged = withProfileCompleteFlag(updatedUser as User, markingComplete);
-            setUser(merged);
-            return merged;
+            if (markingComplete && updatedUser._id) {
+                await persistLocalProfileComplete(String(updatedUser._id));
+            }
+            // Merge into previous state with a functional updater so that a concurrent
+            // GET /profile/me (fired in the background at login) cannot race in and
+            // overwrite isProfileComplete:true with the old server value.
+            let merged: User;
+            setUser((prev) => {
+                merged = withProfileCompleteFlag(updatedUser as User, markingComplete);
+                if (prev?.isProfileComplete || markingComplete) merged.isProfileComplete = true;
+                return merged;
+            });
+            return merged!;
         } catch (error) {
             throw error;
         }
@@ -601,6 +700,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             presenceRef.current = null;
         }
         await signOutFirebase();
+        const userId = user?._id;
+        if (userId) {
+            await clearLocalProfileComplete(String(userId));
+        }
+        locallyCompleteUserIds.clear();
         await AsyncStorage.removeItem(AUTH_TOKEN_KEY);
         setUser(null);
         setPosts([]);
@@ -723,7 +827,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             body: { coverLetter },
         });
         setAppliedJobIds(prev => [...prev, jobId]);
-        Alert.alert("Success", "Job applied successfully!");
+        toast.success("Job applied successfully!");
         fetchJobs();
     };
 
@@ -913,12 +1017,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const addStatus = async (imageUri: string, caption?: string, tags?: string[]) => {
         if (!user) throw new Error('You must be logged in to add a status.');
         try {
-            // Step 1: Upload the image (same two-step pattern used for posts/avatars)
-            const uploadResult = await uploadImage(imageUri);
-            const imageUrl: string = uploadResult.url || uploadResult.imageUrl || uploadResult.secure_url;
+            let imageUrl: string;
+            try {
+                const uploadResult = await uploadImage(imageUri);
+                imageUrl = uploadResult.url || uploadResult.imageUrl || uploadResult.secure_url;
+            } catch (uploadErr: any) {
+                const uploadMsg = String(uploadErr?.message || 'Image upload failed');
+                throw new Error(uploadMsg);
+            }
             if (!imageUrl) throw new Error('Image upload returned no URL.');
 
-            // Step 2: Create the status on the backend
             const saved: any = await apiClient('/statuses', {
                 method: 'POST',
                 body: { imageUrl, caption, tags },
@@ -948,7 +1056,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         } catch (e: any) {
             console.warn('[addStatus] error:', e);
-            throw new Error(e.message || 'Failed to add status. Please try again.');
+            const msg = String(e?.message || '');
+            if (msg.includes('upload') || msg.includes('Upload') || msg.includes('Cloudinary')) {
+                throw new Error(msg);
+            }
+            if (msg === 'Network request failed') {
+                throw new Error(
+                    'Could not save your status. Check your internet connection and try again.'
+                );
+            }
+            throw new Error(msg || 'Failed to add status. Please try again.');
         }
     };
 
@@ -1063,6 +1180,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 addPost,
                 updateProfile,
                 markProfileComplete,
+                revertProfileCompletion,
                 refreshCurrentUser,
                 fetchComments,
                 addComment,

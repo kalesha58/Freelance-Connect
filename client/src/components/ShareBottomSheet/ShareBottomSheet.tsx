@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-    Alert,
     Animated,
     BackHandler,
     Clipboard,
@@ -24,6 +23,7 @@ import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
+import { showAlert, toast } from "@/components/AppFeedback";
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 const SHEET_HEIGHT = SCREEN_HEIGHT * 0.55; // Reduced height as requested
@@ -124,7 +124,10 @@ export function ShareBottomSheet({
 
     const handleSetAsStatus = () => {
         if (!postImageUrl) {
-            Alert.alert("No Image", "This post doesn't have an image to set as status.");
+            showAlert({
+                title: "No Image",
+                message: "This post doesn't have an image to set as status.",
+            });
             return;
         }
         close();
@@ -136,7 +139,7 @@ export function ShareBottomSheet({
     const handleCopyLink = () => {
         const link = `skilllink://post/${postId}`;
         Clipboard.setString(link);
-        Alert.alert("Copied!", "Post link copied to clipboard.");
+        toast.success("Post link copied to clipboard.");
     };
 
     const handleNativeShare = async () => {
