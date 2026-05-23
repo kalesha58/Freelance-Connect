@@ -6,30 +6,37 @@ import { Spacing } from '@/theme';
 
 interface FeedEmptyStateProps {
     isSearch: boolean;
+    isSavedFilter?: boolean;
     onCreatePost: () => void;
 }
 
-export function FeedEmptyState({ isSearch, onCreatePost }: FeedEmptyStateProps) {
+export function FeedEmptyState({ isSearch, isSavedFilter, onCreatePost }: FeedEmptyStateProps) {
     const colors = useColors();
 
     return (
         <View style={styles.wrap}>
             <View style={[styles.iconCircle, { backgroundColor: colors.muted }]}>
                 <Feather
-                    name={isSearch ? 'search' : 'image'}
+                    name={isSearch ? 'search' : isSavedFilter ? 'bookmark' : 'image'}
                     size={40}
                     color={colors.mutedForeground}
                 />
             </View>
             <Text style={[styles.title, { color: colors.foreground }]}>
-                {isSearch ? 'No results found' : 'No posts yet'}
+                {isSearch
+                    ? 'No results found'
+                    : isSavedFilter
+                      ? 'No saved posts'
+                      : 'No posts yet'}
             </Text>
             <Text style={[styles.copy, { color: colors.mutedForeground }]}>
                 {isSearch
                     ? 'Try different keywords or browse the full feed.'
-                    : 'Be the first to share an update, project, or tip with the community.'}
+                    : isSavedFilter
+                      ? 'Tap the bookmark on a post to save it here, or turn off the saved filter to browse the full feed.'
+                      : 'Be the first to share an update, project, or tip with the community.'}
             </Text>
-            {!isSearch && (
+            {!isSearch && !isSavedFilter && (
                 <TouchableOpacity
                     style={[styles.cta, { backgroundColor: colors.buttonPrimary }]}
                     onPress={onCreatePost}

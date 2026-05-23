@@ -123,6 +123,7 @@ export interface User {
     resumePublicId?: string;
     resumeFileName?: string;
     savedJobs?: string[];
+    savedPosts?: string[];
 }
 
 export interface Job {
@@ -179,6 +180,7 @@ export interface Post {
     likedByMe: boolean;       // Computed on load: does current user's id appear in likes[]?
     /** Present when GET /posts is called as a freelancer: whether you follow this post's author. */
     isFollowingAuthor?: boolean;
+    savedByMe?: boolean;
     comments: Comment[];
     createdAt: string;
 }
@@ -247,6 +249,8 @@ interface AppContextType {
     posts: Post[];
     /** True while the feed has no data yet and the first fetch (or refresh) is in progress */
     postsInitialLoading: boolean;
+    /** Set when the latest feed fetch failed (cleared on success). */
+    postsLoadError: string | null;
     signIn: (emailOrPhone: string, password: string) => Promise<void>;
     signUp: (name: string, email: string, password: string, role: UserRole, referredByCode?: string) => Promise<void>;
     signOut: () => Promise<void>;
@@ -276,8 +280,11 @@ interface AppContextType {
     fetchMyAppliedJobs: () => Promise<Job[]>;
     fetchMyHires: () => Promise<any[]>;
     savedJobIds: string[];
+    savedPostIds: string[];
     appliedJobIds: string[];
     toggleSaveJob: (jobId: string) => Promise<void>;
+    toggleSavePost: (postId: string) => Promise<void>;
+    fetchSavedPosts: () => Promise<Post[]>;
     fetchComments: (postId: string) => Promise<{ comments: Comment[]; postOwnerId: string }>;
     addComment: (postId: string, text: string) => Promise<Comment>;
     addReply: (postId: string, commentId: string, text: string) => Promise<Reply>;
@@ -327,7 +334,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const [statuses, setStatuses] = useState<IStatus[]>([]);
     const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
     const [savedJobIds, setSavedJobIds] = useState<string[]>([]);
+    const [savedPostIds, setSavedPostIds] = useState<string[]>([]);
     const [appliedJobIds, setAppliedJobIds] = useState<string[]>([]);
+    const [postsLoadError, setPostsLoadError] = useState<string | null>(null);
     const [postsHasMore, setPostsHasMore] = useState(false);
     const [postsLoading, setPostsLoading] = useState(false);
     const [postsLoadedOnce, setPostsLoadedOnce] = useState(false);
@@ -385,6 +394,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
     };
 
+    const toggleSavePost = async (postId: string) => {
+        if (!postId) return;
+        const isCurrentlySaved = savedPostIds.includes(postId);
+        const newList = isCurrentlySaved
+            ? savedPostIds.filter((id) => id !== postId)
+            : [...savedPostIds, postId];
+        const prevList = savedPostIds;
+
+        setSavedPostIds(newList);
+        setPosts((prev) =>
+            prev.map((p) =>
+                p._id === postId ? { ...p, savedByMe: !isCurrentlySaved } : p
+            )
+        );
+
+        try {
+            await updateProfile({ savedPosts: newList });
+            setUser((u) => (u ? { ...u, savedPosts: newList } : u));
+            toast.success(
+                isCurrentlySaved ? "Post removed from saved." : "Post saved."
+            );
+        } catch {
+            setSavedPostIds(prevList);
+            setPosts((prev) =>
+                prev.map((p) =>
+                    p._id === postId ? { ...p, savedByMe: isCurrentlySaved } : p
+                )
+            );
+            toast.error("Could not update saved posts.");
+        }
+    };
+
     const refreshCurrentUser = useCallback(async () => {
         try {
             const token = await AsyncStorage.getItem(AUTH_TOKEN_KEY);
@@ -404,6 +445,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             });
             if (userData.savedJobs) {
                 setSavedJobIds(userData.savedJobs.map((id: any) => String(id)));
+            }
+            if (userData.savedPosts) {
+                setSavedPostIds(userData.savedPosts.map((id: any) => String(id)));
             }
         } catch (e) {
             console.warn("refreshCurrentUser:", e);
@@ -428,6 +472,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 });
                 if (userData.savedJobs) {
                     setSavedJobIds(userData.savedJobs.map((id: any) => String(id)));
+                }
+                if (userData.savedPosts) {
+                    setSavedPostIds(userData.savedPosts.map((id: any) => String(id)));
                 }
                 setPostsLoadedOnce(false);
                 setPostsLoading(true);
@@ -454,14 +501,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     // Enrich posts with likedByMe flag based on current userId
-    const enrichPosts = (rawPosts: any[], currentUserId?: string): Post[] => {
-        return rawPosts.map(p => ({
-            ...p,
-            likes: Array.isArray(p.likes) ? p.likes : [],
-            likedByMe: currentUserId
-                ? (Array.isArray(p.likes) ? p.likes.some((id: string) => id.toString() === currentUserId) : false)
-                : false,
-        }));
+    const enrichPosts = (
+        rawPosts: any[],
+        currentUserId?: string,
+        savedIds?: string[]
+    ): Post[] => {
+        const savedSet = new Set((savedIds || []).map(String));
+        return rawPosts.map((p) => {
+            const id = String(p._id ?? p.id ?? "");
+            const savedByMe =
+                savedSet.has(id) || Boolean(p.savedByMe);
+            return {
+                ...p,
+                likes: Array.isArray(p.likes) ? p.likes : [],
+                likedByMe: currentUserId
+                    ? Array.isArray(p.likes)
+                        ? p.likes.some((lid: string) => lid.toString() === currentUserId)
+                        : false
+                    : false,
+                savedByMe,
+            };
+        });
     };
 
     const fetchPosts = async (userId?: string, options?: { refresh?: boolean }) => {
@@ -488,10 +548,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             const filtered = blockedUserIds.length
                 ? items.filter((p: any) => !blockedUserIds.includes(String(p.userId)))
                 : items;
-            const enriched = enrichPosts(filtered, uid);
+            const enriched = enrichPosts(filtered, uid, savedPostIds);
 
             postsCursorRef.current = data?.nextCursor ?? null;
             setPostsHasMore(!!data?.hasMore && !!data?.nextCursor);
+            setPostsLoadError(null);
 
             setPosts(prev => {
                 const unique = new Map<string, Post>();
@@ -503,6 +564,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             });
         } catch (error) {
             console.error("Fetch Posts Error:", error);
+            setPostsLoadError("Could not load the community feed. Pull down to try again.");
         } finally {
             if (showFeedLoading) {
                 setPostsLoading(false);
@@ -514,6 +576,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const loadMorePosts = async () => {
         if (!postsHasMore || !postsCursorRef.current) return;
         await fetchPosts(user?._id, { refresh: false });
+    };
+
+    const fetchSavedPosts = async (): Promise<Post[]> => {
+        try {
+            const data = await apiClient("/posts/saved");
+            const items = Array.isArray(data?.items) ? data.items : [];
+            const uid = user?._id;
+            return enrichPosts(items, uid, savedPostIds);
+        } catch (error) {
+            console.error("Fetch Saved Posts Error:", error);
+            throw error;
+        }
     };
 
     const fetchBlockedUsers = async (): Promise<BlockedUser[]> => {
@@ -603,6 +677,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 if (prev?.isProfileComplete || localComplete) next.isProfileComplete = true;
                 return next;
             });
+            if (userData.savedJobs) {
+                setSavedJobIds(userData.savedJobs.map((id: any) => String(id)));
+            }
+            if (userData.savedPosts) {
+                setSavedPostIds(userData.savedPosts.map((id: any) => String(id)));
+            }
             await fetchBlockedUsers();
             fetchPosts(userData._id);
         } catch {
@@ -713,6 +793,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setPosts([]);
         setPostsLoadedOnce(false);
         setPostsLoading(false);
+        setPostsLoadError(null);
+        setSavedPostIds([]);
         setBlockedUserIds([]);
         setStatuses([]); // Clear statuses on logout
     };
@@ -1155,6 +1237,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 jobs,
                 posts,
                 postsInitialLoading: posts.length === 0 && (!postsLoadedOnce || postsLoading),
+                postsLoadError,
                 signIn,
                 signUp,
                 signOut,
@@ -1177,8 +1260,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 fetchMyAppliedJobs,
                 fetchMyHires,
                 savedJobIds,
+                savedPostIds,
                 appliedJobIds,
                 toggleSaveJob,
+                toggleSavePost,
+                fetchSavedPosts,
                 toggleLike,
                 addPost,
                 updateProfile,

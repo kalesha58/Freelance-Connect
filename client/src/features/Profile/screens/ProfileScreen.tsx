@@ -50,7 +50,7 @@ export default function ProfileScreen() {
     const route = useRoute<ProfileRouteProp>();
     const { id: targetUserId } = route.params || {};
 
-    const { user: currentUser, signOut, posts: allPosts, updateProfile, isLoading, refreshCurrentUser } = useApp();
+    const { user: currentUser, signOut, posts: allPosts, updateProfile, isLoading, refreshCurrentUser, savedPostIds } = useApp();
     const [targetUser, setTargetUser] = useState<any>(null);
     const [loading, setLoading] = useState(!!targetUserId);
     const [isUploading, setIsUploading] = useState(false);
@@ -338,6 +338,27 @@ export default function ProfileScreen() {
                     </View>
                 </View>
 
+                {isOwnProfile && (
+                    <TouchableOpacity
+                        style={[styles.sectionCard, styles.savedPostsRow, { backgroundColor: colors.card, borderColor: colors.border }]}
+                        activeOpacity={0.85}
+                        onPress={() => navigation.navigate("SavedPosts")}
+                    >
+                        <View style={[styles.savedPostsIconWrap, { backgroundColor: colors.primary + "15" }]}>
+                            <Ionicons name="bookmark-outline" size={22} color={colors.primary} />
+                        </View>
+                        <View style={styles.savedPostsTextWrap}>
+                            <Text style={[styles.savedPostsTitle, { color: colors.foreground }]}>Saved posts</Text>
+                            <Text style={[styles.savedPostsSubtitle, { color: colors.mutedForeground }]}>
+                                {savedPostIds.length === 0
+                                    ? "Bookmark posts from Community to see them here"
+                                    : `${savedPostIds.length} saved ${savedPostIds.length === 1 ? "post" : "posts"}`}
+                            </Text>
+                        </View>
+                        <Feather name="chevron-right" size={20} color={colors.mutedForeground} />
+                    </TouchableOpacity>
+                )}
+
                 {/* Services Section */}
                 {user.services && user.services.length > 0 && (
                     <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -614,6 +635,29 @@ const styles = StyleSheet.create({
         padding: 20,
         paddingTop: 20, 
         marginBottom: 20,
+    },
+    savedPostsRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 14,
+    },
+    savedPostsIconWrap: {
+        width: 44,
+        height: 44,
+        borderRadius: 12,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    savedPostsTextWrap: {
+        flex: 1,
+    },
+    savedPostsTitle: {
+        fontSize: 16,
+        fontWeight: "700",
+    },
+    savedPostsSubtitle: {
+        fontSize: 13,
+        marginTop: 2,
     },
     sectionCard: {
         backgroundColor: '#fff',

@@ -49,6 +49,7 @@ export interface IPost {
     tags: string[];
     /** From GET /posts when viewer is a freelancer — whether they follow the author. */
     isFollowingAuthor?: boolean;
+    savedByMe?: boolean;
 }
 
 /**
@@ -59,13 +60,14 @@ interface IPostCardProps {
     onLike: (id: string) => void;
     /** Refetch feed after follow/unfollow so counts and flags stay in sync. */
     onFollowChanged?: () => void | Promise<void>;
+    onSave?: (postId: string) => void;
 }
 
 /**
  * Component for rendering an Instagram-style community card.
  * Highlights visual content and follows modern social feed patterns.
  */
-function PostCardInner({ post, onLike, onFollowChanged }: IPostCardProps) {
+function PostCardInner({ post, onLike, onFollowChanged, onSave }: IPostCardProps) {
     const colors = useColors();
     const { user, refreshCurrentUser, deletePost } = useApp();
     const navigation = useNavigation<any>();
@@ -155,6 +157,8 @@ function PostCardInner({ post, onLike, onFollowChanged }: IPostCardProps) {
     const formattedRoleLabel = post.userRole === "freelancer" ? "Freelancer" : "Hiring Partner";
     const roleDisplayColor = post.userRole === "freelancer" ? colors.primary : colors.purpleAccent;
     const isLiked = post.likedByMe ?? post.isLiked ?? false;
+    const isSaved = post.savedByMe ?? false;
+    const postId = post.id || post._id || "";
     const rawLikes = post.likes as any;
     const likesCount = Array.isArray(rawLikes) ? rawLikes.length : (Number(rawLikes) || 0);
     const commentsCount = Array.isArray(post.comments) ? post.comments.length : (Number(post.comments) || 0);
@@ -383,8 +387,16 @@ function PostCardInner({ post, onLike, onFollowChanged }: IPostCardProps) {
 
                 </View>
 
-                <TouchableOpacity activeOpacity={0.7}>
-                    <Feather name="bookmark" size={24} color={colors.foreground} />
+                <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => onSave?.(postId)}
+                    accessibilityLabel={isSaved ? "Remove from saved" : "Save post"}
+                >
+                    <Ionicons
+                        name={isSaved ? "bookmark" : "bookmark-outline"}
+                        size={24}
+                        color={isSaved ? colors.primary : colors.foreground}
+                    />
                 </TouchableOpacity>
             </View>
 

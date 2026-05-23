@@ -1,17 +1,15 @@
 import React, { useMemo, useState } from "react";
 import {
     FlatList,
-    Platform,
     StyleSheet,
-    TouchableOpacity,
     View,
     StatusBar,
     RefreshControl,
+    Text,
+    TouchableOpacity,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
-import Feather from "react-native-vector-icons/Feather";
-
 import { IPost, PostCard } from "@/components/PostCard/PostCard";
 import { useColors } from "@/hooks/useColors";
 import { PostCardSkeleton } from "@/components/SkeletonLoader";
@@ -26,7 +24,17 @@ export default function FeedScreen() {
     const colors = useColors();
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
-    const { posts, fetchPosts, loadMorePosts, postsHasMore, toggleLike, postsInitialLoading } = useApp();
+    const {
+        posts,
+        fetchPosts,
+        loadMorePosts,
+        postsHasMore,
+        toggleLike,
+        toggleSavePost,
+        savedPostIds,
+        postsInitialLoading,
+        postsLoadError,
+    } = useApp();
 
     const [refreshing, setRefreshing] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
@@ -34,8 +42,11 @@ export default function FeedScreen() {
 
     const onRefresh = async () => {
         setRefreshing(true);
-        await fetchPosts(undefined, { refresh: true });
-        setRefreshing(false);
+        try {
+            await fetchPosts(undefined, { refresh: true });
+        } finally {
+            setRefreshing(false);
+        }
     };
 
     const filteredPosts = useMemo(() => {
@@ -56,7 +67,22 @@ export default function FeedScreen() {
 
     const goCreatePost = () => navigation.navigate("CreatePost");
 
-    const listHeader = <StatusRow />;
+    const listHeader = (
+        <>
+            {postsLoadError ? (
+                <TouchableOpacity
+                    style={[styles.errorBanner, { backgroundColor: colors.destructive + "18" }]}
+                    onPress={onRefresh}
+                    activeOpacity={0.85}
+                >
+                    <Text style={[styles.errorText, { color: colors.destructive }]}>
+                        {postsLoadError}
+                    </Text>
+                </TouchableOpacity>
+            ) : null}
+            <StatusRow />
+        </>
+    );
 
     return (
         <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -74,7 +100,7 @@ export default function FeedScreen() {
 
             <FlatList
                 data={filteredPosts}
-                keyExtractor={(item) => item._id}
+                keyExtractor={(item, index) => item._id || `post-${index}`}
                 ListHeaderComponent={listHeader}
                 renderItem={({ item }) => (
                     <PostCard
@@ -82,8 +108,10 @@ export default function FeedScreen() {
                             ...item,
                             id: item._id,
                             postImage: item.imageUrl,
+                            savedByMe: item.savedByMe ?? savedPostIds.includes(item._id),
                         } as IPost}
                         onLike={toggleLike}
+                        onSave={toggleSavePost}
                         onFollowChanged={fetchPosts}
                     />
                 )}
@@ -97,7 +125,7 @@ export default function FeedScreen() {
                 }
                 contentContainerStyle={[
                     styles.listContent,
-                    { paddingBottom: 100 + insets.bottom + 56 },
+                    { paddingBottom: 88 + insets.bottom },
                 ]}
                 showsVerticalScrollIndicator={false}
                 onEndReached={() => {
@@ -124,21 +152,6 @@ export default function FeedScreen() {
                     );
                 }}
             />
-
-            <TouchableOpacity
-                style={[
-                    styles.fab,
-                    {
-                        backgroundColor: colors.buttonPrimary,
-                        bottom: insets.bottom + 72,
-                    },
-                ]}
-                onPress={goCreatePost}
-                activeOpacity={0.9}
-                accessibilityLabel="Create new post"
-            >
-                <Feather name="plus" size={26} color={colors.onButtonPrimary} />
-            </TouchableOpacity>
         </View>
     );
 }
@@ -149,22 +162,17 @@ const styles = StyleSheet.create({
         flexGrow: 1,
     },
     skeletonWrap: {},
-    fab: {
-        position: "absolute",
-        right: 20,
-        width: 56,
-        height: 56,
-        borderRadius: 28,
-        alignItems: "center",
-        justifyContent: "center",
-        ...Platform.select({
-            ios: {
-                shadowColor: "#000",
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.2,
-                shadowRadius: 8,
-            },
-            android: { elevation: 6 },
-        }),
+    errorBanner: {
+        marginHorizontal: 16,
+        marginTop: 8,
+        marginBottom: 4,
+        paddingVertical: 10,
+        paddingHorizontal: 14,
+        borderRadius: 10,
+    },
+    errorText: {
+        fontSize: 13,
+        fontWeight: "600",
+        textAlign: "center",
     },
 });

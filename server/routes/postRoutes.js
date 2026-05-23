@@ -30,7 +30,15 @@ router.get('/', optionalAuth, async (req, res) => {
         const hasMore = posts.length > limit;
         const page = hasMore ? posts.slice(0, limit) : posts;
 
-        let items = page;
+        const savedPostIds = req.user?.savedPosts
+            ? new Set(req.user.savedPosts.map((id) => String(id)))
+            : null;
+
+        let items = page.map((p) => ({
+            ...p,
+            savedByMe: savedPostIds ? savedPostIds.has(String(p._id)) : false,
+        }));
+
         if (req.user && req.user.role === 'freelancer') {
             const myId = String(req.user._id);
             const candidateIds = new Set();
@@ -52,7 +60,7 @@ router.get('/', optionalAuth, async (req, res) => {
                 followSet = new Set(edges.map((e) => String(e.followingId)));
             }
 
-            items = page.map((p) => ({
+            items = items.map((p) => ({
                 ...p,
                 isFollowingAuthor:
                     p.userRole === 'freelancer' &&
@@ -67,6 +75,70 @@ router.get('/', optionalAuth, async (req, res) => {
             nextCursor: hasMore && last ? new Date(last.createdAt).toISOString() : null,
             hasMore,
         });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+// ─────────────────────────────────────────────
+// GET /api/posts/saved  — Current user's bookmarked posts (Protected)
+// ─────────────────────────────────────────────
+router.get('/saved', protect, async (req, res) => {
+    try {
+        const User = require('../models/User');
+        const me = await User.findById(req.user._id).select('savedPosts').lean();
+        const savedIds = (me?.savedPosts || []).map((id) => String(id));
+        if (savedIds.length === 0) {
+            return res.json({ items: [] });
+        }
+
+        let blockedUserIds = [];
+        if (req.user._id) {
+            blockedUserIds = await getBlockedUserIdsFor(req.user._id);
+        }
+        const blockedSet = new Set(blockedUserIds.map(String));
+
+        const oids = savedIds
+            .map((id) => toObjectId(id))
+            .filter(Boolean);
+        const posts = await Post.find({ _id: { $in: oids } }).lean();
+        const byId = new Map(posts.map((p) => [String(p._id), p]));
+
+        let items = savedIds
+            .map((id) => byId.get(id))
+            .filter(Boolean)
+            .filter((p) => !blockedSet.has(String(p.userId)))
+            .map((p) => ({ ...p, savedByMe: true }));
+
+        if (req.user.role === 'freelancer') {
+            const myId = String(req.user._id);
+            const candidateIds = new Set();
+            for (const p of items) {
+                if (p.userRole === 'freelancer' && String(p.userId) !== myId) {
+                    candidateIds.add(String(p.userId));
+                }
+            }
+            let followSet = new Set();
+            if (candidateIds.size > 0) {
+                const followOids = [...candidateIds].map((id) => new mongoose.Types.ObjectId(id));
+                const edges = await Follow.find({
+                    followerId: req.user._id,
+                    followingId: { $in: followOids },
+                })
+                    .select('followingId')
+                    .lean();
+                followSet = new Set(edges.map((e) => String(e.followingId)));
+            }
+            items = items.map((p) => ({
+                ...p,
+                isFollowingAuthor:
+                    p.userRole === 'freelancer' &&
+                    String(p.userId) !== myId &&
+                    followSet.has(String(p.userId)),
+            }));
+        }
+
+        res.json({ items });
     } catch (err) {
         res.status(500).json({ message: err.message });
     }

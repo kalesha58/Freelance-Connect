@@ -26,6 +26,7 @@ export type RootStackParamList = {
     Search: undefined;
     FilterModal: undefined;
     CreatePost: undefined;
+    SavedPosts: undefined;
     PostComments: { postId: string; postOwnerId: string; caption: string; userName: string; userAvatar?: string; likesCount: number };
     Settings: undefined;
     EditProfile: undefined;

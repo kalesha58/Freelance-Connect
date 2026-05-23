@@ -88,6 +88,7 @@ const userSchema = new mongoose.Schema({
         activity: { type: Boolean, default: false }
     },
     savedJobs: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Job' }],
+    savedPosts: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Post' }],
     passwordResetOtpHash: { type: String },
     passwordResetOtpExpiresAt: { type: Date },
     passwordResetOtpAttempts: { type: Number, default: 0 },

@@ -27,6 +27,7 @@ import FreelancerProfileScreen from '@/features/Jobs/screens/FreelancerProfileSc
 import SearchScreen from '@/features/Jobs/screens/SearchScreen';
 import FilterModal from '@/features/Jobs/screens/FilterModal';
 import { CreatePostScreen, PostCommentsScreen } from '@/features/Feed/screens';
+import SavedPostsScreen from '@/features/Feed/screens/SavedPostsScreen';
 import ProfileSetupScreen from '@/features/Profile/screens/ProfileSetupScreen';
 import EditProfileScreen from '@/features/Profile/screens/EditProfileScreen';
 import FollowListScreen from '@/features/Profile/screens/FollowListScreen';
@@ -137,6 +138,7 @@ export const RootNavigator = () => {
                     <Stack.Screen name="Search" component={SearchScreen} />
                     <Stack.Screen name="FilterModal" component={FilterModal} options={{ presentation: 'modal' }} />
                     <Stack.Screen name="CreatePost" component={CreatePostScreen} options={{ presentation: 'fullScreenModal' }} />
+                    <Stack.Screen name="SavedPosts" component={SavedPostsScreen} />
                     <Stack.Screen name="PostComments" component={PostCommentsScreen} options={{ presentation: 'fullScreenModal' }} />
                     <Stack.Screen name="Settings" component={SettingsScreen} />
                     <Stack.Screen name="EditProfile" component={EditProfileScreen} />
