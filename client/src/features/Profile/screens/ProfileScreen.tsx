@@ -351,6 +351,34 @@ export default function ProfileScreen() {
                     </View>
                 )}
 
+                {(user.resumeUrl?.trim() || (isOwnProfile && user.role === "freelancer")) && (
+                    <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                        <View style={styles.experienceHeaderRow}>
+                            <Text style={[styles.sectionHeader, { color: colors.foreground }]}>Resume</Text>
+                        </View>
+                        {user.resumeUrl?.trim() ? (
+                            <TouchableOpacity
+                                style={[styles.viewPortfolioBtn, { borderColor: colors.primary }]}
+                                onPress={() => {
+                                    Linking.openURL(user.resumeUrl!.trim()).catch((err) => {
+                                        console.error("Failed to open resume:", err);
+                                        Alert.alert("Error", "Could not open resume.");
+                                    });
+                                }}
+                            >
+                                <Feather name="file-text" size={16} color={colors.primary} />
+                                <Text style={[styles.viewPortfolioBtnText, { color: colors.primary }]}>
+                                    {user.resumeFileName?.trim() || "View resume (PDF)"}
+                                </Text>
+                            </TouchableOpacity>
+                        ) : (
+                            <Text style={{ color: colors.mutedForeground, fontSize: 13 }}>
+                                Upload a PDF resume from Edit Profile.
+                            </Text>
+                        )}
+                    </View>
+                )}
+
                 {/* Professional Portfolio URL */}
                 {(user.portfolioUrl?.trim() || isOwnProfile) && (
 
@@ -368,14 +396,11 @@ export default function ProfileScreen() {
                                     onPress={() => {
                                         const u = normalizeHttpUrl(user.portfolioUrl);
                                         if (u) {
-                                            Linking.openURL(u).catch(err => {
-                                                console.error("Failed to open URL:", err);
-                                                Alert.alert("Error", "Could not open link. Please verify the URL.");
-                                            });
+                                            navigation.navigate("WebContent", { url: u, title: "Portfolio" });
                                         }
                                     }}
                                 >
-                                    <Feather name="external-link" size={16} color={colors.primary} />
+                                    <Feather name="eye" size={16} color={colors.primary} />
                                     <Text style={[styles.viewPortfolioBtnText, { color: colors.primary }]}>View portfolio</Text>
                                 </TouchableOpacity>
                             </View>

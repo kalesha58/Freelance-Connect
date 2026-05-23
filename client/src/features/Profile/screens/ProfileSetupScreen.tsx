@@ -25,7 +25,11 @@ import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollV
 import CustomActionSheet from "@/components/CustomActionSheet";
 import { OptionPickerSheet } from "@/components/OptionPickerSheet/OptionPickerSheet";
 import { showAlert, toast } from "@/components/AppFeedback";
-import { apiClient, uploadImage } from "@/utils/apiClient";
+import { apiClient, uploadImage, uploadResume } from "@/utils/apiClient";
+import { normalizeHttpUrl } from "@/utils/urlHelpers";
+import { pick, types, isErrorWithCode, errorCodes } from "@react-native-documents/picker";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import type { RootStackParamList } from "@/navigation/types";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { resetToCommunityFeed } from "@/navigation/navigationRef";
 import { Spacing } from "@/theme";
@@ -33,8 +37,14 @@ import {
     PROFILE_BIO_MIN_LENGTH,
     LOCATION_OPTIONS,
     INDUSTRY_OPTIONS,
+    EDUCATION_DEGREE_OPTIONS,
+    EDUCATION_YEAR_OPTIONS,
+    EDUCATION_END_YEAR_OPTIONS,
+    EXPERIENCE_ROLE_OPTIONS,
     resolveLocationPick,
     resolveIndustryPick,
+    resolveDegreePick,
+    resolveRolePick,
 } from "@/constants/profileSetupOptions";
 
 const PHONE_REGEX = /^[+]?[0-9\s-]{6,20}$/;
@@ -63,7 +73,7 @@ const HIRING_STEPS = [
 export default function ProfileSetupScreen() {
     const colors = useColors();
     const insets = useSafeAreaInsets();
-    const navigation = useNavigation<any>();
+    const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const { user, updateProfile, markProfileComplete, revertProfileCompletion } = useApp();
     const profileSetupFinishedRef = useRef(false);
     const progressHydratedRef = useRef(false);
@@ -110,17 +120,29 @@ export default function ProfileSetupScreen() {
     const [education, setEducation] = useState(user?.education || []);
     const [eduInstitution, setEduInstitution] = useState("");
     const [eduDegree, setEduDegree] = useState("");
+    const [eduDegreePick, setEduDegreePick] = useState("");
     const [eduStart, setEduStart] = useState("");
     const [eduEnd, setEduEnd] = useState("");
+    const [degreeSheetVisible, setDegreeSheetVisible] = useState(false);
+    const [startYearSheetVisible, setStartYearSheetVisible] = useState(false);
+    const [endYearSheetVisible, setEndYearSheetVisible] = useState(false);
 
     // Experience state
     const [experience, setExperience] = useState(user?.experience || []);
     const [expCompany, setExpCompany] = useState("");
     const [expRole, setExpRole] = useState("");
+    const [expRolePick, setExpRolePick] = useState("");
     const [expStart, setExpStart] = useState("");
     const [expEnd, setExpEnd] = useState("");
     const [expDesc, setExpDesc] = useState("");
+    const [expRoleSheetVisible, setExpRoleSheetVisible] = useState(false);
+    const [expStartYearSheetVisible, setExpStartYearSheetVisible] = useState(false);
+    const [expEndYearSheetVisible, setExpEndYearSheetVisible] = useState(false);
     const [portfolioUrl, setPortfolioUrl] = useState((user as { portfolioUrl?: string })?.portfolioUrl || "");
+    const [resumeUrl, setResumeUrl] = useState(user?.resumeUrl || "");
+    const [resumePublicId, setResumePublicId] = useState(user?.resumePublicId || "");
+    const [resumeFileName, setResumeFileName] = useState(user?.resumeFileName || "");
+    const [isUploadingResume, setIsUploadingResume] = useState(false);
     const [workStatus, setWorkStatus] = useState<"none" | "freelance" | "company">("none");
     const [isSaving, setIsSaving] = useState(false);
     const [isVerifyingStep, setIsVerifyingStep] = useState(false);
@@ -195,14 +217,23 @@ export default function ProfileSetupScreen() {
                 if (data.education) setEducation(data.education);
                 if (data.experience) setExperience(data.experience);
                 if (data.portfolioUrl) setPortfolioUrl(data.portfolioUrl);
+                if (data.resumeUrl) setResumeUrl(data.resumeUrl);
+                if (data.resumePublicId) setResumePublicId(data.resumePublicId);
+                if (data.resumeFileName) setResumeFileName(data.resumeFileName);
                 if (data.workStatus) setWorkStatus(data.workStatus);
 
                 if (data.eduInstitution) setEduInstitution(data.eduInstitution);
-                if (data.eduDegree) setEduDegree(data.eduDegree);
+                if (data.eduDegree) {
+                    setEduDegree(data.eduDegree);
+                    setEduDegreePick(resolveDegreePick(data.eduDegree));
+                }
                 if (data.eduStart) setEduStart(data.eduStart);
                 if (data.eduEnd) setEduEnd(data.eduEnd);
                 if (data.expCompany) setExpCompany(data.expCompany);
-                if (data.expRole) setExpRole(data.expRole);
+                if (data.expRole) {
+                    setExpRole(data.expRole);
+                    setExpRolePick(resolveRolePick(data.expRole));
+                }
                 if (data.expStart) setExpStart(data.expStart);
                 if (data.expEnd) setExpEnd(data.expEnd);
                 if (data.expDesc) setExpDesc(data.expDesc);
@@ -248,6 +279,9 @@ export default function ProfileSetupScreen() {
                     education,
                     experience,
                     portfolioUrl,
+                    resumeUrl,
+                    resumePublicId,
+                    resumeFileName,
                     workStatus,
                     eduInstitution,
                     eduDegree,
@@ -283,7 +317,7 @@ export default function ProfileSetupScreen() {
         currentStep, bio, tagline, username, services, skills,
         avatarUrl, phone, hourlyRate, projectRate,
         companyName, companyWebsite, location, industry,
-        education, experience, portfolioUrl, workStatus,
+        education, experience, portfolioUrl, resumeUrl, resumePublicId, resumeFileName, workStatus,
         eduInstitution, eduDegree, eduStart, eduEnd,
         expCompany, expRole, expStart, expEnd, expDesc,
         // NOTE: user?.isProfileComplete deliberately excluded — the profileSetupFinishedRef
@@ -422,9 +456,23 @@ export default function ProfileSetupScreen() {
             }]);
             setEduInstitution("");
             setEduDegree("");
+            setEduDegreePick("");
             setEduStart("");
             setEduEnd("");
         }
+    };
+
+    const selectDegree = (option: string) => {
+        setEduDegreePick(option);
+        if (option === "Other") {
+            setEduDegree("");
+        } else {
+            setEduDegree(option);
+        }
+    };
+
+    const removeEducation = (index: number) => {
+        setEducation(education.filter((_, i) => i !== index));
     };
 
     const addExperience = () => {
@@ -438,10 +486,64 @@ export default function ProfileSetupScreen() {
             }]);
             setExpCompany("");
             setExpRole("");
+            setExpRolePick("");
             setExpStart("");
             setExpEnd("");
             setExpDesc("");
         }
+    };
+
+    const selectRole = (option: string) => {
+        setExpRolePick(option);
+        if (option === "Other") {
+            setExpRole("");
+        } else {
+            setExpRole(option);
+        }
+    };
+
+    const removeExperience = (index: number) => {
+        setExperience(experience.filter((_, i) => i !== index));
+    };
+
+    const portfolioPreviewUrl = normalizeHttpUrl(portfolioUrl);
+
+    const handlePreviewPortfolio = () => {
+        if (!portfolioPreviewUrl) {
+            toast.info("Enter a valid portfolio link first.");
+            return;
+        }
+        navigation.navigate("WebContent", { url: portfolioPreviewUrl, title: "Portfolio preview" });
+    };
+
+    const handlePickResume = async () => {
+        if (isUploadingResume || isSaving) return;
+        try {
+            const [file] = await pick({ type: [types.pdf], allowMultiSelection: false });
+            if (!file?.uri) return;
+            setIsUploadingResume(true);
+            const result = await uploadResume(file.uri, file.name ?? undefined);
+            setResumeUrl(result.url);
+            setResumePublicId(result.public_id);
+            setResumeFileName(result.fileName);
+            toast.success("Resume uploaded.");
+        } catch (err) {
+            if (isErrorWithCode(err) && err.code === errorCodes.OPERATION_CANCELED) {
+                return;
+            }
+            showAlert({
+                title: "Upload failed",
+                message: String((err as Error)?.message || "Could not upload resume."),
+            });
+        } finally {
+            setIsUploadingResume(false);
+        }
+    };
+
+    const handleRemoveResume = () => {
+        setResumeUrl("");
+        setResumePublicId("");
+        setResumeFileName("");
     };
 
     const phoneValid = !phone.trim() || PHONE_REGEX.test(phone.trim());
@@ -820,6 +922,15 @@ export default function ProfileSetupScreen() {
             profileData.education = education;
             profileData.experience = experience;
             profileData.portfolioUrl = portfolioUrl.trim();
+            if (resumeUrl.trim()) {
+                profileData.resumeUrl = resumeUrl.trim();
+                profileData.resumePublicId = resumePublicId.trim();
+                profileData.resumeFileName = resumeFileName.trim() || "resume.pdf";
+            } else {
+                profileData.resumeUrl = "";
+                profileData.resumePublicId = "";
+                profileData.resumeFileName = "";
+            }
             const hourlyNum = Number(hourlyRate);
             const projectNum = Number(projectRate);
             if (Number.isFinite(hourlyNum) && hourlyNum > 0) {
@@ -986,6 +1097,41 @@ export default function ProfileSetupScreen() {
             </View>
         );
     };
+
+    const renderYearSelectField = (
+        label: string,
+        placeholder: string,
+        value: string,
+        onOpen: () => void,
+    ) => (
+        <View style={[styles.fieldBlock, { flex: 1, marginBottom: 0 }]}>
+            <Text style={[styles.fieldLabel, { color: colors.foreground, fontSize: 13 }]}>{label}</Text>
+            <TouchableOpacity
+                style={[
+                    styles.selectTrigger,
+                    {
+                        backgroundColor: colors.muted + "10",
+                        borderColor: colors.border,
+                        paddingVertical: 12,
+                    },
+                ]}
+                onPress={onOpen}
+                activeOpacity={0.8}
+                disabled={isSaving || isVerifyingStep}
+            >
+                <Text
+                    style={[
+                        styles.selectTriggerText,
+                        { color: value ? colors.foreground : colors.mutedForeground, fontSize: 14 },
+                    ]}
+                    numberOfLines={1}
+                >
+                    {value || placeholder}
+                </Text>
+                <Feather name="chevron-down" size={18} color={colors.mutedForeground} />
+            </TouchableOpacity>
+        </View>
+    );
 
     const renderBioInput = (placeholder: string) => {
         const bioLength = bio.trim().length;
@@ -1332,11 +1478,31 @@ export default function ProfileSetupScreen() {
                             Add your academic background.
                         </Text>
 
+                        {education.length > 0 ? (
+                            <Text style={[styles.addedEntriesLabel, { color: colors.mutedForeground }]}>
+                                Added entries — tap remove to delete
+                            </Text>
+                        ) : null}
                         {education.map((edu, idx) => (
-                            <View key={idx} style={[styles.itemCard, { borderColor: colors.border }]}>
-                                <Text style={[styles.itemTitle, { color: colors.foreground }]}>{edu.institution}</Text>
-                                <Text style={[styles.itemSubtitle, { color: colors.mutedForeground }]}>{edu.degree}</Text>
-                                <Text style={[styles.itemDate, { color: colors.mutedForeground }]}>{edu.startYear} - {edu.endYear}</Text>
+                            <View key={`edu-${idx}-${edu.institution}`} style={[styles.itemCard, { borderColor: colors.border }]}>
+                                <View style={styles.itemCardRow}>
+                                    <View style={styles.itemCardBody}>
+                                        <Text style={[styles.itemTitle, { color: colors.foreground }]}>{edu.institution}</Text>
+                                        <Text style={[styles.itemSubtitle, { color: colors.mutedForeground }]}>{edu.degree}</Text>
+                                        <Text style={[styles.itemDate, { color: colors.mutedForeground }]}>
+                                            {edu.startYear}{edu.endYear ? ` – ${edu.endYear}` : ""}
+                                        </Text>
+                                    </View>
+                                    <TouchableOpacity
+                                        onPress={() => removeEducation(idx)}
+                                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`Remove ${edu.institution}`}
+                                        disabled={isSaving || isVerifyingStep}
+                                    >
+                                        <Feather name="trash-2" size={18} color={colors.destructive} />
+                                    </TouchableOpacity>
+                                </View>
                             </View>
                         ))}
 
@@ -1348,32 +1514,30 @@ export default function ProfileSetupScreen() {
                                 value={eduInstitution}
                                 onChangeText={setEduInstitution}
                             />
-                            <TextInput
-                                style={[styles.input, { backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border }]}
-                                placeholder="Degree / Certificate"
-                                placeholderTextColor={colors.mutedForeground}
-                                value={eduDegree}
-                                onChangeText={setEduDegree}
-                            />
-                            <View style={styles.row}>
-                                <TextInput
-                                    style={[styles.input, { flex: 1, backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border }]}
-                                    placeholder="Start Year"
-                                    placeholderTextColor={colors.mutedForeground}
-                                    value={eduStart}
-                                    onChangeText={(t) => setEduStart(t.replace(/[^0-9]/g, ''))}
-                                    keyboardType="number-pad"
-                                    maxLength={4}
-                                />
-                                <TextInput
-                                    style={[styles.input, { flex: 1, backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border }]}
-                                    placeholder="End Year (or Present)"
-                                    placeholderTextColor={colors.mutedForeground}
-                                    value={eduEnd}
-                                    onChangeText={(t) => setEduEnd(t.replace(/[^0-9]/g, ''))}
-                                    keyboardType="number-pad"
-                                    maxLength={4}
-                                />
+                            {renderSelectField(
+                                "Degree / Certificate",
+                                "Tap to choose your qualification",
+                                "Select degree",
+                                eduDegreePick,
+                                eduDegree,
+                                () => setDegreeSheetVisible(true),
+                                eduDegree,
+                                setEduDegree,
+                                "Enter degree or certificate name",
+                            )}
+                            <View style={[styles.row, { marginTop: 4, marginBottom: 10 }]}>
+                                {renderYearSelectField(
+                                    "Start year",
+                                    "Year",
+                                    eduStart,
+                                    () => setStartYearSheetVisible(true),
+                                )}
+                                {renderYearSelectField(
+                                    "End year",
+                                    "Year / Present",
+                                    eduEnd,
+                                    () => setEndYearSheetVisible(true),
+                                )}
                             </View>
                             <TouchableOpacity style={[styles.outlineBtn, { borderColor: colors.primary }]} onPress={addEducation}>
                                 <Text style={{ color: colors.primary, fontWeight: '600' }}>Add Education</Text>
@@ -1410,16 +1574,19 @@ export default function ProfileSetupScreen() {
                                         if (opt.id === "freelance") {
                                             setExpCompany("Self-employed / Freelance");
                                             setExpRole("Freelancer");
+                                            setExpRolePick("Freelancer");
                                             setExpStart(new Date().getFullYear().toString());
                                             setExpEnd("Present");
                                         } else if (opt.id === "none") {
                                             setExpCompany("");
                                             setExpRole("");
+                                            setExpRolePick("");
                                             setExpStart("");
                                             setExpEnd("");
                                         } else {
                                             setExpCompany("");
                                             setExpRole("");
+                                            setExpRolePick("");
                                             setExpStart("");
                                             setExpEnd("");
                                         }
@@ -1449,10 +1616,30 @@ export default function ProfileSetupScreen() {
                             Add your detailed work history below.
                         </Text>
 
+                        {experience.length > 0 ? (
+                            <Text style={[styles.addedEntriesLabel, { color: colors.mutedForeground }]}>
+                                Added entries — tap remove to delete
+                            </Text>
+                        ) : null}
                         {experience.map((exp, idx) => (
-                            <View key={idx} style={[styles.itemCard, { borderColor: colors.border }]}>
-                                <Text style={[styles.itemTitle, { color: colors.foreground }]}>{exp.role} at {exp.company}</Text>
-                                <Text style={[styles.itemDate, { color: colors.mutedForeground }]}>{exp.startYear} - {exp.endYear}</Text>
+                            <View key={`exp-${idx}-${exp.company}`} style={[styles.itemCard, { borderColor: colors.border }]}>
+                                <View style={styles.itemCardRow}>
+                                    <View style={styles.itemCardBody}>
+                                        <Text style={[styles.itemTitle, { color: colors.foreground }]}>{exp.role} at {exp.company}</Text>
+                                        <Text style={[styles.itemDate, { color: colors.mutedForeground }]}>
+                                            {exp.startYear}{exp.endYear ? ` – ${exp.endYear}` : ""}
+                                        </Text>
+                                    </View>
+                                    <TouchableOpacity
+                                        onPress={() => removeExperience(idx)}
+                                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`Remove ${exp.company}`}
+                                        disabled={isSaving || isVerifyingStep}
+                                    >
+                                        <Feather name="trash-2" size={18} color={colors.destructive} />
+                                    </TouchableOpacity>
+                                </View>
                             </View>
                         ))}
 
@@ -1464,32 +1651,30 @@ export default function ProfileSetupScreen() {
                                 value={expCompany}
                                 onChangeText={setExpCompany}
                             />
-                            <TextInput
-                                style={[styles.input, { backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border }]}
-                                placeholder="Role"
-                                placeholderTextColor={colors.mutedForeground}
-                                value={expRole}
-                                onChangeText={setExpRole}
-                            />
-                            <View style={styles.row}>
-                                <TextInput
-                                    style={[styles.input, { flex: 1, backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border }]}
-                                    placeholder="Start Year"
-                                    placeholderTextColor={colors.mutedForeground}
-                                    value={expStart}
-                                    onChangeText={(t) => setExpStart(t.replace(/[^0-9]/g, ''))}
-                                    keyboardType="number-pad"
-                                    maxLength={4}
-                                />
-                                <TextInput
-                                    style={[styles.input, { flex: 1, backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border }]}
-                                    placeholder="End Year"
-                                    placeholderTextColor={colors.mutedForeground}
-                                    value={expEnd}
-                                    onChangeText={(t) => setExpEnd(t.replace(/[^0-9]/g, ''))}
-                                    keyboardType="number-pad"
-                                    maxLength={4}
-                                />
+                            {renderSelectField(
+                                "Role",
+                                "Tap to choose your job title",
+                                "Select role",
+                                expRolePick,
+                                expRole,
+                                () => setExpRoleSheetVisible(true),
+                                expRole,
+                                setExpRole,
+                                "Enter your role",
+                            )}
+                            <View style={[styles.row, { marginTop: 4, marginBottom: 10 }]}>
+                                {renderYearSelectField(
+                                    "Start year",
+                                    "Year",
+                                    expStart,
+                                    () => setExpStartYearSheetVisible(true),
+                                )}
+                                {renderYearSelectField(
+                                    "End year",
+                                    "Year / Present",
+                                    expEnd,
+                                    () => setExpEndYearSheetVisible(true),
+                                )}
                             </View>
                             <TextInput
                                 style={[styles.textArea, { height: 80, backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border }]}
@@ -1508,10 +1693,11 @@ export default function ProfileSetupScreen() {
             case 4:
                 return (
                     <View style={styles.stepContainer}>
-                        <Text style={[styles.stepTitle, { color: colors.foreground }]}>Portfolio link</Text>
+                        <Text style={[styles.stepTitle, { color: colors.foreground }]}>Portfolio & resume</Text>
                         <Text style={[styles.stepDesc, { color: colors.mutedForeground }]}>
-                            Add a link to your online portfolio — Behance, Dribbble, your personal site, or GitHub. Hiring managers can open it in the app.
+                            Share your portfolio link and an optional PDF resume for hiring managers.
                         </Text>
+                        <Text style={[styles.fieldLabel, { color: colors.foreground, marginTop: 4 }]}>Portfolio link</Text>
                         <TextInput
                             style={[styles.input, { backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border }]}
                             placeholder="https://behance.net/yourname"
@@ -1521,9 +1707,72 @@ export default function ProfileSetupScreen() {
                             keyboardType="url"
                             autoCapitalize="none"
                             autoCorrect={false}
+                            editable={!isSaving && !isVerifyingStep}
                         />
-                        <Text style={[styles.stepDesc, { color: colors.mutedForeground, fontSize: 12, marginTop: 8 }]}>
-                            Optional — you can skip and add this later from Edit Profile.
+                        <TouchableOpacity
+                            style={[
+                                styles.previewPortfolioBtn,
+                                {
+                                    borderColor: portfolioPreviewUrl ? colors.primary : colors.border,
+                                    opacity: portfolioPreviewUrl ? 1 : 0.55,
+                                },
+                            ]}
+                            onPress={handlePreviewPortfolio}
+                            disabled={!portfolioPreviewUrl || isSaving || isVerifyingStep}
+                            activeOpacity={0.85}
+                        >
+                            <Feather name="eye" size={18} color={portfolioPreviewUrl ? colors.primary : colors.mutedForeground} />
+                            <Text
+                                style={[
+                                    styles.previewPortfolioBtnText,
+                                    { color: portfolioPreviewUrl ? colors.primary : colors.mutedForeground },
+                                ]}
+                            >
+                                Preview portfolio
+                            </Text>
+                        </TouchableOpacity>
+
+                        <View style={[styles.divider, { backgroundColor: colors.border, marginVertical: 18 }]} />
+
+                        <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Resume (PDF, optional)</Text>
+                        <Text style={[styles.stepDesc, { color: colors.mutedForeground, marginBottom: 10 }]}>
+                            Max 5MB. Hiring managers can open it from your profile.
+                        </Text>
+                        {resumeUrl ? (
+                            <View style={[styles.resumeCard, { backgroundColor: colors.muted + "12", borderColor: colors.border }]}>
+                                <Feather name="file-text" size={22} color={colors.primary} />
+                                <Text style={[styles.resumeFileName, { color: colors.foreground }]} numberOfLines={2}>
+                                    {resumeFileName || "resume.pdf"}
+                                </Text>
+                                <TouchableOpacity
+                                    onPress={handleRemoveResume}
+                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                    disabled={isUploadingResume || isSaving}
+                                >
+                                    <Feather name="trash-2" size={18} color={colors.destructive} />
+                                </TouchableOpacity>
+                            </View>
+                        ) : null}
+                        <TouchableOpacity
+                            style={[styles.outlineBtn, { borderColor: colors.primary, marginTop: resumeUrl ? 10 : 0 }]}
+                            onPress={() => void handlePickResume()}
+                            disabled={isUploadingResume || isSaving || isVerifyingStep}
+                            activeOpacity={0.85}
+                        >
+                            {isUploadingResume ? (
+                                <ActivityIndicator color={colors.primary} />
+                            ) : (
+                                <>
+                                    <Feather name="upload" size={18} color={colors.primary} style={{ marginRight: 8 }} />
+                                    <Text style={{ color: colors.primary, fontWeight: "600" }}>
+                                        {resumeUrl ? "Replace resume" : "Upload resume (PDF)"}
+                                    </Text>
+                                </>
+                            )}
+                        </TouchableOpacity>
+
+                        <Text style={[styles.stepDesc, { color: colors.mutedForeground, fontSize: 12, marginTop: 12 }]}>
+                            Both are optional — skip and add later from Edit Profile.
                         </Text>
                     </View>
                 );
@@ -1688,6 +1937,58 @@ export default function ProfileSetupScreen() {
                 searchable
                 searchPlaceholder="Search industry…"
             />
+            <OptionPickerSheet
+                visible={degreeSheetVisible}
+                title="Degree / Certificate"
+                options={EDUCATION_DEGREE_OPTIONS}
+                selectedValue={eduDegreePick}
+                onSelect={selectDegree}
+                onClose={() => setDegreeSheetVisible(false)}
+                searchable
+                searchPlaceholder="Search degree…"
+            />
+            <OptionPickerSheet
+                visible={startYearSheetVisible}
+                title="Start year"
+                options={EDUCATION_YEAR_OPTIONS}
+                selectedValue={eduStart}
+                onSelect={setEduStart}
+                onClose={() => setStartYearSheetVisible(false)}
+            />
+            <OptionPickerSheet
+                visible={endYearSheetVisible}
+                title="End year"
+                options={EDUCATION_END_YEAR_OPTIONS}
+                selectedValue={eduEnd}
+                onSelect={setEduEnd}
+                onClose={() => setEndYearSheetVisible(false)}
+            />
+            <OptionPickerSheet
+                visible={expRoleSheetVisible}
+                title="Role / Job title"
+                options={EXPERIENCE_ROLE_OPTIONS}
+                selectedValue={expRolePick}
+                onSelect={selectRole}
+                onClose={() => setExpRoleSheetVisible(false)}
+                searchable
+                searchPlaceholder="Search role…"
+            />
+            <OptionPickerSheet
+                visible={expStartYearSheetVisible}
+                title="Start year"
+                options={EDUCATION_YEAR_OPTIONS}
+                selectedValue={expStart}
+                onSelect={setExpStart}
+                onClose={() => setExpStartYearSheetVisible(false)}
+            />
+            <OptionPickerSheet
+                visible={expEndYearSheetVisible}
+                title="End year"
+                options={EDUCATION_END_YEAR_OPTIONS}
+                selectedValue={expEnd}
+                onSelect={setExpEnd}
+                onClose={() => setExpEndYearSheetVisible(false)}
+            />
 
             <CustomActionSheet
                 visible={isAvatarSheetVisible}
@@ -1828,12 +2129,44 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         marginTop: 8,
+        flexDirection: 'row',
     },
+    previewPortfolioBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        paddingVertical: 12,
+        borderRadius: 10,
+        borderWidth: 1.5,
+        marginTop: 4,
+    },
+    previewPortfolioBtnText: { fontSize: 15, fontWeight: '600' },
+    resumeCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        padding: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+    },
+    resumeFileName: { flex: 1, fontSize: 14, fontWeight: '600' },
     itemCard: {
         padding: 12,
         borderRadius: 12,
         borderWidth: 1,
         marginBottom: 10,
+    },
+    itemCardRow: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: 10,
+    },
+    itemCardBody: { flex: 1, minWidth: 0 },
+    addedEntriesLabel: {
+        fontSize: 12,
+        fontWeight: '500',
+        marginBottom: 8,
     },
     itemTitle: { fontSize: 14, fontWeight: '700' },
     itemSubtitle: { fontSize: 13, fontWeight: '500', marginTop: 2 },

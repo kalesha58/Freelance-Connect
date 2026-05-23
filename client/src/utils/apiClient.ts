@@ -128,3 +128,68 @@ export const uploadImage = async (imageUri: string) => {
     }
 
 };
+
+export interface ResumeUploadResult {
+    url: string;
+    public_id: string;
+    fileName: string;
+}
+
+export const uploadResume = async (fileUri: string, fileName?: string): Promise<ResumeUploadResult> => {
+    const trimmedUri = fileUri.trim();
+    if (!trimmedUri) {
+        throw new Error('No resume file selected.');
+    }
+
+    const token = await AsyncStorage.getItem('skill_link_token');
+    const deviceId = await getDeviceId();
+    const safeName = (fileName || trimmedUri.split('/').pop() || 'resume.pdf').replace(/[^\w.\-() ]/g, '_');
+    const pdfName = safeName.toLowerCase().endsWith('.pdf') ? safeName : `${safeName}.pdf`;
+
+    const formData = new FormData();
+    formData.append('resume', {
+        uri: trimmedUri,
+        name: pdfName,
+        type: 'application/pdf',
+    } as any);
+
+    try {
+        const response = await fetch(`${BASE_URL}/upload/resume`, {
+            method: 'POST',
+            body: formData,
+            headers: {
+                Authorization: `Bearer ${token}`,
+                'X-Device-Id': deviceId,
+            },
+        });
+
+        const contentType = response.headers.get('content-type');
+        let data: ResumeUploadResult & { message?: string };
+
+        if (contentType && contentType.includes('application/json')) {
+            data = await response.json();
+        } else {
+            const text = await response.text();
+            console.error('Non-JSON response from resume upload:', text.substring(0, 200));
+            throw new Error(`Server returned non-JSON response (${response.status})`);
+        }
+
+        if (!response.ok) {
+            throw new Error(data.message || 'Resume upload failed');
+        }
+
+        return {
+            url: data.url,
+            public_id: data.public_id,
+            fileName: data.fileName || pdfName,
+        };
+    } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : 'Resume upload failed';
+        if (message === 'Network request failed') {
+            throw new Error(
+                `Could not upload your resume. Check your connection and that the API at ${BASE_URL} is reachable.`,
+            );
+        }
+        throw error instanceof Error ? error : new Error(message);
+    }
+};

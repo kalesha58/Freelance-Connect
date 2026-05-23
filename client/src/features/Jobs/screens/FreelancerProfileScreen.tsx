@@ -126,18 +126,36 @@ export default function FreelancerProfileScreen() {
         }
     }, [id, followLoading, isFollowing, refreshCurrentUser]);
 
-    const openInApp = useCallback(
-        (rawUrl: string, _pageTitle?: string) => {
+    const openPortfolioInApp = useCallback(
+        (rawUrl: string, pageTitle = "Portfolio") => {
             const u = normalizeHttpUrl(rawUrl);
             if (u) {
-                Linking.openURL(u).catch((err) => {
-                    console.error("Failed to open URL:", err);
-                    Alert.alert("Error", "Could not open link. Please verify the URL.");
-                });
+                navigation.navigate("WebContent", { url: u, title: pageTitle });
+            } else {
+                Alert.alert("Invalid link", "This portfolio URL does not look valid.");
             }
         },
-        []
+        [navigation],
     );
+
+    const openExternalLink = useCallback((rawUrl: string) => {
+        const u = normalizeHttpUrl(rawUrl);
+        if (u) {
+            Linking.openURL(u).catch((err) => {
+                console.error("Failed to open URL:", err);
+                Alert.alert("Error", "Could not open link. Please verify the URL.");
+            });
+        }
+    }, []);
+
+    const openResume = useCallback(async (url: string) => {
+        try {
+            await Linking.openURL(url);
+        } catch (err) {
+            console.error("Failed to open resume:", err);
+            Alert.alert("Error", "Could not open resume. Please try again.");
+        }
+    }, []);
 
     const handleMessagePress = useCallback(async () => {
         if (!id || !profile || !currentUser?._id || messageLoading) return;
@@ -347,18 +365,40 @@ export default function FreelancerProfileScreen() {
                     </>
                 )}
 
+                {profile.resumeUrl?.trim() ? (
+                    <>
+                        <Text style={[styles.sectionHeadingText, { color: colors.foreground }]}>Resume</Text>
+                        <TouchableOpacity
+                            style={[styles.portfolioLinkBanner, { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 16 }]}
+                            onPress={() => void openResume(profile.resumeUrl!.trim())}
+                            activeOpacity={0.85}
+                        >
+                            <View style={[styles.portfolioLinkIconWrap, { backgroundColor: colors.primary + "18" }]}>
+                                <Feather name="file-text" size={20} color={colors.primary} />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                                <Text style={[styles.portfolioLinkTitle, { color: colors.foreground }]}>View resume (PDF)</Text>
+                                <Text style={[styles.portfolioLinkUrl, { color: colors.mutedForeground }]} numberOfLines={1}>
+                                    {profile.resumeFileName?.trim() || "Resume.pdf"}
+                                </Text>
+                            </View>
+                            <Feather name="external-link" size={20} color={colors.mutedForeground} />
+                        </TouchableOpacity>
+                    </>
+                ) : null}
+
                 <Text style={[styles.sectionHeadingText, { color: colors.foreground }]}>Portfolio</Text>
                 {profile.portfolioUrl?.trim() ? (
                     <TouchableOpacity
                         style={[styles.portfolioLinkBanner, { backgroundColor: colors.card, borderColor: colors.primary }]}
-                        onPress={() => openInApp(profile.portfolioUrl!, "Portfolio")}
+                        onPress={() => openPortfolioInApp(profile.portfolioUrl!, "Portfolio")}
                         activeOpacity={0.85}
                     >
                         <View style={[styles.portfolioLinkIconWrap, { backgroundColor: colors.primary + "18" }]}>
-                            <Feather name="external-link" size={20} color={colors.primary} />
+                            <Feather name="eye" size={20} color={colors.primary} />
                         </View>
                         <View style={{ flex: 1 }}>
-                            <Text style={[styles.portfolioLinkTitle, { color: colors.foreground }]}>View portfolio website</Text>
+                            <Text style={[styles.portfolioLinkTitle, { color: colors.foreground }]}>View portfolio</Text>
                             <Text style={[styles.portfolioLinkUrl, { color: colors.mutedForeground }]} numberOfLines={2}>
                                 {profile.portfolioUrl.trim()}
                             </Text>
@@ -367,7 +407,7 @@ export default function FreelancerProfileScreen() {
                     </TouchableOpacity>
                 ) : null}
 
-                {portfolioList.length === 0 && !profile.portfolioUrl?.trim() ? (
+                {portfolioList.length === 0 && !profile.portfolioUrl?.trim() && !profile.resumeUrl?.trim() ? (
                     <Text style={{ color: colors.mutedForeground, marginBottom: 20 }}>No portfolio link or gallery items yet.</Text>
                 ) : null}
 
@@ -379,7 +419,7 @@ export default function FreelancerProfileScreen() {
                                 style={[styles.portfolioGalleryItem, { backgroundColor: colors.muted + "30" }]}
                                 activeOpacity={0.85}
                                 onPress={() => {
-                                    if (item.link) openInApp(item.link, item.title || "Portfolio");
+                                    if (item.link) openPortfolioInApp(item.link, item.title || "Portfolio");
                                 }}
                             >
                                 {item.imageUrl ? (

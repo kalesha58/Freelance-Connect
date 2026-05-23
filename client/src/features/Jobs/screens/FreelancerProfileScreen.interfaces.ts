@@ -42,6 +42,8 @@ export interface IPublicFreelancerProfile {
     followers?: number;
     /** External portfolio URL */
     portfolioUrl?: string;
+    resumeUrl?: string;
+    resumeFileName?: string;
     education?: IEducationEntry[];
     experience?: IExperienceEntry[];
     portfolioItems?: IPortfolioItem[];

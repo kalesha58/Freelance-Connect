@@ -18,6 +18,10 @@ import { useNavigation } from "@react-navigation/native";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat/KeyboardAwareScrollViewCompat";
+import { uploadResume } from "@/utils/apiClient";
+import { normalizeHttpUrl } from "@/utils/urlHelpers";
+import { pick, types, isErrorWithCode, errorCodes } from "@react-native-documents/picker";
+import { showAlert, toast } from "@/components/AppFeedback";
 
 function formatFollowCount(n?: number) {
     if (typeof n === "number" && !Number.isNaN(n)) return String(n);
@@ -39,7 +43,12 @@ export default function EditProfileScreen() {
     const [education, setEducation] = useState(user?.education || []);
     const [experience, setExperience] = useState(user?.experience || []);
     const [portfolioUrl, setPortfolioUrl] = useState(user?.portfolioUrl || "");
+    const [resumeUrl, setResumeUrl] = useState(user?.resumeUrl || "");
+    const [resumePublicId, setResumePublicId] = useState(user?.resumePublicId || "");
+    const [resumeFileName, setResumeFileName] = useState(user?.resumeFileName || "");
+    const [isUploadingResume, setIsUploadingResume] = useState(false);
     const [services, setServices] = useState<string[]>(user?.services || []);
+    const isFreelancer = user?.role === "freelancer";
     const [newService, setNewService] = useState("");
 
 
@@ -54,11 +63,48 @@ export default function EditProfileScreen() {
     const [expForm, setExpForm] = useState({ company: "", role: "", startYear: "", endYear: "", description: "", currentlyWorking: false });
 
     const topInsetOffset = Platform.OS === "ios" ? insets.top : 20;
+    const portfolioPreviewUrl = normalizeHttpUrl(portfolioUrl);
+
+    const handlePreviewPortfolio = () => {
+        if (!portfolioPreviewUrl) {
+            toast.info("Enter a valid portfolio link first.");
+            return;
+        }
+        navigation.navigate("WebContent", { url: portfolioPreviewUrl, title: "Portfolio preview" });
+    };
+
+    const handlePickResume = async () => {
+        if (isUploadingResume || isSaving) return;
+        try {
+            const [file] = await pick({ type: [types.pdf], allowMultiSelection: false });
+            if (!file?.uri) return;
+            setIsUploadingResume(true);
+            const result = await uploadResume(file.uri, file.name ?? undefined);
+            setResumeUrl(result.url);
+            setResumePublicId(result.public_id);
+            setResumeFileName(result.fileName);
+            toast.success("Resume uploaded.");
+        } catch (err) {
+            if (isErrorWithCode(err) && err.code === errorCodes.OPERATION_CANCELED) return;
+            showAlert({
+                title: "Upload failed",
+                message: String((err as Error)?.message || "Could not upload resume."),
+            });
+        } finally {
+            setIsUploadingResume(false);
+        }
+    };
+
+    const handleRemoveResume = () => {
+        setResumeUrl("");
+        setResumePublicId("");
+        setResumeFileName("");
+    };
 
     const handleSaveProfile = async () => {
         setIsSaving(true);
         try {
-            await updateProfile({
+            const payload: Record<string, unknown> = {
                 bio,
                 tagline,
                 location,
@@ -66,8 +112,19 @@ export default function EditProfileScreen() {
                 experience,
                 services,
                 portfolioUrl: portfolioUrl.trim(),
-
-            });
+            };
+            if (isFreelancer) {
+                if (resumeUrl.trim()) {
+                    payload.resumeUrl = resumeUrl.trim();
+                    payload.resumePublicId = resumePublicId.trim();
+                    payload.resumeFileName = resumeFileName.trim() || "resume.pdf";
+                } else {
+                    payload.resumeUrl = "";
+                    payload.resumePublicId = "";
+                    payload.resumeFileName = "";
+                }
+            }
+            await updateProfile(payload);
             Alert.alert("Success", "Profile updated successfully!");
             navigation.goBack();
         } catch (error: any) {
@@ -224,7 +281,58 @@ export default function EditProfileScreen() {
                             autoCorrect={false}
                         />
                     </View>
+                    <TouchableOpacity
+                        style={[
+                            styles.previewBtn,
+                            {
+                                borderColor: portfolioPreviewUrl ? colors.primary : colors.border,
+                                opacity: portfolioPreviewUrl ? 1 : 0.55,
+                            },
+                        ]}
+                        onPress={handlePreviewPortfolio}
+                        disabled={!portfolioPreviewUrl}
+                    >
+                        <Feather name="eye" size={16} color={portfolioPreviewUrl ? colors.primary : colors.mutedForeground} />
+                        <Text style={{ color: portfolioPreviewUrl ? colors.primary : colors.mutedForeground, fontWeight: "600", marginLeft: 8 }}>
+                            Preview portfolio
+                        </Text>
+                    </TouchableOpacity>
                 </View>
+
+                {isFreelancer ? (
+                    <>
+                        <SectionHeader title="Resume (PDF)" icon="file-text" colors={colors} />
+                        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                            <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>
+                                Optional — max 5MB. Hiring managers open it from your profile.
+                            </Text>
+                            {resumeUrl ? (
+                                <View style={[styles.resumeRow, { borderColor: colors.border, backgroundColor: colors.muted + "10" }]}>
+                                    <Feather name="file-text" size={20} color={colors.primary} />
+                                    <Text style={[styles.resumeName, { color: colors.foreground }]} numberOfLines={2}>
+                                        {resumeFileName || "resume.pdf"}
+                                    </Text>
+                                    <TouchableOpacity onPress={handleRemoveResume} disabled={isUploadingResume}>
+                                        <Feather name="trash-2" size={18} color={colors.destructive} />
+                                    </TouchableOpacity>
+                                </View>
+                            ) : null}
+                            <TouchableOpacity
+                                style={[styles.uploadResumeBtn, { borderColor: colors.primary }]}
+                                onPress={() => void handlePickResume()}
+                                disabled={isUploadingResume || isSaving}
+                            >
+                                {isUploadingResume ? (
+                                    <ActivityIndicator color={colors.primary} />
+                                ) : (
+                                    <Text style={{ color: colors.primary, fontWeight: "600" }}>
+                                        {resumeUrl ? "Replace resume" : "Upload resume (PDF)"}
+                                    </Text>
+                                )}
+                            </TouchableOpacity>
+                        </View>
+                    </>
+                ) : null}
 
                 <SectionHeader title="Your Services" icon="settings" colors={colors} />
                 <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -689,5 +797,32 @@ const styles = StyleSheet.create({
     serviceChip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },
     serviceChipText: { fontSize: 12, fontWeight: "600" },
     portfolioInputRow: { position: "relative", justifyContent: "center" },
+    previewBtn: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        marginTop: 12,
+        paddingVertical: 11,
+        borderRadius: 10,
+        borderWidth: 1.5,
+    },
+    resumeRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        padding: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+        marginTop: 10,
+    },
+    resumeName: { flex: 1, fontSize: 14, fontWeight: "600" },
+    uploadResumeBtn: {
+        marginTop: 12,
+        paddingVertical: 12,
+        borderRadius: 10,
+        borderWidth: 1.5,
+        alignItems: "center",
+        justifyContent: "center",
+    },
     inputIconLeft: { position: "absolute", left: 14, zIndex: 1 },
 });

@@ -4,8 +4,18 @@ const User = require('../models/User');
 const { protect, optionalAuth } = require('../middleware/authMiddleware');
 const { hasBlockingRelationship } = require('../utils/blocking');
 const { trackReferralEvent } = require('../utils/referralService');
+const { cloudinary } = require('../config/cloudinary');
 
 const USERNAME_REGEX = /^[A-Za-z0-9_]{3,20}$/;
+
+async function destroyResumeAsset(publicId) {
+    if (!publicId || typeof publicId !== 'string') return;
+    try {
+        await cloudinary.uploader.destroy(publicId, { resource_type: 'raw' });
+    } catch (err) {
+        console.warn('Could not delete previous resume from Cloudinary:', err?.message || err);
+    }
+}
 
 // Get profile of the current authenticated user
 router.get('/me', protect, async (req, res) => {
@@ -76,6 +86,47 @@ router.put('/', protect, async (req, res) => {
                 return res.status(400).json({ message: `${rateField} must be a non-negative number.` });
             }
             updatePayload[rateField] = rateNum;
+        }
+
+        const resumeTouched =
+            Object.prototype.hasOwnProperty.call(req.body, 'resumeUrl') ||
+            Object.prototype.hasOwnProperty.call(req.body, 'resumePublicId') ||
+            Object.prototype.hasOwnProperty.call(req.body, 'resumeFileName');
+
+        if (resumeTouched) {
+            if (req.user.role !== 'freelancer') {
+                delete updatePayload.resumeUrl;
+                delete updatePayload.resumePublicId;
+                delete updatePayload.resumeFileName;
+            } else {
+                const resumeUrlRaw =
+                    typeof req.body.resumeUrl === 'string' ? req.body.resumeUrl.trim() : '';
+                const resumePublicIdRaw =
+                    typeof req.body.resumePublicId === 'string' ? req.body.resumePublicId.trim() : '';
+                const resumeFileNameRaw =
+                    typeof req.body.resumeFileName === 'string' ? req.body.resumeFileName.trim() : '';
+
+                if (!resumeUrlRaw) {
+                    const previousPublicId = req.user.resumePublicId;
+                    if (previousPublicId) {
+                        await destroyResumeAsset(previousPublicId);
+                    }
+                    updatePayload.resumeUrl = '';
+                    updatePayload.resumePublicId = '';
+                    updatePayload.resumeFileName = '';
+                } else {
+                    if (
+                        req.user.resumePublicId &&
+                        resumePublicIdRaw &&
+                        resumePublicIdRaw !== req.user.resumePublicId
+                    ) {
+                        await destroyResumeAsset(req.user.resumePublicId);
+                    }
+                    updatePayload.resumeUrl = resumeUrlRaw;
+                    updatePayload.resumePublicId = resumePublicIdRaw;
+                    updatePayload.resumeFileName = resumeFileNameRaw || 'resume.pdf';
+                }
+            }
         }
 
         const user = await User.findByIdAndUpdate(

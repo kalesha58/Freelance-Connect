@@ -47,6 +47,10 @@ const userSchema = new mongoose.Schema({
     projectRate: { type: Number, default: 0 },
     /** External portfolio URL (Behance, Dribbble, personal site) — opened in-app from public profile */
     portfolioUrl: { type: String, default: '' },
+    /** Optional PDF resume (Cloudinary raw URL) — shown to hiring partners */
+    resumeUrl: { type: String, default: '' },
+    resumePublicId: { type: String, default: '' },
+    resumeFileName: { type: String, default: '' },
     /** Shown on freelancer profile as headline (e.g. “Senior UI/UX Designer”) */
     portfolioItems: [{
         title: { type: String, default: '' },

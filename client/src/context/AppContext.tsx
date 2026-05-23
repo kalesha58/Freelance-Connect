@@ -119,6 +119,9 @@ export interface User {
     isAvailableForHire?: boolean;
     /** External portfolio site (Behance, personal site, etc.) */
     portfolioUrl?: string;
+    resumeUrl?: string;
+    resumePublicId?: string;
+    resumeFileName?: string;
     savedJobs?: string[];
 }
 

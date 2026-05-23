@@ -32,4 +32,20 @@ const upload = multer({
   fileFilter,
 });
 
-module.exports = { cloudinary, upload };
+const resumeMime = new Set(['application/pdf']);
+
+const resumeFileFilter = (req, file, cb) => {
+  if (resumeMime.has(file.mimetype)) {
+    cb(null, true);
+  } else {
+    cb(new Error('Only PDF files are allowed for resume upload'));
+  }
+};
+
+const resumeUpload = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: resumeFileFilter,
+});
+
+module.exports = { cloudinary, upload, resumeUpload };

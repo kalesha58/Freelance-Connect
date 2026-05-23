@@ -46,6 +46,7 @@ export type RootStackParamList = {
     UserProfile: { userId: string };
     StatusViewer: { statuses: IStatus[]; initialIndex: number };
     CreateStatus: { imageUri: string };
+    WebContent: { url: string; title?: string };
 };
 
 export interface IStatusViewer {

@@ -96,3 +96,97 @@ export function isListedIndustry(value: string): boolean {
         (opt) => opt !== 'Other' && opt.toLowerCase() === trimmed.toLowerCase(),
     );
 }
+
+export const EDUCATION_DEGREE_OPTIONS = [
+    '10th / Secondary School',
+    '12th / Higher Secondary',
+    'Diploma',
+    'B.A.',
+    'B.Com',
+    'B.Sc',
+    'BBA',
+    'B.Tech / B.E.',
+    'BCA',
+    'LLB',
+    'MBBS',
+    'M.A.',
+    'M.Com',
+    'M.Sc',
+    'MBA',
+    'M.Tech',
+    'MCA',
+    'Ph.D.',
+    'Certificate / Professional Course',
+    'Other',
+] as const;
+
+const CURRENT_YEAR = new Date().getFullYear();
+const YEAR_START = 1970;
+
+export const EDUCATION_YEAR_OPTIONS = Array.from(
+    { length: CURRENT_YEAR - YEAR_START + 1 },
+    (_, i) => String(CURRENT_YEAR - i),
+);
+
+export const EDUCATION_END_YEAR_OPTIONS = ['Present', ...EDUCATION_YEAR_OPTIONS];
+
+export function resolveDegreePick(saved: string): string {
+    const trimmed = saved.trim();
+    if (!trimmed) return '';
+    const match = EDUCATION_DEGREE_OPTIONS.find(
+        (opt) => opt !== 'Other' && opt.toLowerCase() === trimmed.toLowerCase(),
+    );
+    return match ?? 'Other';
+}
+
+export const EXPERIENCE_ROLE_OPTIONS = [
+    'Software Engineer / Developer',
+    'Frontend Developer',
+    'Backend Developer',
+    'Full Stack Developer',
+    'Mobile App Developer',
+    'UI/UX Designer',
+    'Product Designer',
+    'Graphic Designer',
+    'Video Editor',
+    'Photographer',
+    'Content Writer / Copywriter',
+    'Digital Marketing Specialist',
+    'Social Media Manager',
+    'SEO Specialist',
+    'Data Analyst',
+    'Data Scientist',
+    'DevOps Engineer',
+    'QA / Test Engineer',
+    'Cloud / System Administrator',
+    'Cybersecurity Specialist',
+    'Project Manager',
+    'Product Manager',
+    'Business Analyst',
+    'Operations Manager',
+    'Sales Executive',
+    'Account Manager',
+    'Customer Support Specialist',
+    'HR / Recruiter',
+    'Virtual Assistant',
+    'Accountant / Finance',
+    'Legal / Compliance',
+    'Architect / Civil Engineer',
+    'Mechanical Engineer',
+    'Electrician / Technician',
+    'Teacher / Trainer',
+    'Consultant',
+    'Freelancer',
+    'Intern',
+    'Founder / Co-founder',
+    'Other',
+] as const;
+
+export function resolveRolePick(saved: string): string {
+    const trimmed = saved.trim();
+    if (!trimmed) return '';
+    const match = EXPERIENCE_ROLE_OPTIONS.find(
+        (opt) => opt !== 'Other' && opt.toLowerCase() === trimmed.toLowerCase(),
+    );
+    return match ?? 'Other';
+}

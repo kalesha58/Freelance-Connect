@@ -39,6 +39,7 @@ import NotificationsScreen from '@/features/Common/screens/NotificationsScreen';
 import HelpScreen from '@/features/Common/screens/HelpScreen';
 import TermsScreen from '@/features/Common/screens/TermsScreen';
 import ReportScreen from '@/features/Common/screens/ReportScreen';
+import WebContentScreen from '@/features/Common/screens/WebContentScreen';
 
 import UserProfileScreen from '@/features/Profile/screens/UserProfileScreen';
 import StatusViewerScreen from '@/features/Feed/screens/StatusViewerScreen';
@@ -105,7 +106,14 @@ export const RootNavigator = () => {
                     <Stack.Screen name="Terms" component={TermsScreen} />
                 </>
             ) : needsProfileSetup ? (
-                <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} options={authHeaderScreenOptions} />
+                <>
+                    <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} options={authHeaderScreenOptions} />
+                    <Stack.Screen
+                        name="WebContent"
+                        component={WebContentScreen}
+                        options={{ headerShown: false, animation: 'slide_from_right' }}
+                    />
+                </>
             ) : (
                 <>
                     <Stack.Screen name="Main" component={MainTabNavigator} />
@@ -149,6 +157,11 @@ export const RootNavigator = () => {
                         name="CreateStatus"
                         component={CreateStatusScreen}
                         options={{ headerShown: false, presentation: "fullScreenModal" }}
+                    />
+                    <Stack.Screen
+                        name="WebContent"
+                        component={WebContentScreen}
+                        options={{ headerShown: false, animation: 'slide_from_right' }}
                     />
                 </>
             )}
