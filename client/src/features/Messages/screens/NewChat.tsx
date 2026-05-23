@@ -17,6 +17,7 @@ import Feather from "react-native-vector-icons/Feather";
 import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
 import { useFirebase } from "@/context/FirebaseContext";
+import { toast } from "@/components/AppFeedback";
 import { apiClient } from "@/utils/apiClient";
 
 interface ContactUser {
@@ -34,7 +35,7 @@ export default function NewChat() {
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
     const { fetchAllUsers, user, blockedUserIds } = useApp();
-    const { sendMessage } = useFirebase();
+    const { sendMessage, isFirebaseReady, ensureFirebaseReady } = useFirebase();
 
     const topInsetOffset = Platform.OS === "ios" ? insets.top : 20;
 
@@ -73,6 +74,7 @@ export default function NewChat() {
         if (!user?._id) return;
         setStartingChat(contact._id);
         try {
+            await ensureFirebaseReady();
             await apiClient(`/users/block/check/${contact._id}`);
             // Build/ensure conversation exists in Firestore with participant metadata
             const convId = await sendMessage(
@@ -92,10 +94,13 @@ export default function NewChat() {
             });
         } catch (err: any) {
             console.error("Start chat error:", err);
-            // Optionally alert user or show toast here
-            if (err?.message?.includes('initialized')) {
-                console.warn("NewChat: Firebase not ready yet.");
-            }
+            const message =
+                err?.message?.includes('not ready') ||
+                err?.message?.includes('unavailable') ||
+                err?.message?.includes('signed in')
+                    ? err.message
+                    : 'Chat is still connecting. Please wait a moment and try again.';
+            toast.error(message);
         } finally {
             setStartingChat(null);
         }
@@ -130,6 +135,15 @@ export default function NewChat() {
                     )}
                 </View>
             </View>
+
+            {!isFirebaseReady && !loading && (
+                <View style={[styles.connectingBanner, { backgroundColor: colors.primary + "14" }]}>
+                    <ActivityIndicator size="small" color={colors.primary} />
+                    <Text style={[styles.connectingText, { color: colors.primary }]}>
+                        Connecting chat…
+                    </Text>
+                </View>
+            )}
 
             {loading ? (
                 <View style={styles.loaderBox}>
@@ -211,6 +225,15 @@ const styles = StyleSheet.create({
         gap: 8,
     },
     searchInput: { flex: 1, fontSize: 15, fontWeight: "400" },
+    connectingBanner: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        paddingVertical: 10,
+        paddingHorizontal: 16,
+    },
+    connectingText: { fontSize: 13, fontWeight: "600" },
     contactItem: { flexDirection: "row", alignItems: "center", padding: 16, borderBottomWidth: 1 },
     avatarWrapper: { marginRight: 12 },
     avatar: { width: 50, height: 50, borderRadius: 25 },

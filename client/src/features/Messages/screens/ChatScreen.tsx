@@ -18,6 +18,7 @@ import Ionicons from "react-native-vector-icons/Ionicons";
 
 import { useApp } from "@/context/AppContext";
 import { useFirebase, FirebaseMessage, buildConversationId } from "@/context/FirebaseContext";
+import { toast } from "@/components/AppFeedback";
 import { useColors } from "@/hooks/useColors";
 import { apiClient } from "@/utils/apiClient";
 
@@ -174,6 +175,7 @@ export default function ChatScreen() {
         markConversationRead,
         onlineUsers,
         isFirebaseReady,
+        ensureFirebaseReady,
         watchUserPresence,
     } = useFirebase();
 
@@ -306,6 +308,7 @@ export default function ChatScreen() {
         setTyping(resolvedConversationId, user._id, false);
 
         try {
+            await ensureFirebaseReady();
             await apiClient(`/users/block/check/${participantId}`);
             await sendMessage(
                 user._id,
@@ -316,10 +319,19 @@ export default function ChatScreen() {
                 participantName,
                 participantAvatar,
             );
-        } catch (err) {
+        } catch (err: unknown) {
             console.error("[ChatScreen] sendMessage error:", err);
+            const errMessage = err instanceof Error ? err.message : '';
+            toast.error(
+                errMessage.includes('not ready') ||
+                errMessage.includes('unavailable') ||
+                errMessage.includes('signed in')
+                    ? errMessage
+                    : 'Chat is still connecting. Please wait a moment and try again.'
+            );
+            setText(msgText);
         }
-    }, [text, user?._id, participantId, resolvedConversationId, sendMessage, setTyping, user?.name, user?.avatar, user?.profilePic, participantName, participantAvatar]);
+    }, [text, user?._id, participantId, resolvedConversationId, sendMessage, setTyping, ensureFirebaseReady, user?.name, user?.avatar, user?.profilePic, participantName, participantAvatar]);
 
     const handleHeaderMorePress = useCallback(() => {
         if (!participantId) return;
@@ -357,6 +369,10 @@ export default function ChatScreen() {
                             </Text>
                             <TypingDots color={colors.primary} dotSize={4} />
                         </View>
+                    ) : !isFirebaseReady ? (
+                        <Text style={[styles.headerPresenceStatus, { color: colors.primary }]}>
+                            Connecting…
+                        </Text>
                     ) : (
                         <Text style={[styles.headerPresenceStatus, { color: isOnline ? colors.success : colors.mutedForeground }]}>
                             {isOnline ? "Online" : "Offline"}

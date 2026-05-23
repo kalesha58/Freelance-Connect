@@ -132,6 +132,122 @@ export const JobCardSkeleton = () => <FlatBrowseRowSkeleton />;
 
 export const FreelancerCardSkeleton = () => <FlatBrowseRowSkeleton />;
 
+const HistoryCardSkeleton = () => {
+    const colors = useColors();
+    return (
+        <View style={[profileStyles.historyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <SkeletonItem width={40} height={40} borderRadius={12} />
+            <View style={profileStyles.historyTextCol}>
+                <SkeletonItem width="70%" height={15} style={{ marginBottom: 6 }} />
+                <SkeletonItem width="55%" height={13} style={{ marginBottom: 6 }} />
+                <SkeletonItem width="40%" height={12} />
+            </View>
+        </View>
+    );
+};
+
+export const FreelancerProfileSkeleton = () => {
+    const colors = useColors();
+    return (
+        <View style={profileStyles.root}>
+            <View style={[profileStyles.heroCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <SkeletonItem width={88} height={88} borderRadius={44} style={{ marginBottom: 10 }} />
+                <SkeletonItem width={180} height={20} style={{ marginBottom: 8 }} />
+                <SkeletonItem width={140} height={13} style={{ marginBottom: 10 }} />
+                <View style={profileStyles.metaRow}>
+                    <SkeletonItem width={120} height={12} />
+                    <SkeletonItem width={60} height={12} />
+                </View>
+                <SkeletonItem width="90%" height={13} style={{ marginTop: 12, marginBottom: 6 }} />
+                <SkeletonItem width="75%" height={13} style={{ marginBottom: 6 }} />
+                <SkeletonItem width="50%" height={13} style={{ marginBottom: 14 }} />
+                <View style={profileStyles.skillRow}>
+                    <SkeletonItem width={72} height={26} borderRadius={8} />
+                    <SkeletonItem width={88} height={26} borderRadius={8} />
+                    <SkeletonItem width={64} height={26} borderRadius={8} />
+                </View>
+            </View>
+
+            <View style={profileStyles.statsGrid}>
+                <View style={[profileStyles.statCell, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <SkeletonItem width={24} height={24} borderRadius={12} />
+                    <SkeletonItem width={40} height={18} style={{ marginTop: 6 }} />
+                    <SkeletonItem width={56} height={11} style={{ marginTop: 4 }} />
+                </View>
+                <View style={[profileStyles.statCell, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <SkeletonItem width={24} height={24} borderRadius={12} />
+                    <SkeletonItem width={40} height={18} style={{ marginTop: 6 }} />
+                    <SkeletonItem width={56} height={11} style={{ marginTop: 4 }} />
+                </View>
+                <View style={[profileStyles.statCell, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <SkeletonItem width={24} height={24} borderRadius={12} />
+                    <SkeletonItem width={40} height={18} style={{ marginTop: 6 }} />
+                    <SkeletonItem width={56} height={11} style={{ marginTop: 4 }} />
+                </View>
+            </View>
+
+            <SkeletonItem width={120} height={18} style={{ marginBottom: 12 }} />
+            <HistoryCardSkeleton />
+            <HistoryCardSkeleton />
+
+            <SkeletonItem width={100} height={18} style={{ marginTop: 8, marginBottom: 12 }} />
+            <HistoryCardSkeleton />
+        </View>
+    );
+};
+
+const profileStyles = StyleSheet.create({
+    root: {
+        paddingHorizontal: 16,
+        paddingTop: 8,
+        paddingBottom: 120,
+    },
+    heroCard: {
+        borderRadius: 20,
+        padding: 20,
+        borderWidth: 1,
+        alignItems: 'center',
+        marginBottom: 16,
+    },
+    metaRow: {
+        flexDirection: 'row',
+        gap: 8,
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+    },
+    skillRow: {
+        flexDirection: 'row',
+        gap: 6,
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+    },
+    statsGrid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 10,
+        marginBottom: 20,
+    },
+    statCell: {
+        width: '47%',
+        borderRadius: 14,
+        padding: 14,
+        borderWidth: 1,
+        alignItems: 'center',
+    },
+    historyCard: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: 12,
+        borderRadius: 14,
+        padding: 14,
+        borderWidth: 1,
+        marginBottom: 10,
+    },
+    historyTextCol: {
+        flex: 1,
+    },
+});
+
 const styles = StyleSheet.create({
     card: {
         paddingBottom: 16,

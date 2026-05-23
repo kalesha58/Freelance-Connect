@@ -39,7 +39,8 @@ const JobManagement = () => {
         description: '',
         category: 'Development',
         clientId: '',
-        isRemote: true
+        isRemote: true,
+        skills: '',
     });
     const [lastUpdated, setLastUpdated] = useState(null);
     const [currentPage, setCurrentPage] = useState(1);
@@ -80,7 +81,7 @@ const JobManagement = () => {
             setIsModalOpen(false);
             setFormData({
                 title: '', budget: '', budgetType: 'fixed', location: 'Remote',
-                description: '', category: 'Development', clientId: '', isRemote: true
+                description: '', category: 'Development', clientId: '', isRemote: true, skills: '',
             });
         } catch (err) {
             alert(err.response?.data?.message || 'Error creating job');
@@ -260,7 +261,7 @@ const JobManagement = () => {
                                                 <FileText size={14} color="var(--primary)" />
                                             </div>
                                             <span style={{ fontSize: '0.875rem', fontWeight: '600', color: 'var(--text-main)' }}>
-                                                {job.applications?.length || 0}
+                                                {job.applicants ?? 0}
                                             </span>
                                         </div>
                                     </td>
@@ -393,6 +394,16 @@ const JobManagement = () => {
                             placeholder="Describe the job requirements..."
                             value={formData.description}
                             onChange={(e) => setFormData({...formData, description: e.target.value})}
+                        />
+                    </div>
+
+                    <div>
+                        <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.875rem', fontWeight: '600' }}>Required skills (comma-separated)</label>
+                        <input
+                            className="form-input"
+                            placeholder="React, Node.js, Senior Developer"
+                            value={formData.skills}
+                            onChange={(e) => setFormData({ ...formData, skills: e.target.value })}
                         />
                     </div>
 

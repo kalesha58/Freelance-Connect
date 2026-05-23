@@ -19,6 +19,7 @@ import Ionicons from "react-native-vector-icons/Ionicons";
 import MaterialCommunityIcons from "react-native-vector-icons/MaterialCommunityIcons";
 
 import { VerifiedBadge } from "@/components/VerifiedBadge";
+import { FreelancerProfileSkeleton } from "@/components/SkeletonLoader.tsx";
 import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
 import { apiClient } from "@/utils/apiClient";
@@ -181,9 +182,21 @@ export default function FreelancerProfileScreen() {
 
     if (loading && !profile) {
         return (
-            <View style={[styles.centered, { backgroundColor: colors.background, paddingTop: topPaddingOffset }]}>
-                <ActivityIndicator size="large" color={colors.primary} />
-                <Text style={{ marginTop: 12, color: colors.mutedForeground }}>Loading profile…</Text>
+            <View style={[styles.profileRoot, { backgroundColor: colors.background }]}>
+                <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+                <View style={[styles.headerActions, { backgroundColor: colors.headerBackground, paddingTop: topPaddingOffset + 6 }]}>
+                    <TouchableOpacity
+                        style={[styles.circularActionBtn, { backgroundColor: 'transparent' }]}
+                        onPress={() => navigation.goBack()}
+                    >
+                        <Feather name="arrow-left" size={20} color="#fff" />
+                    </TouchableOpacity>
+                    <Text style={[styles.headerTitleLabel, { color: '#fff' }]}>Freelancer Profile</Text>
+                    <View style={[styles.circularActionBtn, { backgroundColor: 'transparent' }]} />
+                </View>
+                <ScrollView showsVerticalScrollIndicator={false}>
+                    <FreelancerProfileSkeleton />
+                </ScrollView>
             </View>
         );
     }

@@ -11,7 +11,12 @@ const {
     getJobs,
     getJobById,
     createJob,
+    updateJob,
     deleteJob,
+    getJobApplicants,
+    getSuggestedFreelancers,
+    assignFreelancerToJob,
+    updateJobApplication,
     getPosts,
     getPostById,
     createPost,
@@ -50,7 +55,12 @@ router.delete('/users/:id', adminProtect, deleteUser);
 router.put('/users/:id/verify', adminProtect, toggleUserVerification);
 
 router.get('/jobs', adminProtect, getJobs);
+router.get('/jobs/:id/applicants', adminProtect, getJobApplicants);
+router.get('/jobs/:id/suggested-freelancers', adminProtect, getSuggestedFreelancers);
+router.post('/jobs/:id/assign', adminProtect, assignFreelancerToJob);
+router.put('/jobs/applications/:applicationId', adminProtect, updateJobApplication);
 router.get('/jobs/:id', adminProtect, getJobById);
+router.put('/jobs/:id', adminProtect, updateJob);
 router.post('/jobs', adminProtect, createJob);
 router.delete('/jobs/:id', adminProtect, deleteJob);
 

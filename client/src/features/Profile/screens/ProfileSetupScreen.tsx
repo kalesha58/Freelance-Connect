@@ -20,6 +20,8 @@ import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { useApp, userHasCompletedProfile } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat/KeyboardAwareScrollViewCompat";
+import CustomActionSheet from "@/components/CustomActionSheet";
+import { toast } from "@/components/AppFeedback";
 import { apiClient, uploadImage } from "@/utils/apiClient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { resetToCommunityFeed } from "@/navigation/navigationRef";
@@ -100,6 +102,7 @@ export default function ProfileSetupScreen() {
     const [portfolioUrl, setPortfolioUrl] = useState((user as { portfolioUrl?: string })?.portfolioUrl || "");
     const [workStatus, setWorkStatus] = useState<"none" | "freelance" | "company">("none");
     const [isSaving, setIsSaving] = useState(false);
+    const [isAvatarSheetVisible, setIsAvatarSheetVisible] = useState(false);
 
     const isHiring = user?.role === "hiring" || user?.role === "requester";
     const STEPS = isHiring ? HIRING_STEPS : FREELANCER_STEPS;
@@ -339,7 +342,7 @@ export default function ProfileSetupScreen() {
             setAvatarUrl(url);
         } catch (error: any) {
             console.error('Avatar upload failed:', error);
-            Alert.alert('Upload failed', error?.message || 'Could not upload that image. Please try again.');
+            toast.error(error?.message || 'Could not upload that image. Please try again.');
         } finally {
             setIsUploadingAvatar(false);
         }
@@ -347,17 +350,16 @@ export default function ProfileSetupScreen() {
 
     const handleAvatarTap = () => {
         if (isUploadingAvatar) return;
-        Alert.alert(
-            'Profile picture',
-            'Choose where to grab your photo from.',
-            [
-                { text: 'Take a photo', onPress: () => pickAvatar(true) },
-                { text: 'Choose from library', onPress: () => pickAvatar(false) },
-                ...(avatarUrl ? [{ text: 'Remove', style: 'destructive' as const, onPress: () => setAvatarUrl('') }] : []),
-                { text: 'Cancel', style: 'cancel' as const },
-            ]
-        );
+        setIsAvatarSheetVisible(true);
     };
+
+    const avatarSheetActions = [
+        { label: "Take Photo", icon: "camera", onPress: () => pickAvatar(true) },
+        { label: "Choose from Library", icon: "image", onPress: () => pickAvatar(false) },
+        ...(avatarUrl
+            ? [{ label: "Remove Photo", icon: "trash-2", destructive: true, onPress: () => setAvatarUrl("") }]
+            : []),
+    ];
 
     const addEducation = () => {
         if (eduInstitution && eduDegree) {
@@ -1315,6 +1317,14 @@ export default function ProfileSetupScreen() {
                     )}
                 </TouchableOpacity>
             </View>
+
+            <CustomActionSheet
+                visible={isAvatarSheetVisible}
+                onClose={() => setIsAvatarSheetVisible(false)}
+                title="Update Profile Picture"
+                description="Choose how you'd like to update your professional avatar"
+                actions={avatarSheetActions}
+            />
         </View>
     );
 }

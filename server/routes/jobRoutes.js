@@ -5,6 +5,7 @@ const Application = require('../models/Application');
 const { protect, optionalAuth } = require('../middleware/authMiddleware');
 const { getBlockedUserIdsFor } = require('../utils/blocking');
 const { trackReferralEvent } = require('../utils/referralService');
+const { completeHire, rejectApplication, HireError } = require('../utils/hireService');
 const { parseLimit, buildCursorFilter } = require('../utils/pagination');
 
 // @desc    Get jobs (paginated)
@@ -281,15 +282,30 @@ router.put('/applications/:id', protect, async (req, res) => {
         }
 
         const wasHired = application.status === 'hired';
-        application.status = status;
-        await application.save();
 
-        if (!wasHired && status === 'hired') {
-            trackReferralEvent({ userId: req.user._id, milestone: 'firstHire' }).catch(() => {});
+        if (status === 'hired') {
+            const { application: updated } = await completeHire({
+                jobId: application.jobId._id,
+                applicationId: application._id,
+            });
+            if (!wasHired) {
+                trackReferralEvent({ userId: req.user._id, milestone: 'firstHire' }).catch(() => {});
+            }
+            return res.json(updated);
         }
 
+        if (status === 'rejected') {
+            const updated = await rejectApplication(application._id);
+            return res.json(updated);
+        }
+
+        application.status = status;
+        await application.save();
         res.json(application);
     } catch (error) {
+        if (error instanceof HireError) {
+            return res.status(error.statusCode).json({ message: error.message });
+        }
         res.status(500).json({ message: error.message });
     }
 });

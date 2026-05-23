@@ -6,6 +6,8 @@ const Report = require('../models/Report');
 const Referral = require('../models/Referral');
 const ReferralConfig = require('../models/ReferralConfig');
 const referralService = require('../utils/referralService');
+const { completeHire, rejectApplication, HireError } = require('../utils/hireService');
+const { rankFreelancersForJob } = require('../utils/skillMatch');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
@@ -299,7 +301,26 @@ const getJobById = async (req, res) => {
         if (!job) {
             return res.status(404).json({ message: 'Job not found' });
         }
-        res.json(job);
+
+        const [applicationCount, hiredApplication] = await Promise.all([
+            Application.countDocuments({ jobId: job._id }),
+            Application.findOne({ jobId: job._id, status: 'hired' })
+                .populate('applicantId', 'name email avatar profilePic skills')
+                .lean(),
+        ]);
+
+        const payload = job.toObject();
+        payload.applicants = applicationCount;
+        payload.hiredFreelancer = hiredApplication
+            ? {
+                  applicationId: hiredApplication._id,
+                  name: hiredApplication.applicantName,
+                  freelancerId: hiredApplication.applicantId?._id || hiredApplication.applicantId,
+                  email: hiredApplication.applicantId?.email,
+              }
+            : null;
+
+        res.json(payload);
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
@@ -315,6 +336,190 @@ const deleteJob = async (req, res) => {
             res.status(404).json({ message: 'Job not found' });
         }
     } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+const ALLOWED_JOB_UPDATES = [
+    'title',
+    'budget',
+    'budgetType',
+    'location',
+    'description',
+    'category',
+    'skills',
+    'isRemote',
+    'status',
+    'deadline',
+];
+
+const updateJob = async (req, res) => {
+    try {
+        const job = await Job.findById(req.params.id);
+        if (!job) {
+            return res.status(404).json({ message: 'Job not found' });
+        }
+
+        for (const key of ALLOWED_JOB_UPDATES) {
+            if (req.body[key] !== undefined) {
+                if (key === 'skills' && typeof req.body.skills === 'string') {
+                    job.skills = req.body.skills
+                        .split(',')
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                } else {
+                    job[key] = req.body[key];
+                }
+            }
+        }
+
+        await job.save();
+        res.json(job);
+    } catch (error) {
+        res.status(400).json({ message: error.message });
+    }
+};
+
+const getJobApplicants = async (req, res) => {
+    try {
+        const job = await Job.findById(req.params.id);
+        if (!job) {
+            return res.status(404).json({ message: 'Job not found' });
+        }
+
+        const applicants = await Application.find({ jobId: job._id })
+            .populate('applicantId', 'name email skills services avatar profilePic tagline rating')
+            .sort({ createdAt: -1 })
+            .lean();
+
+        res.json(applicants);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+const getSuggestedFreelancers = async (req, res) => {
+    try {
+        const job = await Job.findById(req.params.id).lean();
+        if (!job) {
+            return res.status(404).json({ message: 'Job not found' });
+        }
+
+        const applications = await Application.find({ jobId: job._id }).select('applicantId status').lean();
+        const hiredApplicantIds = new Set(
+            applications.filter((a) => a.status === 'hired').map((a) => a.applicantId.toString())
+        );
+
+        const freelancers = await User.find({ role: 'freelancer' })
+            .select('name email skills services avatar profilePic tagline rating isAvailableForHire')
+            .lean();
+
+        const available = freelancers.filter((f) => !hiredApplicantIds.has(f._id.toString()));
+        const ranked = rankFreelancersForJob(job, available);
+
+        const rejectedIds = new Set(
+            applications.filter((a) => a.status === 'rejected').map((a) => a.applicantId.toString())
+        );
+
+        const withFlags = ranked.map((f) => ({
+            ...f,
+            previouslyRejected: rejectedIds.has(f._id.toString()),
+        }));
+
+        res.json(withFlags);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+const assignFreelancerToJob = async (req, res) => {
+    try {
+        const { freelancerId, coverLetter } = req.body;
+        if (!freelancerId) {
+            return res.status(400).json({ message: 'freelancerId is required' });
+        }
+
+        const job = await Job.findById(req.params.id);
+        if (!job) {
+            return res.status(404).json({ message: 'Job not found' });
+        }
+
+        if (job.status === 'closed') {
+            return res.status(409).json({ message: 'Job already filled' });
+        }
+
+        const freelancer = await User.findById(freelancerId);
+        if (!freelancer) {
+            return res.status(404).json({ message: 'Freelancer not found' });
+        }
+        if (freelancer.role !== 'freelancer') {
+            return res.status(400).json({ message: 'User is not a freelancer' });
+        }
+
+        let application = await Application.findOne({
+            jobId: job._id,
+            applicantId: freelancer._id,
+        });
+
+        if (application?.status === 'hired') {
+            return res.json(application);
+        }
+
+        if (!application) {
+            application = await Application.create({
+                jobId: job._id,
+                applicantId: freelancer._id,
+                applicantName: freelancer.name,
+                applicantAvatar: freelancer.profilePic || freelancer.avatar,
+                coverLetter: coverLetter || 'Assigned by admin',
+                status: 'pending',
+            });
+            job.applicants = (job.applicants || 0) + 1;
+            await job.save();
+        }
+
+        const { job: updatedJob, application: hiredApp } = await completeHire({
+            jobId: job._id,
+            applicationId: application._id,
+        });
+
+        res.json({ job: updatedJob, application: hiredApp });
+    } catch (error) {
+        if (error instanceof HireError) {
+            return res.status(error.statusCode).json({ message: error.message });
+        }
+        res.status(500).json({ message: error.message });
+    }
+};
+
+const updateJobApplication = async (req, res) => {
+    try {
+        const { status } = req.body;
+        const application = await Application.findById(req.params.applicationId).populate('jobId');
+        if (!application) {
+            return res.status(404).json({ message: 'Application not found' });
+        }
+
+        if (status === 'rejected') {
+            const updated = await rejectApplication(application._id);
+            return res.json(updated);
+        }
+
+        if (status === 'hired') {
+            const { application: updated } = await completeHire({
+                jobId: application.jobId._id,
+                applicationId: application._id,
+            });
+            return res.json(updated);
+        }
+
+        application.status = status;
+        await application.save();
+        res.json(application);
+    } catch (error) {
+        if (error instanceof HireError) {
+            return res.status(error.statusCode).json({ message: error.message });
+        }
         res.status(500).json({ message: error.message });
     }
 };
@@ -408,9 +613,20 @@ const createUser = async (req, res) => {
 };
 
 // Create Job
+function parseSkillsInput(skills) {
+    if (!skills) return [];
+    if (Array.isArray(skills)) {
+        return skills.map((s) => String(s).trim()).filter(Boolean);
+    }
+    if (typeof skills === 'string') {
+        return skills.split(',').map((s) => s.trim()).filter(Boolean);
+    }
+    return [];
+}
+
 const createJob = async (req, res) => {
     try {
-        const { title, budget, budgetType, location, description, category, clientId, isRemote } = req.body;
+        const { title, budget, budgetType, location, description, category, clientId, isRemote, skills } = req.body;
         const client = await User.findById(clientId);
         if (!client) return res.status(404).json({ message: 'Client not found' });
 
@@ -424,7 +640,8 @@ const createJob = async (req, res) => {
             clientId,
             clientName: client.name,
             clientAvatar: client.profilePic || client.avatar,
-            isRemote: isRemote || true
+            isRemote: isRemote || true,
+            skills: parseSkillsInput(skills),
         });
 
         res.status(201).json(job);
@@ -623,7 +840,12 @@ module.exports = {
     getJobs,
     getJobById,
     createJob,
+    updateJob,
     deleteJob,
+    getJobApplicants,
+    getSuggestedFreelancers,
+    assignFreelancerToJob,
+    updateJobApplication,
     getPosts,
     getPostById,
     createPost,
