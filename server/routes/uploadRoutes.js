@@ -91,10 +91,13 @@ router.post('/resume', protect, resumeUpload.single('resume'), async (req, res) 
       format: 'pdf',
     });
 
-    const deliveryUrl = cloudinary.url(result.public_id, {
-      secure: true,
-      resource_type: 'raw',
-    });
+    const deliveryUrl =
+      result.secure_url ||
+      cloudinary.url(result.public_id, {
+        secure: true,
+        resource_type: 'raw',
+        format: 'pdf',
+      });
 
     res.status(200).json({
       url: deliveryUrl,

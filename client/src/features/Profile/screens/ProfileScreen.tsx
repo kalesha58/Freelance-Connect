@@ -32,6 +32,7 @@ import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { uploadImage, apiClient } from "@/utils/apiClient";
 import { formatNumber, formatCurrency } from "@/utils/formatters";
 import { normalizeHttpUrl } from "@/utils/urlHelpers";
+import { openPdfViewer } from "@/navigation/openPdfViewer";
 
 const { width } = Dimensions.get('window');
 
@@ -360,9 +361,10 @@ export default function ProfileScreen() {
                             <TouchableOpacity
                                 style={[styles.viewPortfolioBtn, { borderColor: colors.primary }]}
                                 onPress={() => {
-                                    Linking.openURL(user.resumeUrl!.trim()).catch((err) => {
-                                        console.error("Failed to open resume:", err);
-                                        Alert.alert("Error", "Could not open resume.");
+                                    openPdfViewer(navigation, {
+                                        url: user.resumeUrl!.trim(),
+                                        fileName: user.resumeFileName,
+                                        title: "Resume",
                                     });
                                 }}
                             >

@@ -9,7 +9,6 @@ import {
     Text,
     TouchableOpacity,
     View,
-    Linking,
     Alert,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -25,6 +24,7 @@ import { useApp } from "@/context/AppContext";
 import { apiClient } from "@/utils/apiClient";
 import { formatRelativeTime } from "@/utils/formatRelativeTime";
 import { normalizeHttpUrl } from "@/utils/urlHelpers";
+import { openPdfViewer } from "@/navigation/openPdfViewer";
 import { formatFreelancerRates } from "@/utils/formatFreelancerRates";
 import type { IPublicFreelancerProfile } from "./FreelancerProfileScreen.interfaces";
 import { useFirebase, buildConversationId } from "@/context/FirebaseContext";
@@ -138,24 +138,16 @@ export default function FreelancerProfileScreen() {
         [navigation],
     );
 
-    const openExternalLink = useCallback((rawUrl: string) => {
-        const u = normalizeHttpUrl(rawUrl);
-        if (u) {
-            Linking.openURL(u).catch((err) => {
-                console.error("Failed to open URL:", err);
-                Alert.alert("Error", "Could not open link. Please verify the URL.");
+    const openResume = useCallback(
+        (url: string, name?: string) => {
+            openPdfViewer(navigation, {
+                url,
+                fileName: name,
+                title: "Resume",
             });
-        }
-    }, []);
-
-    const openResume = useCallback(async (url: string) => {
-        try {
-            await Linking.openURL(url);
-        } catch (err) {
-            console.error("Failed to open resume:", err);
-            Alert.alert("Error", "Could not open resume. Please try again.");
-        }
-    }, []);
+        },
+        [navigation],
+    );
 
     const handleMessagePress = useCallback(async () => {
         if (!id || !profile || !currentUser?._id || messageLoading) return;
@@ -370,7 +362,7 @@ export default function FreelancerProfileScreen() {
                         <Text style={[styles.sectionHeadingText, { color: colors.foreground }]}>Resume</Text>
                         <TouchableOpacity
                             style={[styles.portfolioLinkBanner, { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 16 }]}
-                            onPress={() => void openResume(profile.resumeUrl!.trim())}
+                            onPress={() => openResume(profile.resumeUrl!.trim(), profile.resumeFileName)}
                             activeOpacity={0.85}
                         >
                             <View style={[styles.portfolioLinkIconWrap, { backgroundColor: colors.primary + "18" }]}>
@@ -382,7 +374,7 @@ export default function FreelancerProfileScreen() {
                                     {profile.resumeFileName?.trim() || "Resume.pdf"}
                                 </Text>
                             </View>
-                            <Feather name="external-link" size={20} color={colors.mutedForeground} />
+                            <Feather name="chevron-right" size={20} color={colors.mutedForeground} />
                         </TouchableOpacity>
                     </>
                 ) : null}

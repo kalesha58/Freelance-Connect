@@ -30,6 +30,7 @@ import { normalizeHttpUrl } from "@/utils/urlHelpers";
 import { pick, types, isErrorWithCode, errorCodes } from "@react-native-documents/picker";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@/navigation/types";
+import { openPdfViewer } from "@/navigation/openPdfViewer";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { resetToCommunityFeed } from "@/navigation/navigationRef";
 import { Spacing } from "@/theme";
@@ -544,6 +545,18 @@ export default function ProfileSetupScreen() {
         setResumeUrl("");
         setResumePublicId("");
         setResumeFileName("");
+    };
+
+    const handleViewResume = () => {
+        if (!resumeUrl.trim()) {
+            toast.info("Upload a resume first.");
+            return;
+        }
+        openPdfViewer(navigation, {
+            url: resumeUrl,
+            fileName: resumeFileName || "resume.pdf",
+            title: "Resume",
+        });
     };
 
     const phoneValid = !phone.trim() || PHONE_REGEX.test(phone.trim());
@@ -1698,39 +1711,43 @@ export default function ProfileSetupScreen() {
                             Share your portfolio link and an optional PDF resume for hiring managers.
                         </Text>
                         <Text style={[styles.fieldLabel, { color: colors.foreground, marginTop: 4 }]}>Portfolio link</Text>
-                        <TextInput
-                            style={[styles.input, { backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border }]}
-                            placeholder="https://behance.net/yourname"
-                            placeholderTextColor={colors.mutedForeground}
-                            value={portfolioUrl}
-                            onChangeText={setPortfolioUrl}
-                            keyboardType="url"
-                            autoCapitalize="none"
-                            autoCorrect={false}
-                            editable={!isSaving && !isVerifyingStep}
-                        />
-                        <TouchableOpacity
-                            style={[
-                                styles.previewPortfolioBtn,
-                                {
-                                    borderColor: portfolioPreviewUrl ? colors.primary : colors.border,
-                                    opacity: portfolioPreviewUrl ? 1 : 0.55,
-                                },
-                            ]}
-                            onPress={handlePreviewPortfolio}
-                            disabled={!portfolioPreviewUrl || isSaving || isVerifyingStep}
-                            activeOpacity={0.85}
-                        >
-                            <Feather name="eye" size={18} color={portfolioPreviewUrl ? colors.primary : colors.mutedForeground} />
-                            <Text
+                        <View style={styles.inputActionRow}>
+                            <TextInput
                                 style={[
-                                    styles.previewPortfolioBtnText,
-                                    { color: portfolioPreviewUrl ? colors.primary : colors.mutedForeground },
+                                    styles.input,
+                                    styles.inputActionField,
+                                    { backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border },
                                 ]}
+                                placeholder="https://behance.net/yourname"
+                                placeholderTextColor={colors.mutedForeground}
+                                value={portfolioUrl}
+                                onChangeText={setPortfolioUrl}
+                                keyboardType="url"
+                                autoCapitalize="none"
+                                autoCorrect={false}
+                                editable={!isSaving && !isVerifyingStep}
+                            />
+                            <TouchableOpacity
+                                style={[
+                                    styles.iconActionBtn,
+                                    {
+                                        backgroundColor: colors.muted + "10",
+                                        borderColor: colors.border,
+                                        opacity: portfolioPreviewUrl ? 1 : 0.45,
+                                    },
+                                ]}
+                                onPress={handlePreviewPortfolio}
+                                disabled={!portfolioPreviewUrl || isSaving || isVerifyingStep}
+                                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                                accessibilityLabel="Preview portfolio"
                             >
-                                Preview portfolio
-                            </Text>
-                        </TouchableOpacity>
+                                <Feather
+                                    name="eye"
+                                    size={20}
+                                    color={portfolioPreviewUrl ? colors.primary : colors.mutedForeground}
+                                />
+                            </TouchableOpacity>
+                        </View>
 
                         <View style={[styles.divider, { backgroundColor: colors.border, marginVertical: 18 }]} />
 
@@ -1744,13 +1761,24 @@ export default function ProfileSetupScreen() {
                                 <Text style={[styles.resumeFileName, { color: colors.foreground }]} numberOfLines={2}>
                                     {resumeFileName || "resume.pdf"}
                                 </Text>
-                                <TouchableOpacity
-                                    onPress={handleRemoveResume}
-                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                    disabled={isUploadingResume || isSaving}
-                                >
-                                    <Feather name="trash-2" size={18} color={colors.destructive} />
-                                </TouchableOpacity>
+                                <View style={styles.resumeIconActions}>
+                                    <TouchableOpacity
+                                        onPress={handleViewResume}
+                                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                        disabled={isUploadingResume || isSaving || isVerifyingStep}
+                                        accessibilityLabel="View resume"
+                                    >
+                                        <Feather name="eye" size={18} color={colors.primary} />
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        onPress={handleRemoveResume}
+                                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                        disabled={isUploadingResume || isSaving}
+                                        accessibilityLabel="Remove resume"
+                                    >
+                                        <Feather name="trash-2" size={18} color={colors.destructive} />
+                                    </TouchableOpacity>
+                                </View>
                             </View>
                         ) : null}
                         <TouchableOpacity
@@ -2131,17 +2159,21 @@ const styles = StyleSheet.create({
         marginTop: 8,
         flexDirection: 'row',
     },
-    previewPortfolioBtn: {
+    inputActionRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'center',
         gap: 8,
-        paddingVertical: 12,
-        borderRadius: 10,
-        borderWidth: 1.5,
-        marginTop: 4,
+        marginBottom: 10,
     },
-    previewPortfolioBtnText: { fontSize: 15, fontWeight: '600' },
+    inputActionField: { flex: 1, marginBottom: 0 },
+    iconActionBtn: {
+        width: 44,
+        height: 44,
+        borderRadius: 10,
+        borderWidth: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
     resumeCard: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -2151,6 +2183,7 @@ const styles = StyleSheet.create({
         borderWidth: 1,
     },
     resumeFileName: { flex: 1, fontSize: 14, fontWeight: '600' },
+    resumeIconActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
     itemCard: {
         padding: 12,
         borderRadius: 12,

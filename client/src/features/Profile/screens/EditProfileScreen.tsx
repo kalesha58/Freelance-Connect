@@ -22,6 +22,7 @@ import { uploadResume } from "@/utils/apiClient";
 import { normalizeHttpUrl } from "@/utils/urlHelpers";
 import { pick, types, isErrorWithCode, errorCodes } from "@react-native-documents/picker";
 import { showAlert, toast } from "@/components/AppFeedback";
+import { openPdfViewer } from "@/navigation/openPdfViewer";
 
 function formatFollowCount(n?: number) {
     if (typeof n === "number" && !Number.isNaN(n)) return String(n);
@@ -99,6 +100,18 @@ export default function EditProfileScreen() {
         setResumeUrl("");
         setResumePublicId("");
         setResumeFileName("");
+    };
+
+    const handleViewResume = () => {
+        if (!resumeUrl.trim()) {
+            toast.info("Upload a resume first.");
+            return;
+        }
+        openPdfViewer(navigation, {
+            url: resumeUrl,
+            fileName: resumeFileName || "resume.pdf",
+            title: "Resume",
+        });
     };
 
     const handleSaveProfile = async () => {
@@ -271,7 +284,7 @@ export default function EditProfileScreen() {
                     <View style={styles.portfolioInputRow}>
                         <Feather name="globe" size={18} color={colors.mutedForeground} style={styles.inputIconLeft} />
                         <TextInput
-                            style={[styles.input, { flex: 1, color: colors.foreground, backgroundColor: colors.muted + "10", borderColor: "transparent", paddingLeft: 40 }]}
+                            style={[styles.input, { flex: 1, color: colors.foreground, backgroundColor: colors.muted + "10", borderColor: "transparent", paddingLeft: 40, marginBottom: 0 }]}
                             value={portfolioUrl}
                             onChangeText={setPortfolioUrl}
                             placeholder="https://yourportfolio.com"
@@ -280,23 +293,23 @@ export default function EditProfileScreen() {
                             autoCapitalize="none"
                             autoCorrect={false}
                         />
+                        <TouchableOpacity
+                            style={[
+                                styles.portfolioEyeBtn,
+                                { opacity: portfolioPreviewUrl ? 1 : 0.45 },
+                            ]}
+                            onPress={handlePreviewPortfolio}
+                            disabled={!portfolioPreviewUrl}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                            accessibilityLabel="Preview portfolio"
+                        >
+                            <Feather
+                                name="eye"
+                                size={20}
+                                color={portfolioPreviewUrl ? colors.primary : colors.mutedForeground}
+                            />
+                        </TouchableOpacity>
                     </View>
-                    <TouchableOpacity
-                        style={[
-                            styles.previewBtn,
-                            {
-                                borderColor: portfolioPreviewUrl ? colors.primary : colors.border,
-                                opacity: portfolioPreviewUrl ? 1 : 0.55,
-                            },
-                        ]}
-                        onPress={handlePreviewPortfolio}
-                        disabled={!portfolioPreviewUrl}
-                    >
-                        <Feather name="eye" size={16} color={portfolioPreviewUrl ? colors.primary : colors.mutedForeground} />
-                        <Text style={{ color: portfolioPreviewUrl ? colors.primary : colors.mutedForeground, fontWeight: "600", marginLeft: 8 }}>
-                            Preview portfolio
-                        </Text>
-                    </TouchableOpacity>
                 </View>
 
                 {isFreelancer ? (
@@ -312,9 +325,24 @@ export default function EditProfileScreen() {
                                     <Text style={[styles.resumeName, { color: colors.foreground }]} numberOfLines={2}>
                                         {resumeFileName || "resume.pdf"}
                                     </Text>
-                                    <TouchableOpacity onPress={handleRemoveResume} disabled={isUploadingResume}>
-                                        <Feather name="trash-2" size={18} color={colors.destructive} />
-                                    </TouchableOpacity>
+                                    <View style={styles.resumeIconActions}>
+                                        <TouchableOpacity
+                                            onPress={handleViewResume}
+                                            disabled={isUploadingResume || isSaving}
+                                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                            accessibilityLabel="View resume"
+                                        >
+                                            <Feather name="eye" size={18} color={colors.primary} />
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            onPress={handleRemoveResume}
+                                            disabled={isUploadingResume}
+                                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                            accessibilityLabel="Remove resume"
+                                        >
+                                            <Feather name="trash-2" size={18} color={colors.destructive} />
+                                        </TouchableOpacity>
+                                    </View>
                                 </View>
                             ) : null}
                             <TouchableOpacity
@@ -796,16 +824,19 @@ const styles = StyleSheet.create({
     servicesChipContainer: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12 },
     serviceChip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },
     serviceChipText: { fontSize: 12, fontWeight: "600" },
-    portfolioInputRow: { position: "relative", justifyContent: "center" },
-    previewBtn: {
+    portfolioInputRow: {
         flexDirection: "row",
         alignItems: "center",
-        justifyContent: "center",
-        marginTop: 12,
-        paddingVertical: 11,
-        borderRadius: 10,
-        borderWidth: 1.5,
+        position: "relative",
+        gap: 8,
     },
+    portfolioEyeBtn: {
+        width: 40,
+        height: 40,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    resumeIconActions: { flexDirection: "row", alignItems: "center", gap: 14 },
     resumeRow: {
         flexDirection: "row",
         alignItems: "center",

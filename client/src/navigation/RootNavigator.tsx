@@ -40,6 +40,7 @@ import HelpScreen from '@/features/Common/screens/HelpScreen';
 import TermsScreen from '@/features/Common/screens/TermsScreen';
 import ReportScreen from '@/features/Common/screens/ReportScreen';
 import WebContentScreen from '@/features/Common/screens/WebContentScreen';
+import PdfViewerScreen from '@/features/Common/screens/PdfViewerScreen';
 
 import UserProfileScreen from '@/features/Profile/screens/UserProfileScreen';
 import StatusViewerScreen from '@/features/Feed/screens/StatusViewerScreen';
@@ -113,6 +114,11 @@ export const RootNavigator = () => {
                         component={WebContentScreen}
                         options={{ headerShown: false, animation: 'slide_from_right' }}
                     />
+                    <Stack.Screen
+                        name="PdfViewer"
+                        component={PdfViewerScreen}
+                        options={{ headerShown: false, animation: 'slide_from_right' }}
+                    />
                 </>
             ) : (
                 <>
@@ -161,6 +167,11 @@ export const RootNavigator = () => {
                     <Stack.Screen
                         name="WebContent"
                         component={WebContentScreen}
+                        options={{ headerShown: false, animation: 'slide_from_right' }}
+                    />
+                    <Stack.Screen
+                        name="PdfViewer"
+                        component={PdfViewerScreen}
                         options={{ headerShown: false, animation: 'slide_from_right' }}
                     />
                 </>
