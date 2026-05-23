@@ -83,7 +83,7 @@ app.get('/api/routes', (req, res) => {
 });
 
 app.get('/', (req, res) => {
-    res.send('Skill Link API is running...');
+    res.send('Skil Lynk API is running...');
 });
 // Public account-deletion info (served by API deployment when users open this path on the same host as /api)
 app.get('/account-deletion-info', (req, res) => {
@@ -107,7 +107,7 @@ app.get('/invite/:code', (req, res) => {
         return res.type('html').send(template.replace(/\{\{CODE\}\}/g, code));
     }
     res.type('html').send(
-        `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Skill Link Invite</title></head><body><h1>You're invited!</h1><p>Use referral code <strong>${code}</strong> when you sign up.</p></body></html>`
+        `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Skil Lynk Invite</title></head><body><h1>You're invited!</h1><p>Use referral code <strong>${code}</strong> when you sign up.</p></body></html>`
     );
 });
 

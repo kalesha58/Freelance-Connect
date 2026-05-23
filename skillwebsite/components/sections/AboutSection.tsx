@@ -11,12 +11,12 @@ export function AboutSection() {
         <div className="mx-auto max-w-3xl text-center">
           <SectionHeading
             headingId="about-heading"
-            eyebrow="About Skill Link"
+            eyebrow="About Skil Lynk"
             title="Marketplace DNA, product discipline"
             description="We believe hiring should feel as natural as messaging a colleague — and that freelancers deserve tools that respect their craft."
           />
           <p className="mt-8 text-lg leading-relaxed text-muted-foreground">
-            Skill Link exists to shorten the distance between great work and the
+            Skil Lynk exists to shorten the distance between great work and the
             people who need it. Our roadmap blends real-time collaboration,
             transparent earnings, and thoughtful growth features so
             professionals and hiring partners can focus on outcomes — not

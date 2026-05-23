@@ -25,7 +25,7 @@ export function AudienceSection() {
           headingId="audience-heading"
           eyebrow="Built for both sides"
           title="Whether you hire or hustle"
-          description="Skill Link gives freelancers and hiring partners the same polished experience — with role-specific superpowers."
+          description="Skil Lynk gives freelancers and hiring partners the same polished experience — with role-specific superpowers."
         />
         <div className="mt-16 grid gap-8 lg:grid-cols-2">
           <article

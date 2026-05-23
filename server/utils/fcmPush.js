@@ -91,7 +91,7 @@ async function sendFcmToUser({ userId, title, body, data, type }) {
         const result = await app.messaging().sendEachForMulticast({
             tokens,
             notification: {
-                title: title || 'Skill Link',
+                title: title || 'Skil Lynk',
                 body: body || '',
             },
             data: stringifyDataPayload({

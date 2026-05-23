@@ -59,6 +59,12 @@ export const RootNavigator = () => {
     const colors = useColors();
 
     const needsProfileSetup = !!user && !userHasCompletedProfile(user);
+    const authHeaderScreenOptions = {
+        statusBarStyle: 'light' as const,
+        statusBarColor: colors.headerBackground,
+        statusBarTranslucent: true,
+        contentStyle: { backgroundColor: colors.headerBackground },
+    };
     const navigatorKey = isLoading
         ? 'splash'
         : !user
@@ -84,28 +90,28 @@ export const RootNavigator = () => {
                     {isFirstLaunch ? (
                         <>
                             <Stack.Screen name="Onboarding" component={OnboardingScreen} />
-                            <Stack.Screen name="Login" component={LoginScreen} />
+                            <Stack.Screen name="Login" component={LoginScreen} options={authHeaderScreenOptions} />
                         </>
                     ) : (
                         <>
-                            <Stack.Screen name="Login" component={LoginScreen} />
+                            <Stack.Screen name="Login" component={LoginScreen} options={authHeaderScreenOptions} />
                             <Stack.Screen name="Onboarding" component={OnboardingScreen} />
                         </>
                     )}
-                    <Stack.Screen name="Signup" component={SignupScreen} />
+                    <Stack.Screen name="Signup" component={SignupScreen} options={authHeaderScreenOptions} />
                     <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
                     <Stack.Screen name="OTPVerification" component={OTPVerificationScreen} />
                     <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
                     <Stack.Screen name="Terms" component={TermsScreen} />
                 </>
             ) : needsProfileSetup ? (
-                <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
+                <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} options={authHeaderScreenOptions} />
             ) : (
                 <>
                     <Stack.Screen name="Main" component={MainTabNavigator} />
                     {/* Re-registered here so users can re-open the guided setup from
                         Settings ("Guided profile setup") after they've already finished it once. */}
-                    <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
+                    <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} options={authHeaderScreenOptions} />
                     <Stack.Screen name="Chat" component={ChatScreen} />
                     <Stack.Screen name="JobDetail" component={JobDetailScreen} />
                     <Stack.Screen name="CreateJob" component={CreateJobScreen} />

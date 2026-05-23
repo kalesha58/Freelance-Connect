@@ -7,6 +7,7 @@ const { protect } = require('../middleware/authMiddleware');
 const { getBlockedUserIdsFor, toObjectId } = require('../utils/blocking');
 
 const USERNAME_REGEX = /^[A-Za-z0-9_]{3,20}$/;
+const PHONE_REGEX = /^[+]?[0-9\s-]{6,20}$/;
 const { parseLimit, buildCursorFilter } = require('../utils/pagination');
 
 const USERS_ALL_MAX = 30;
@@ -26,6 +27,32 @@ router.get('/username-available', async (req, res) => {
 
         const usernameLower = username.toLowerCase();
         const existing = await User.exists({ usernameLower });
+        return res.json({ available: !existing });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+});
+
+// @desc    Check phone availability (excluding current user)
+// @route   GET /api/users/phone-available?phone=...
+// @access  Private
+router.get('/phone-available', protect, async (req, res) => {
+    try {
+        const phone = typeof req.query.phone === 'string' ? req.query.phone.trim() : '';
+        if (!phone) {
+            return res.json({ available: true });
+        }
+        if (!PHONE_REGEX.test(phone)) {
+            return res.status(400).json({
+                available: false,
+                reason: 'Use 6–20 digits, optionally starting with +.',
+            });
+        }
+
+        const existing = await User.exists({
+            phone,
+            _id: { $ne: req.user._id },
+        });
         return res.json({ available: !existing });
     } catch (error) {
         return res.status(500).json({ message: error.message });

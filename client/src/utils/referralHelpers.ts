@@ -19,7 +19,7 @@ export const REFERRAL_STATUS_META: Record<
  */
 export const buildShareMessage = (code: string) => {
     const url = `https://freelance-connect.vercel.app/invite/${encodeURIComponent(code)}`;
-    return `Join Skill Link with my code ${code} — ${url}`;
+    return `Join Skil Lynk with my code ${code} — ${url}`;
 };
 
 export const inviteUrlForCode = (code: string) =>

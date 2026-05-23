@@ -72,7 +72,7 @@ const ReferralScreen: React.FC<Props> = ({ navigation }) => {
         try {
             await Share.share({
                 message: buildShareMessage(referralCode),
-                title: 'Skill Link Referral',
+                title: 'Skil Lynk Referral',
             });
         } catch (error) {
             console.error('Error sharing', error);

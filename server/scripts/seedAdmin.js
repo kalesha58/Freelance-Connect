@@ -8,9 +8,9 @@ const seedAdmin = async () => {
         await mongoose.connect(process.env.MONGO_URI);
         console.log('Connected to MongoDB');
 
-        const adminEmail = process.env.ADMIN_EMAIL || 'admin@skilllink.app';
-        const adminPassword = process.env.ADMIN_PASSWORD || 'admin1234';
-        const adminName = 'Skill Lynk';
+        const adminEmail = (process.env.ADMIN_EMAIL || 'admin@skilllink.app').trim();
+        const adminPassword = (process.env.ADMIN_PASSWORD || 'admin1234').trim();
+        const adminName = (process.env.ADMIN_NAME || 'Skil lynk').trim();
 
         const existingAdmin = await User.findOne({ email: adminEmail });
 

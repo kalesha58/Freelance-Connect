@@ -1,17 +1,19 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
     View,
     Text,
     StyleSheet,
     ScrollView,
     TouchableOpacity,
-    StatusBar,
     Alert,
+    KeyboardAvoidingView,
+    Platform,
+    StatusBar,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RouteProp } from '@react-navigation/native';
 import { RootStackParamList } from '@/navigation/types';
-import Header from '@/components/Header';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Input from '@/components/Input';
 import Button from '@/components/Button';
@@ -20,6 +22,7 @@ import { Typography, Spacing, BorderRadius } from '@/theme';
 import { validateSignup, SignupErrors } from '@/utils/validation';
 import { useApp } from '@/context/AppContext';
 import { useColors } from '@/hooks/useColors';
+import { getAuthErrorMessage } from '@/features/Auth/utils/authErrors';
 
 type Props = {
     navigation: NativeStackNavigationProp<RootStackParamList, 'Signup'>;
@@ -29,7 +32,6 @@ type Props = {
 type UserRole = 'freelancer' | 'hiring';
 
 const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
-    // Default to freelancer if not provided
     const insets = useSafeAreaInsets();
     const colors = useColors();
     const [role, setRole] = useState<UserRole>((route.params?.role as UserRole) || 'freelancer');
@@ -44,9 +46,41 @@ const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
     const [errors, setErrors] = useState<SignupErrors>({});
     const [loading, setLoading] = useState(false);
 
+    const statusBarInset =
+        Platform.OS === 'android'
+            ? Math.max(insets.top, StatusBar.currentHeight ?? 0)
+            : insets.top;
+
+    useFocusEffect(
+        useCallback(() => {
+            StatusBar.setBarStyle('light-content');
+            if (Platform.OS === 'android') {
+                StatusBar.setTranslucent(true);
+                StatusBar.setBackgroundColor('transparent');
+            }
+        }, []),
+    );
+
+    useEffect(() => {
+        const paramRole = route.params?.role as UserRole | undefined;
+        if (paramRole === 'freelancer' || paramRole === 'hiring') {
+            setRole(paramRole);
+        }
+    }, [route.params?.role]);
+
+    const clearError = (field: keyof SignupErrors) => {
+        setErrors((prev) => ({ ...prev, [field]: undefined }));
+    };
+
     const handleSignup = async () => {
+        if (loading) return;
+
+        const trimmedName = name.trim();
+        const trimmedEmail = email.trim();
+        const trimmedReferral = referredByCode.trim();
+
         const validationErrors = validateSignup(
-            name, email, password, confirmPassword, termsAccepted
+            trimmedName, trimmedEmail, password, confirmPassword, termsAccepted
         );
 
         if (Object.keys(validationErrors).length > 0) {
@@ -58,11 +92,19 @@ const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
         setLoading(true);
 
         try {
-            await signUp(name, email, password, role, referredByCode);
-            // AppContext will set user once signed in, switching them to Main stack automatically
-        } catch (error: any) {
+            await signUp(
+                trimmedName,
+                trimmedEmail,
+                password,
+                role,
+                trimmedReferral || undefined,
+            );
+        } catch (error: unknown) {
             setLoading(false);
-            Alert.alert('Signup Failed', error.message || 'There was an error creating your account.');
+            Alert.alert(
+                'Signup Failed',
+                getAuthErrorMessage(error, 'There was an error creating your account.'),
+            );
         }
     };
 
@@ -77,197 +119,314 @@ const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
     const strength = passwordStrength();
 
     return (
-        <View style={[styles.container, { backgroundColor: colors.background }]}>
-
-            <Header
-                title="Create Account"
-                rightElement={<Text style={{ fontSize: 13, color: '#fff', fontWeight: '500' }}>Step 1 of 2</Text>}
+        <View style={[styles.container, { backgroundColor: colors.headerBackground }]}>
+            <StatusBar
+                barStyle="light-content"
+                backgroundColor={Platform.OS === 'android' ? 'transparent' : colors.headerBackground}
+                translucent
             />
 
-            <View style={{ paddingHorizontal: 20, marginTop: 10 }}>
-                <ProgressBar currentStep={1} totalSteps={2} showLabel={false} />
+            {Platform.OS === 'android' && statusBarInset > 0 && (
+                <View
+                    pointerEvents="none"
+                    style={[
+                        styles.statusBarFill,
+                        {
+                            height: statusBarInset,
+                            backgroundColor: colors.headerBackground,
+                        },
+                    ]}
+                />
+            )}
+
+            <View
+                style={[
+                    styles.headerSolid,
+                    {
+                        backgroundColor: colors.headerBackground,
+                        paddingTop: statusBarInset,
+                    },
+                ]}
+            >
+                <View style={styles.headerContent}>
+                    <Text style={styles.headerStep}>Step 1 of 2</Text>
+                    <Text style={styles.headerTitle}>Create Account</Text>
+                    <Text style={styles.headerSubtitle}>
+                        Enter your details to get started
+                    </Text>
+                </View>
             </View>
 
-            <ScrollView
-                style={styles.scroll}
-                contentContainerStyle={[
-                    styles.content,
-                    { paddingBottom: Spacing['3xl'] + insets.bottom }
-                ]}
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
+            <KeyboardAvoidingView
+                style={[styles.contentPanel, { backgroundColor: colors.background }]}
+                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             >
+                <ScrollView
+                    style={styles.scroll}
+                    contentContainerStyle={[
+                        styles.scrollContent,
+                        { paddingBottom: Spacing['3xl'] + insets.bottom },
+                    ]}
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                    keyboardDismissMode="on-drag"
+                >
+                    <ProgressBar currentStep={1} totalSteps={2} showLabel={false} />
 
-                <Text style={[styles.heading, { color: colors.text }]}>Create Account</Text>
-                <Text style={[styles.subheading, { color: colors.textSecondary }]}>Enter your details to get started</Text>
+                    <View style={styles.roleContainer}>
+                        <Text style={[styles.roleTitle, { color: colors.foreground }]}>
+                            I want to join as a:
+                        </Text>
+                        <View style={[styles.roleSwitch, { backgroundColor: colors.muted }]}>
+                            <TouchableOpacity
+                                style={[
+                                    styles.roleOption,
+                                    role === 'freelancer' && [styles.roleActive, { backgroundColor: colors.card }],
+                                ]}
+                                onPress={() => setRole('freelancer')}
+                                activeOpacity={0.8}
+                                disabled={loading}
+                            >
+                                <Text
+                                    style={[
+                                        styles.roleText,
+                                        { color: role === 'freelancer' ? colors.primary : colors.foreground },
+                                        role === 'freelancer' && styles.roleTextActive,
+                                    ]}
+                                >
+                                    Freelancer
+                                </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={[
+                                    styles.roleOption,
+                                    role === 'hiring' && [styles.roleActive, { backgroundColor: colors.card }],
+                                ]}
+                                onPress={() => setRole('hiring')}
+                                activeOpacity={0.8}
+                                disabled={loading}
+                            >
+                                <Text
+                                    style={[
+                                        styles.roleText,
+                                        { color: role === 'hiring' ? colors.primary : colors.foreground },
+                                        role === 'hiring' && styles.roleTextActive,
+                                    ]}
+                                >
+                                    Hiring Partner
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
 
-                {/* Role Switcher */}
-                <View style={styles.roleContainer}>
-                    <Text style={[styles.roleTitle, { color: colors.textSecondary }]}>I want to join as a:</Text>
-                    <View style={[styles.roleSwitch, { backgroundColor: colors.border + '40' }]}>
-                        <TouchableOpacity
-                            style={[
-                                styles.roleOption, 
-                                role === 'freelancer' && [styles.roleActive, { backgroundColor: colors.card }]
-                            ]}
-                            onPress={() => setRole('freelancer')}
-                            activeOpacity={0.8}
-                        >
-                            <Text style={[styles.roleText, role === 'freelancer' && { color: colors.primary }]}>
-                                👨‍💻 Freelancer
+                    <View style={styles.form}>
+                        <Input
+                            label="Full Name"
+                            placeholder="John Smith"
+                            value={name}
+                            onChangeText={(t) => { setName(t); clearError('name'); }}
+                            error={errors.name}
+                            autoCapitalize="words"
+                            autoComplete="name"
+                            leftIcon="user"
+                            editable={!loading}
+                        />
+
+                        <Input
+                            label="Email Address"
+                            placeholder="you@example.com"
+                            value={email}
+                            onChangeText={(t) => { setEmail(t); clearError('emailOrPhone'); }}
+                            error={errors.emailOrPhone}
+                            keyboardType="email-address"
+                            autoCapitalize="none"
+                            autoComplete="email"
+                            leftIcon="mail"
+                            editable={!loading}
+                        />
+
+                        <Input
+                            label="Password"
+                            placeholder="Min. 6 characters"
+                            value={password}
+                            onChangeText={(t) => {
+                                setPassword(t);
+                                clearError('password');
+                                if (confirmPassword && t === confirmPassword) {
+                                    clearError('confirmPassword');
+                                }
+                            }}
+                            error={errors.password}
+                            isPassword
+                            hint={strength ? undefined : '1 uppercase, 1 number, 1 special'}
+                            leftIcon="lock"
+                            editable={!loading}
+                        />
+
+                        {strength && (
+                            <View style={styles.strengthRow}>
+                                <View style={[styles.strengthBar, { backgroundColor: colors.border }]}>
+                                    <View
+                                        style={[
+                                            styles.strengthFill,
+                                            {
+                                                width: `${Math.min((password.length / 12) * 100, 100)}%`,
+                                                backgroundColor: strength.color,
+                                            },
+                                        ]}
+                                    />
+                                </View>
+                                <Text style={[styles.strengthLabel, { color: strength.color }]}>
+                                    {strength.label}
+                                </Text>
+                            </View>
+                        )}
+
+                        <Input
+                            label="Confirm Password"
+                            placeholder="Repeat password"
+                            value={confirmPassword}
+                            onChangeText={(t) => { setConfirmPassword(t); clearError('confirmPassword'); }}
+                            error={errors.confirmPassword}
+                            isPassword
+                            leftIcon="shield"
+                            editable={!loading}
+                        />
+
+                        <Input
+                            label="Referral Code (Optional)"
+                            placeholder="E.g. johnsmith1234"
+                            value={referredByCode}
+                            onChangeText={setReferredByCode}
+                            leftIcon="user-plus"
+                            autoCapitalize="none"
+                            editable={!loading}
+                        />
+
+                        <View style={styles.termsRow}>
+                            <TouchableOpacity
+                                style={styles.checkboxTouch}
+                                onPress={() => setTermsAccepted(!termsAccepted)}
+                                activeOpacity={0.7}
+                                disabled={loading}
+                            >
+                                <View style={[
+                                    styles.checkbox,
+                                    { borderColor: colors.border },
+                                    termsAccepted && {
+                                        backgroundColor: colors.headerBackground,
+                                        borderColor: colors.headerBackground,
+                                    },
+                                ]}>
+                                    {termsAccepted && <Text style={styles.checkmark}>✓</Text>}
+                                </View>
+                            </TouchableOpacity>
+                            <Text style={[styles.termsText, { color: colors.textSecondary }]}>
+                                I agree to the{' '}
+                                <Text
+                                    style={[styles.link, { color: colors.primary }]}
+                                    onPress={() => navigation.navigate('Terms')}
+                                >
+                                    Terms & Conditions
+                                </Text>
+                                {' '}and{' '}
+                                <Text
+                                    style={[styles.link, { color: colors.primary }]}
+                                    onPress={() => navigation.navigate('Terms')}
+                                >
+                                    Privacy Policy
+                                </Text>
                             </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                            style={[
-                                styles.roleOption, 
-                                role === 'hiring' && [styles.roleActive, { backgroundColor: colors.card }]
-                            ]}
-                            onPress={() => setRole('hiring')}
-                            activeOpacity={0.8}
-                        >
-                            <Text style={[styles.roleText, role === 'hiring' && { color: colors.primary }]}>
-                                💼 Hiring Partner
-                            </Text>
+                        </View>
+                        {errors.terms && <Text style={[styles.errorText, { color: colors.error }]}>{errors.terms}</Text>}
+                    </View>
+
+                    <Button
+                        title="Create Account"
+                        onPress={handleSignup}
+                        loading={loading}
+                        style={styles.submitBtn}
+                    />
+
+                    <View style={styles.loginRow}>
+                        <Text style={[styles.loginText, { color: colors.textSecondary }]}>
+                            Already have an account?{' '}
+                        </Text>
+                        <TouchableOpacity onPress={() => navigation.navigate('Login')} disabled={loading}>
+                            <Text style={[styles.link, { color: colors.primary }]}>Login</Text>
                         </TouchableOpacity>
                     </View>
-                </View>
-
-                <View style={styles.form}>
-                    <Input
-                        label="Full Name"
-                        placeholder="John Smith"
-                        value={name}
-                        onChangeText={(t) => { setName(t); setErrors({ ...errors, name: undefined }); }}
-                        error={errors.name}
-                        autoCapitalize="words"
-                        autoComplete="name"
-                        leftIcon="user"
-                    />
-
-                    <Input
-                        label="Email Address"
-                        placeholder="you@example.com"
-                        value={email}
-                        onChangeText={(t) => { setEmail(t); setErrors({ ...errors, emailOrPhone: undefined }); }}
-                        error={errors.emailOrPhone}
-                        keyboardType="email-address"
-                        autoCapitalize="none"
-                        autoComplete="email"
-                        leftIcon="mail"
-                    />
-
-                    <Input
-                        label="Password"
-                        placeholder="Min. 6 characters"
-                        value={password}
-                        onChangeText={(t) => { setPassword(t); setErrors({ ...errors, password: undefined }); }}
-                        error={errors.password}
-                        isPassword
-                        hint={strength ? undefined : '1 uppercase, 1 number, 1 special'}
-                        leftIcon="lock"
-                    />
-
-                    {strength && (
-                        <View style={styles.strengthRow}>
-                            <View style={styles.strengthBar}>
-                                <View
-                                    style={[
-                                        styles.strengthFill,
-                                        {
-                                            width: `${Math.min((password.length / 12) * 100, 100)}%`,
-                                            backgroundColor: strength.color,
-                                        },
-                                    ]}
-                                />
-                            </View>
-                            <Text style={[styles.strengthLabel, { color: strength.color }]}>
-                                {strength.label}
-                            </Text>
-                        </View>
-                    )}
-
-                    <Input
-                        label="Confirm Password"
-                        placeholder="Repeat password"
-                        value={confirmPassword}
-                        onChangeText={(t) => { setConfirmPassword(t); setErrors({ ...errors, confirmPassword: undefined }); }}
-                        error={errors.confirmPassword}
-                        isPassword
-                        leftIcon="shield"
-                    />
-
-                    <Input
-                        label="Referral Code (Optional)"
-                        placeholder="E.g. johnsmith1234"
-                        value={referredByCode}
-                        onChangeText={(t) => setReferredByCode(t)}
-                        leftIcon="user-plus"
-                        autoCapitalize="none"
-                    />
-
-                    <TouchableOpacity
-                        style={styles.termsRow}
-                        onPress={() => setTermsAccepted(!termsAccepted)}
-                        activeOpacity={0.7}
-                    >
-                        <View style={[
-                            styles.checkbox, 
-                            { borderColor: colors.border },
-                            termsAccepted && [styles.checkboxChecked, { backgroundColor: colors.primary, borderColor: colors.primary }]
-                        ]}>
-                            {termsAccepted && <Text style={[styles.checkmark, { color: '#fff' }]}>✓</Text>}
-                        </View>
-                        <Text style={[styles.termsText, { color: colors.textSecondary }]}>
-                            I agree to the{' '}
-                            <Text style={[styles.link, { color: colors.primary }]} onPress={() => navigation.navigate("Terms")}>Terms & Conditions</Text>
-                            {' '}and{' '}
-                            <Text style={[styles.link, { color: colors.primary }]} onPress={() => navigation.navigate("Terms")}>Privacy Policy</Text>
-                        </Text>
-                    </TouchableOpacity>
-                    {errors.terms && <Text style={styles.errorText}>{errors.terms}</Text>}
-                </View>
-
-                <Button
-                    title="Create Account"
-                    onPress={handleSignup}
-                    loading={loading}
-                    style={styles.submitBtn}
-                />
-
-
-                <View style={styles.loginRow}>
-                    <Text style={[styles.loginText, { color: colors.textSecondary }]}>Already have an account? </Text>
-                    <TouchableOpacity onPress={() => navigation.navigate('Login')}>
-                        <Text style={[styles.link, { color: colors.primary }]}>Login</Text>
-                    </TouchableOpacity>
-                </View>
-            </ScrollView>
+                </ScrollView>
+            </KeyboardAvoidingView>
         </View>
     );
 };
 
 const styles = StyleSheet.create({
-    container: { flex: 1 },
-    stepText: { fontSize: Typography.sm },
-    scroll: { flex: 1 },
-    content: {
-        paddingHorizontal: Spacing.xl,
-        paddingBottom: Spacing['3xl'],
+    container: {
+        flex: 1,
     },
-    heading: {
-        fontSize: Typography['3xl'],
-        fontWeight: Typography.bold,
+    statusBarFill: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        zIndex: 10,
+    },
+    headerSolid: {
+        width: '100%',
+        paddingBottom: Spacing.lg,
+    },
+    headerContent: {
+        alignItems: 'center',
+        paddingHorizontal: Spacing.xl,
+        paddingTop: Spacing.lg,
+    },
+    headerStep: {
+        fontSize: Typography.sm,
+        fontWeight: Typography.medium,
+        color: 'rgba(255,255,255,0.85)',
         marginBottom: Spacing.xs,
     },
-    subheading: {
-        fontSize: Typography.sm,
-        marginBottom: Spacing.lg,
+    headerTitle: {
+        fontSize: Typography['3xl'],
+        fontWeight: Typography.bold,
+        color: '#FFFFFF',
+        marginBottom: Spacing.xs,
+    },
+    headerSubtitle: {
+        fontSize: Typography.base,
+        color: 'rgba(255,255,255,0.75)',
+        textAlign: 'center',
+    },
+    contentPanel: {
+        flex: 1,
+        borderTopLeftRadius: 30,
+        borderTopRightRadius: 30,
+        ...Platform.select({
+            ios: {
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: -2 },
+                shadowOpacity: 0.08,
+                shadowRadius: 6,
+            },
+            android: { elevation: 4 },
+        }),
+    },
+    scroll: {
+        flex: 1,
+    },
+    scrollContent: {
+        flexGrow: 1,
+        paddingHorizontal: Spacing.xl,
+        paddingTop: Spacing.lg,
     },
     roleContainer: {
+        marginTop: Spacing.base,
         marginBottom: Spacing.xl,
     },
     roleTitle: {
-        fontSize: Typography.sm,
+        fontSize: Typography.base,
         fontWeight: Typography.semibold,
         marginBottom: Spacing.sm,
     },
@@ -275,14 +434,14 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         padding: 4,
         borderRadius: BorderRadius.md,
-        gap: 4,
     },
     roleOption: {
         flex: 1,
-        paddingVertical: Spacing.sm,
+        paddingVertical: Spacing.md,
         alignItems: 'center',
         justifyContent: 'center',
         borderRadius: BorderRadius.sm,
+        marginHorizontal: 2,
     },
     roleActive: {
         shadowColor: '#000',
@@ -294,11 +453,14 @@ const styles = StyleSheet.create({
     roleText: {
         fontSize: Typography.sm,
         fontWeight: Typography.medium,
+        textAlign: 'center',
     },
     roleTextActive: {
         fontWeight: Typography.semibold,
     },
-    form: { gap: 0 },
+    form: {
+        gap: 0,
+    },
     strengthRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -329,6 +491,9 @@ const styles = StyleSheet.create({
         marginBottom: Spacing.md,
         marginTop: Spacing.xs,
     },
+    checkboxTouch: {
+        paddingTop: 1,
+    },
     checkbox: {
         width: 20,
         height: 20,
@@ -338,9 +503,8 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         marginTop: 1,
     },
-    checkboxChecked: {
-    },
     checkmark: {
+        color: '#FFFFFF',
         fontSize: 11,
         fontWeight: Typography.bold,
     },
@@ -357,14 +521,19 @@ const styles = StyleSheet.create({
         marginTop: -Spacing.sm,
         marginBottom: Spacing.sm,
     },
-    submitBtn: { marginTop: Spacing.base },
+    submitBtn: {
+        marginTop: Spacing.base,
+        marginBottom: Spacing.lg,
+    },
     loginRow: {
         flexDirection: 'row',
         justifyContent: 'center',
         alignItems: 'center',
         marginTop: Spacing.base,
     },
-    loginText: { fontSize: Typography.sm },
+    loginText: {
+        fontSize: Typography.sm,
+    },
 });
 
 export default SignupScreen;

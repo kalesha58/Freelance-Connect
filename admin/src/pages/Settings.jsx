@@ -83,7 +83,7 @@ const Settings = () => {
     const [saved, setSaved] = useState(false);
 
     const [settings, setSettings] = useState({
-        siteName: 'Skill Link',
+        siteName: 'Skil Lynk',
         supportEmail: 'support@skilllink.app',
         maintenanceMode: false,
         openRegistration: true,

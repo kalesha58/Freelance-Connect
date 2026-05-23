@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
     StyleSheet,
     View,
@@ -11,7 +11,9 @@ import {
     ActivityIndicator,
     Alert,
     Keyboard,
+    StatusBar,
 } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";
@@ -21,16 +23,28 @@ import { useApp, userHasCompletedProfile } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat/KeyboardAwareScrollViewCompat";
 import CustomActionSheet from "@/components/CustomActionSheet";
-import { toast } from "@/components/AppFeedback";
+import { OptionPickerSheet } from "@/components/OptionPickerSheet/OptionPickerSheet";
+import { showAlert, toast } from "@/components/AppFeedback";
 import { apiClient, uploadImage } from "@/utils/apiClient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { resetToCommunityFeed } from "@/navigation/navigationRef";
+import { Spacing } from "@/theme";
+import {
+    PROFILE_BIO_MIN_LENGTH,
+    LOCATION_OPTIONS,
+    INDUSTRY_OPTIONS,
+    resolveLocationPick,
+    resolveIndustryPick,
+} from "@/constants/profileSetupOptions";
 
 const PHONE_REGEX = /^[+]?[0-9\s-]{6,20}$/;
 
 const { width } = Dimensions.get("window");
 const USERNAME_REGEX = /^[A-Za-z0-9_]{3,20}$/;
 type UsernameCheckState = "idle" | "checking" | "available" | "taken" | "invalid" | "error";
+type PhoneCheckState = "idle" | "checking" | "available" | "taken" | "invalid" | "error";
+
+const PHONE_STEP = 0;
 
 const FREELANCER_STEPS = [
     { title: "Personal Info", icon: "user" },
@@ -54,6 +68,7 @@ export default function ProfileSetupScreen() {
     const profileSetupFinishedRef = useRef(false);
     const progressHydratedRef = useRef(false);
     const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const verifiedPhoneRef = useRef<string | null>(null);
 
     const [currentStep, setCurrentStep] = useState(0);
     const [bio, setBio] = useState(user?.bio || "");
@@ -72,6 +87,8 @@ export default function ProfileSetupScreen() {
     const [avatarUrl, setAvatarUrl] = useState<string>(user?.avatar || user?.profilePic || "");
     const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
     const [phone, setPhone] = useState<string>(user?.phone || "");
+    const [phoneState, setPhoneState] = useState<PhoneCheckState>(user?.phone ? "available" : "idle");
+    const [phoneMessage, setPhoneMessage] = useState("");
     const [hourlyRate, setHourlyRate] = useState<string>(
         typeof user?.hourlyRate === 'number' && user.hourlyRate > 0 ? String(user.hourlyRate) : ""
     );
@@ -83,7 +100,11 @@ export default function ProfileSetupScreen() {
     const [companyName, setCompanyName] = useState(user?.companyName || "");
     const [companyWebsite, setCompanyWebsite] = useState(user?.companyWebsite || "");
     const [location, setLocation] = useState(user?.location || "");
+    const [locationPick, setLocationPick] = useState(() => resolveLocationPick(user?.location || ""));
     const [industry, setIndustry] = useState(user?.industry || "");
+    const [industryPick, setIndustryPick] = useState(() => resolveIndustryPick(user?.industry || ""));
+    const [locationSheetVisible, setLocationSheetVisible] = useState(false);
+    const [industrySheetVisible, setIndustrySheetVisible] = useState(false);
 
     // Education state
     const [education, setEducation] = useState(user?.education || []);
@@ -102,11 +123,29 @@ export default function ProfileSetupScreen() {
     const [portfolioUrl, setPortfolioUrl] = useState((user as { portfolioUrl?: string })?.portfolioUrl || "");
     const [workStatus, setWorkStatus] = useState<"none" | "freelance" | "company">("none");
     const [isSaving, setIsSaving] = useState(false);
+    const [isVerifyingStep, setIsVerifyingStep] = useState(false);
     const [isAvatarSheetVisible, setIsAvatarSheetVisible] = useState(false);
+
+    const statusBarInset =
+        Platform.OS === "android"
+            ? Math.max(insets.top, StatusBar.currentHeight ?? 0)
+            : insets.top;
+
+    useFocusEffect(
+        useCallback(() => {
+            StatusBar.setBarStyle("light-content");
+            if (Platform.OS === "android") {
+                StatusBar.setTranslucent(true);
+                StatusBar.setBackgroundColor("transparent");
+            }
+        }, []),
+    );
 
     const isHiring = user?.role === "hiring" || user?.role === "requester";
     const STEPS = isHiring ? HIRING_STEPS : FREELANCER_STEPS;
+    const currentStepMeta = STEPS[currentStep];
     const currentUsernameLower = (user?.username || "").trim().toLowerCase();
+    const currentUserPhone = (user?.phone || "").trim();
     const STORAGE_KEY = `PROFILE_SETUP_PROGRESS_${user?._id || "guest"}`;
 
     // Restore draft progress once on mount (cancelled if user advances before read completes).
@@ -145,8 +184,14 @@ export default function ProfileSetupScreen() {
                 if (data.projectRate) setProjectRate(data.projectRate);
                 if (data.companyName) setCompanyName(data.companyName);
                 if (data.companyWebsite) setCompanyWebsite(data.companyWebsite);
-                if (data.location) setLocation(data.location);
-                if (data.industry) setIndustry(data.industry);
+                if (data.location) {
+                    setLocation(data.location);
+                    setLocationPick(resolveLocationPick(data.location));
+                }
+                if (data.industry) {
+                    setIndustry(data.industry);
+                    setIndustryPick(resolveIndustryPick(data.industry));
+                }
                 if (data.education) setEducation(data.education);
                 if (data.experience) setExperience(data.experience);
                 if (data.portfolioUrl) setPortfolioUrl(data.portfolioUrl);
@@ -297,6 +342,12 @@ export default function ProfileSetupScreen() {
         };
     }, [username, currentUsernameLower]);
 
+    useEffect(() => {
+        if (currentUserPhone) {
+            verifiedPhoneRef.current = currentUserPhone;
+        }
+    }, [currentUserPhone]);
+
     const addService = () => {
         if (newService.trim()) {
             setServices([...services, newService.trim()]);
@@ -419,6 +470,67 @@ export default function ProfileSetupScreen() {
         return usernameState === "available";
     };
 
+    const handlePhoneChange = (value: string) => {
+        setPhone(value);
+        if (phoneState !== "idle") {
+            setPhoneState("idle");
+            setPhoneMessage("");
+        }
+        const trimmed = value.trim();
+        if (verifiedPhoneRef.current && trimmed !== verifiedPhoneRef.current) {
+            verifiedPhoneRef.current = null;
+        }
+    };
+
+    const verifyPhoneBeforeProceed = async (): Promise<string | null> => {
+        const trimmed = phone.trim();
+        if (!trimmed) {
+            verifiedPhoneRef.current = null;
+            setPhoneState("idle");
+            setPhoneMessage("");
+            return null;
+        }
+        if (!PHONE_REGEX.test(trimmed)) {
+            setPhoneState("invalid");
+            setPhoneMessage("Use 6–20 digits, optionally starting with +.");
+            return "Enter a valid phone number, or leave it blank.";
+        }
+        if (currentUserPhone && trimmed === currentUserPhone) {
+            setPhoneState("available");
+            setPhoneMessage("Phone number looks good.");
+            verifiedPhoneRef.current = trimmed;
+            return null;
+        }
+        if (verifiedPhoneRef.current === trimmed && phoneState === "available") {
+            return null;
+        }
+
+        setPhoneState("checking");
+        setPhoneMessage("Checking availability...");
+        try {
+            const result = await apiClient(`/users/phone-available?phone=${encodeURIComponent(trimmed)}`);
+            if (result?.available) {
+                setPhoneState("available");
+                setPhoneMessage("Phone number is available.");
+                verifiedPhoneRef.current = trimmed;
+                return null;
+            }
+            setPhoneState("taken");
+            setPhoneMessage("This phone number is already linked to another account.");
+            return "This phone number is already in use. Try a different number or leave it blank.";
+        } catch (error: unknown) {
+            const message = String((error as Error)?.message || "");
+            if (/6.?20 digits/i.test(message)) {
+                setPhoneState("invalid");
+                setPhoneMessage(message);
+                return message;
+            }
+            setPhoneState("error");
+            setPhoneMessage("Could not verify phone number.");
+            return "Could not verify your phone number. Check your connection and try again.";
+        }
+    };
+
     const getStepValidationError = (): string | null => {
         if (isHiring) {
             switch (currentStep) {
@@ -434,13 +546,23 @@ export default function ProfileSetupScreen() {
                         return "Choose an available username to continue.";
                     }
                     if (!phoneValid) return "Enter a valid phone number, or leave it blank.";
+                    if (phoneState === "checking") return "Please wait while we check your phone number.";
+                    if (phoneState === "taken") return phoneMessage || "This phone number is already in use.";
                     return null;
                 case 1:
-                    if (bio.trim().length < 10) return "Tell us about your company (at least 10 characters).";
+                    if (bio.trim().length < PROFILE_BIO_MIN_LENGTH) {
+                        return `Tell us about your company (at least ${PROFILE_BIO_MIN_LENGTH} characters).`;
+                    }
                     return null;
                 case 2:
-                    if (industry.trim().length < 2) return "Enter your industry.";
-                    if (location.trim().length < 2) return "Enter your location.";
+                    if (!industry.trim()) return "Select your industry.";
+                    if (industryPick === "Other" && industry.trim().length < 2) {
+                        return "Enter your industry (at least 2 characters).";
+                    }
+                    if (!location.trim()) return "Select your location.";
+                    if (locationPick === "Other" && location.trim().length < 2) {
+                        return "Enter your city or area (at least 2 characters).";
+                    }
                     return null;
                 default:
                     return null;
@@ -453,7 +575,15 @@ export default function ProfileSetupScreen() {
                     return usernameMessage || "Choose an available username to continue.";
                 }
                 if (!phoneValid) return "Enter a valid phone number, or leave it blank.";
-                if (bio.trim().length < 10) return "Write a short bio (at least 10 characters).";
+                if (phoneState === "checking") return "Please wait while we check your phone number.";
+                if (phoneState === "taken") return phoneMessage || "This phone number is already in use.";
+                if (bio.trim().length < PROFILE_BIO_MIN_LENGTH) {
+                    return `Write a short bio (at least ${PROFILE_BIO_MIN_LENGTH} characters).`;
+                }
+                if (!location.trim()) return "Select your location.";
+                if (locationPick === "Other" && location.trim().length < 2) {
+                    return "Enter your city or area (at least 2 characters).";
+                }
                 return null;
             case 1:
                 if (services.length === 0) return "Add at least one service you offer.";
@@ -481,9 +611,11 @@ export default function ProfileSetupScreen() {
             return "Enter a valid username on step 1 (3–20 letters, numbers, underscores).";
         }
         if (!phoneValid) return "Fix your phone number on step 1, or clear it.";
-        if (bio.trim().length < 10) return "Complete the About section on step 2 (at least 10 characters).";
-        if (industry.trim().length < 2) return "Enter your industry.";
-        if (location.trim().length < 2) return "Enter your location.";
+        if (bio.trim().length < PROFILE_BIO_MIN_LENGTH) {
+            return `Complete the About section on step 2 (at least ${PROFILE_BIO_MIN_LENGTH} characters).`;
+        }
+        if (!industry.trim()) return "Select your industry.";
+        if (!location.trim()) return "Select your location.";
         return null;
     };
 
@@ -495,7 +627,10 @@ export default function ProfileSetupScreen() {
             return usernameMessage || "Choose an available username on step 1.";
         }
         if (!phoneValid) return "Fix your phone number on step 1, or clear it.";
-        if (bio.trim().length < 10) return "Write a short bio on step 1 (at least 10 characters).";
+        if (bio.trim().length < PROFILE_BIO_MIN_LENGTH) {
+            return `Write a short bio on step 1 (at least ${PROFILE_BIO_MIN_LENGTH} characters).`;
+        }
+        if (!location.trim()) return "Select your location on step 1.";
         if (services.length === 0) return "Add at least one service on step 2.";
         if (!isOptionalRateValid(hourlyRate)) return getOptionalRateError(hourlyRate, "hourly rate");
         if (!isOptionalRateValid(projectRate)) return getOptionalRateError(projectRate, "per project rate");
@@ -538,21 +673,38 @@ export default function ProfileSetupScreen() {
     };
 
     const isNextDisabled = () => {
-        if (isSaving) return true;
+        if (isSaving || isVerifyingStep) return true;
+        if (currentStep === PHONE_STEP && phoneState === "checking") return true;
+        if (currentStep === PHONE_STEP && phoneState === "taken") return true;
         if (currentStep === STEPS.length - 1) {
             return !!getFinishValidationError();
         }
         return !!getStepValidationError();
     };
 
-    const handleNext = () => {
+    const handleNext = async () => {
+        if (isSaving || isVerifyingStep) return;
         Keyboard.dismiss();
         const isLastStep = currentStep >= STEPS.length - 1;
         const validationError = isLastStep ? getFinishValidationError() : getStepValidationError();
 
         if (validationError) {
-            Alert.alert("Almost there", validationError);
+            if (currentStep === PHONE_STEP) {
+                showAlert({ title: "Phone number", message: validationError });
+            } else {
+                Alert.alert("Almost there", validationError);
+            }
             return;
+        }
+
+        if (currentStep === PHONE_STEP) {
+            setIsVerifyingStep(true);
+            const phoneErr = await verifyPhoneBeforeProceed();
+            setIsVerifyingStep(false);
+            if (phoneErr) {
+                showAlert({ title: "Phone number", message: phoneErr });
+                return;
+            }
         }
 
         if (!isLastStep) {
@@ -577,10 +729,30 @@ export default function ProfileSetupScreen() {
         Keyboard.dismiss();
         const completeError = getFinishValidationError();
         if (completeError) {
-            Alert.alert("Almost there", completeError);
+            if (completeError.toLowerCase().includes("phone")) {
+                showAlert({ title: "Phone number", message: completeError });
+            } else {
+                Alert.alert("Almost there", completeError);
+            }
             return;
         }
         if (isSaving) return;
+
+        const trimmedPhone = phone.trim();
+        if (
+            trimmedPhone &&
+            trimmedPhone !== verifiedPhoneRef.current &&
+            trimmedPhone !== currentUserPhone
+        ) {
+            setIsVerifyingStep(true);
+            const phoneErr = await verifyPhoneBeforeProceed();
+            setIsVerifyingStep(false);
+            if (phoneErr) {
+                showAlert({ title: "Phone number", message: phoneErr });
+                setCurrentStep(PHONE_STEP);
+                return;
+            }
+        }
 
         if (isHiring) {
             const usernameErr = await verifyUsernameBeforeSubmit();
@@ -680,7 +852,14 @@ export default function ProfileSetupScreen() {
                 setUsernameState("taken");
                 setUsernameMessage("Username is already taken.");
             } else if (errorMessage.toLowerCase().includes("phone number is already in use")) {
-                Alert.alert("Phone in use", "That phone number is already linked to another account.");
+                setPhoneState("taken");
+                setPhoneMessage("This phone number is already linked to another account.");
+                verifiedPhoneRef.current = null;
+                setCurrentStep(PHONE_STEP);
+                showAlert({
+                    title: "Phone in use",
+                    message: "That phone number is already linked to another account.",
+                });
             } else {
                 Alert.alert("Could not save", errorMessage || "Something went wrong while saving your profile.");
             }
@@ -722,6 +901,119 @@ export default function ProfileSetupScreen() {
         );
     };
 
+    const selectLocation = (option: string) => {
+        setLocationPick(option);
+        if (option === "Other") {
+            setLocation("");
+        } else {
+            setLocation(option);
+        }
+    };
+
+    const selectIndustry = (option: string) => {
+        setIndustryPick(option);
+        if (option === "Other") {
+            setIndustry("");
+        } else {
+            setIndustry(option);
+        }
+    };
+
+    const getSelectDisplay = (pick: string, value: string, placeholder: string) => {
+        if (!pick) return { label: placeholder, isPlaceholder: true };
+        if (pick === "Other") {
+            const custom = value.trim();
+            return { label: custom || "Other", isPlaceholder: !custom };
+        }
+        return { label: pick, isPlaceholder: false };
+    };
+
+    const renderSelectField = (
+        label: string,
+        hint: string,
+        placeholder: string,
+        selectedPick: string,
+        displayValue: string,
+        onOpen: () => void,
+        customValue: string,
+        onCustomChange: (value: string) => void,
+        customPlaceholder: string,
+    ) => {
+        const display = getSelectDisplay(selectedPick, displayValue, placeholder);
+        return (
+            <View style={styles.fieldBlock}>
+                <Text style={[styles.fieldLabel, { color: colors.foreground }]}>{label}</Text>
+                {hint ? (
+                    <Text style={[styles.stepDesc, { color: colors.mutedForeground, marginBottom: 8 }]}>
+                        {hint}
+                    </Text>
+                ) : null}
+                <TouchableOpacity
+                    style={[
+                        styles.selectTrigger,
+                        {
+                            backgroundColor: colors.muted + "10",
+                            borderColor: colors.border,
+                        },
+                    ]}
+                    onPress={onOpen}
+                    activeOpacity={0.8}
+                    disabled={isSaving || isVerifyingStep}
+                >
+                    <Text
+                        style={[
+                            styles.selectTriggerText,
+                            {
+                                color: display.isPlaceholder ? colors.mutedForeground : colors.foreground,
+                            },
+                        ]}
+                        numberOfLines={1}
+                    >
+                        {display.label}
+                    </Text>
+                    <Feather name="chevron-down" size={20} color={colors.mutedForeground} />
+                </TouchableOpacity>
+                {selectedPick === "Other" ? (
+                    <TextInput
+                        style={[styles.input, { backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border, marginTop: 8 }]}
+                        placeholder={customPlaceholder}
+                        placeholderTextColor={colors.mutedForeground}
+                        value={customValue}
+                        onChangeText={onCustomChange}
+                        editable={!isSaving && !isVerifyingStep}
+                    />
+                ) : null}
+            </View>
+        );
+    };
+
+    const renderBioInput = (placeholder: string) => {
+        const bioLength = bio.trim().length;
+        const bioMet = bioLength >= PROFILE_BIO_MIN_LENGTH;
+        return (
+            <View style={styles.fieldBlock}>
+                <TextInput
+                    style={[styles.textArea, { backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border }]}
+                    placeholder={placeholder}
+                    placeholderTextColor={colors.mutedForeground}
+                    multiline
+                    numberOfLines={6}
+                    value={bio}
+                    onChangeText={setBio}
+                    editable={!isSaving && !isVerifyingStep}
+                />
+                <Text
+                    style={[
+                        styles.bioHelper,
+                        { color: bioMet ? colors.buttonPrimary : colors.mutedForeground },
+                    ]}
+                >
+                    Minimum {PROFILE_BIO_MIN_LENGTH} characters required ({bioLength}/{PROFILE_BIO_MIN_LENGTH})
+                </Text>
+            </View>
+        );
+    };
+
     const renderPhoneInput = () => (
         <>
             <TextInput
@@ -729,14 +1021,30 @@ export default function ProfileSetupScreen() {
                 placeholder="Phone number (optional)"
                 placeholderTextColor={colors.mutedForeground}
                 value={phone}
-                onChangeText={setPhone}
+                onChangeText={handlePhoneChange}
                 keyboardType={Platform.OS === 'ios' ? 'number-pad' : 'phone-pad'}
                 autoCorrect={false}
                 maxLength={20}
+                editable={!isSaving && !isVerifyingStep}
             />
             {!!phone.trim() && !phoneValid ? (
                 <Text style={[styles.usernameStatus, { color: colors.destructive, marginBottom: 8 }]}>
                     Use 6–20 digits, optionally starting with +.
+                </Text>
+            ) : phoneMessage ? (
+                <Text style={[
+                    styles.usernameStatus,
+                    {
+                        color:
+                            phoneState === "available"
+                                ? colors.buttonPrimary
+                                : phoneState === "taken" || phoneState === "invalid" || phoneState === "error"
+                                    ? colors.destructive
+                                    : colors.mutedForeground,
+                        marginBottom: 8,
+                    },
+                ]}>
+                    {phoneMessage}
                 </Text>
             ) : (
                 <View style={{ height: 6 }} />
@@ -810,15 +1118,7 @@ export default function ProfileSetupScreen() {
                             <Text style={[styles.stepDesc, { color: colors.mutedForeground }]}>
                                 Describe what your company does and what kind of talent you're looking for.
                             </Text>
-                            <TextInput
-                                style={[styles.textArea, { backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border }]}
-                                placeholder="e.g. We are a startup focused on AI solutions..."
-                                placeholderTextColor={colors.mutedForeground}
-                                multiline
-                                numberOfLines={6}
-                                value={bio}
-                                onChangeText={setBio}
-                            />
+                            {renderBioInput("e.g. We are a startup focused on AI solutions...")}
                         </View>
                     );
                 case 2:
@@ -828,20 +1128,28 @@ export default function ProfileSetupScreen() {
                             <Text style={[styles.stepDesc, { color: colors.mutedForeground }]}>
                                 Help freelancers know where you're based and your field of work.
                             </Text>
-                            <TextInput
-                                style={[styles.input, { backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border }]}
-                                placeholder="Industry (e.g. Technology, Healthcare)"
-                                placeholderTextColor={colors.mutedForeground}
-                                value={industry}
-                                onChangeText={setIndustry}
-                            />
-                            <TextInput
-                                style={[styles.input, { backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border }]}
-                                placeholder="Location (e.g. New York, USA)"
-                                placeholderTextColor={colors.mutedForeground}
-                                value={location}
-                                onChangeText={setLocation}
-                            />
+                            {renderSelectField(
+                                "Industry",
+                                "Tap to choose from the list",
+                                "Select industry",
+                                industryPick,
+                                industry,
+                                () => setIndustrySheetVisible(true),
+                                industry,
+                                setIndustry,
+                                "Enter your industry",
+                            )}
+                            {renderSelectField(
+                                "Location",
+                                "Tap to choose state or union territory",
+                                "Select location",
+                                locationPick,
+                                location,
+                                () => setLocationSheetVisible(true),
+                                location,
+                                setLocation,
+                                "Enter your city or area",
+                            )}
                         </View>
                     );
                 default: return null;
@@ -890,22 +1198,18 @@ export default function ProfileSetupScreen() {
                             value={tagline}
                             onChangeText={setTagline}
                         />
-                        <TextInput
-                            style={[styles.input, { backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border, marginBottom: 12 }]}
-                            placeholder="Location (e.g. Bengaluru, India)"
-                            placeholderTextColor={colors.mutedForeground}
-                            value={location}
-                            onChangeText={setLocation}
-                        />
-                        <TextInput
-                            style={[styles.textArea, { backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border }]}
-                            placeholder="Tell us more about your background..."
-                            placeholderTextColor={colors.mutedForeground}
-                            multiline
-                            numberOfLines={6}
-                            value={bio}
-                            onChangeText={setBio}
-                        />
+                        {renderSelectField(
+                            "Location",
+                            "Tap to choose state or union territory",
+                            "Select location",
+                            locationPick,
+                            location,
+                            () => setLocationSheetVisible(true),
+                            location,
+                            setLocation,
+                            "Enter your city or area",
+                        )}
+                        {renderBioInput("Tell us more about your background...")}
                     </View>
                 );
             case 1:
@@ -1230,11 +1534,38 @@ export default function ProfileSetupScreen() {
 
     return (
         <View style={[styles.container, { backgroundColor: colors.background }]}>
-            <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
+            <StatusBar
+                barStyle="light-content"
+                backgroundColor={Platform.OS === "android" ? "transparent" : colors.headerBackground}
+                translucent
+            />
+
+            {Platform.OS === "android" && statusBarInset > 0 && (
+                <View
+                    pointerEvents="none"
+                    style={[
+                        styles.statusBarFill,
+                        {
+                            height: statusBarInset,
+                            backgroundColor: colors.headerBackground,
+                        },
+                    ]}
+                />
+            )}
+
+            <View
+                style={[
+                    styles.headerSolid,
+                    {
+                        backgroundColor: colors.headerBackground,
+                        paddingTop: statusBarInset,
+                    },
+                ]}
+            >
                 <View style={styles.headerTopRow}>
                     <View style={styles.headerTitleBlock}>
-                        <Text style={[styles.headerTitle, { color: colors.foreground }]}>Complete Your Profile</Text>
-                        <Text style={[styles.headerSubtitle, { color: colors.mutedForeground }]}>
+                        <Text style={styles.headerTitle}>Complete Your Profile</Text>
+                        <Text style={styles.headerSubtitle}>
                             Step {currentStep + 1} of {STEPS.length}
                         </Text>
                     </View>
@@ -1244,14 +1575,20 @@ export default function ProfileSetupScreen() {
                             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                             accessibilityRole="button"
                             accessibilityLabel="Skip this step"
+                            disabled={isSaving}
                         >
-                            <Text style={[styles.skipText, { color: colors.primary }]}>Skip</Text>
+                            <Text style={styles.skipText}>Skip</Text>
                         </TouchableOpacity>
                     ) : null}
                 </View>
             </View>
 
-            <View style={styles.stepperContainer}>
+            <View style={[styles.body, { backgroundColor: colors.background }]}>
+            <View style={styles.workflowSection}>
+                <Text style={[styles.workflowLabel, { color: colors.mutedForeground }]}>
+                    {currentStepMeta?.title ?? "Profile setup"}
+                </Text>
+                <View style={styles.stepperContainer}>
                 {STEPS.map((step, index) => {
                     const isDone = index < currentStep;
                     const isActive = index === currentStep;
@@ -1277,6 +1614,7 @@ export default function ProfileSetupScreen() {
                         </React.Fragment>
                     );
                 })}
+                </View>
             </View>
 
             <KeyboardAwareScrollViewCompat style={styles.content} showsVerticalScrollIndicator={false}>
@@ -1284,11 +1622,18 @@ export default function ProfileSetupScreen() {
                 <View style={{ height: 40 }} />
             </KeyboardAwareScrollViewCompat>
 
-            <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 20) }]}>
+            <View style={[
+                styles.footer,
+                {
+                    paddingBottom: Math.max(insets.bottom, 20),
+                    justifyContent: currentStep > 0 ? "space-between" : "flex-end",
+                },
+            ]}>
                 {currentStep > 0 && (
                     <TouchableOpacity
                         style={[styles.backBtn, { borderColor: colors.border }]}
                         onPress={() => setCurrentStep(currentStep - 1)}
+                        disabled={isSaving || isVerifyingStep}
                     >
                         <Text style={[styles.backBtnText, { color: colors.foreground }]}>Back</Text>
                     </TouchableOpacity>
@@ -1296,13 +1641,17 @@ export default function ProfileSetupScreen() {
                 <TouchableOpacity
                     style={[
                         styles.nextBtn,
-                        { backgroundColor: isNextDisabled() ? colors.muted + "40" : colors.buttonPrimary, flex: 1 }
+                        {
+                            backgroundColor: isNextDisabled() ? colors.muted + "40" : colors.buttonPrimary,
+                            paddingHorizontal: 24,
+                            minWidth: 148,
+                        },
                     ]}
-                    onPress={handleNext}
+                    onPress={() => void handleNext()}
                     disabled={isSaving || isNextDisabled()}
                     activeOpacity={0.85}
                 >
-                    {isSaving ? (
+                    {isSaving || isVerifyingStep ? (
                         <ActivityIndicator color={colors.onButtonPrimary} />
                     ) : (
                         <>
@@ -1317,6 +1666,28 @@ export default function ProfileSetupScreen() {
                     )}
                 </TouchableOpacity>
             </View>
+            </View>
+
+            <OptionPickerSheet
+                visible={locationSheetVisible}
+                title="Select location"
+                options={LOCATION_OPTIONS}
+                selectedValue={locationPick}
+                onSelect={selectLocation}
+                onClose={() => setLocationSheetVisible(false)}
+                searchable
+                searchPlaceholder="Search state or territory…"
+            />
+            <OptionPickerSheet
+                visible={industrySheetVisible}
+                title="Select industry"
+                options={INDUSTRY_OPTIONS}
+                selectedValue={industryPick}
+                onSelect={selectIndustry}
+                onClose={() => setIndustrySheetVisible(false)}
+                searchable
+                searchPlaceholder="Search industry…"
+            />
 
             <CustomActionSheet
                 visible={isAvatarSheetVisible}
@@ -1331,22 +1702,64 @@ export default function ProfileSetupScreen() {
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
-    header: { paddingHorizontal: 16, marginBottom: 16 },
+    statusBarFill: {
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        zIndex: 10,
+    },
+    headerSolid: {
+        width: "100%",
+        paddingHorizontal: 16,
+        paddingBottom: Spacing.lg,
+    },
+    body: {
+        flex: 1,
+    },
+    workflowSection: {
+        paddingTop: Spacing.xl,
+        paddingHorizontal: 16,
+        marginBottom: Spacing.sm,
+    },
+    workflowLabel: {
+        fontSize: 13,
+        fontWeight: "600",
+        textTransform: "uppercase",
+        letterSpacing: 0.4,
+        marginBottom: Spacing.md,
+    },
     headerTopRow: {
         flexDirection: "row",
         alignItems: "flex-start",
         justifyContent: "space-between",
         gap: 12,
+        paddingTop: 12,
     },
     headerTitleBlock: { flex: 1, minWidth: 0 },
-    skipText: { fontSize: 16, fontWeight: "700", paddingTop: 2 },
-    headerTitle: { fontSize: 20, fontWeight: '800', letterSpacing: -0.4 },
-    headerSubtitle: { fontSize: 13, fontWeight: '500', marginTop: 2 },
+    skipText: {
+        fontSize: 16,
+        fontWeight: "700",
+        paddingTop: 2,
+        color: "#FFFFFF",
+    },
+    headerTitle: {
+        fontSize: 24,
+        fontWeight: "800",
+        letterSpacing: -0.4,
+        color: "#FFFFFF",
+    },
+    headerSubtitle: {
+        fontSize: 14,
+        fontWeight: "500",
+        marginTop: 4,
+        color: "rgba(255,255,255,0.75)",
+    },
     stepperContainer: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: 20,
-        marginBottom: 20,
+        paddingHorizontal: 4,
+        marginBottom: Spacing.lg,
     },
     stepIcon: {
         width: 32,
@@ -1365,6 +1778,20 @@ const styles = StyleSheet.create({
     stepContainer: { flex: 1 },
     stepTitle: { fontSize: 18, fontWeight: '700', marginBottom: 6 },
     stepDesc: { fontSize: 13, lineHeight: 18, marginBottom: 6 },
+    fieldBlock: { marginBottom: 14 },
+    fieldLabel: { fontSize: 15, fontWeight: '700', marginBottom: 4 },
+    selectTrigger: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        borderRadius: 12,
+        borderWidth: 1,
+        paddingHorizontal: 14,
+        paddingVertical: 14,
+        gap: 8,
+    },
+    selectTriggerText: { flex: 1, fontSize: 15, fontWeight: '500' },
+    bioHelper: { fontSize: 12, marginTop: 6, fontWeight: '500' },
     helperText: { fontSize: 11, fontStyle: 'italic', marginBottom: 10, opacity: 0.8 },
     usernameStatus: { fontSize: 12, marginBottom: 10, marginTop: -2 },
     textArea: {

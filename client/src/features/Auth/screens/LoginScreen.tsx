@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
     View,
     Text,
@@ -9,10 +9,12 @@ import {
     KeyboardAvoidingView,
     Platform,
     Image,
+    StatusBar,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '@/navigation/types';
-import Header from '@/components/Header';
 import Input from '@/components/Input';
 import Button from '@/components/Button';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,6 +22,9 @@ import { Typography, Spacing } from '@/theme';
 import { validateLogin, LoginErrors } from '@/utils/validation';
 import { useApp } from '@/context/AppContext';
 import { useColors } from '@/hooks/useColors';
+import { getAuthErrorMessage } from '@/features/Auth/utils/authErrors';
+
+const REMEMBER_EMAIL_KEY = 'skill_link_remember_email';
 
 type Props = {
     navigation: NativeStackNavigationProp<RootStackParamList, 'Login'>;
@@ -35,12 +40,43 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
     const [errors, setErrors] = useState<LoginErrors>({});
     const [loading, setLoading] = useState(false);
 
+    const statusBarInset =
+        Platform.OS === 'android'
+            ? Math.max(insets.top, StatusBar.currentHeight ?? 0)
+            : insets.top;
+
+    useFocusEffect(
+        useCallback(() => {
+            StatusBar.setBarStyle('light-content');
+            if (Platform.OS === 'android') {
+                StatusBar.setTranslucent(true);
+                StatusBar.setBackgroundColor('transparent');
+            }
+        }, []),
+    );
+
+    useEffect(() => {
+        let mounted = true;
+        AsyncStorage.getItem(REMEMBER_EMAIL_KEY).then((saved) => {
+            if (mounted && saved) {
+                setEmailOrPhone(saved);
+                setRememberMe(true);
+            }
+        });
+        return () => {
+            mounted = false;
+        };
+    }, []);
+
     const clearError = (field: keyof LoginErrors) => {
         setErrors((prev) => ({ ...prev, [field]: undefined }));
     };
 
     const handleLogin = async () => {
-        const validationErrors = validateLogin(emailOrPhone, password);
+        if (loading) return;
+
+        const trimmedIdentifier = emailOrPhone.trim();
+        const validationErrors = validateLogin(trimmedIdentifier, password);
 
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
@@ -51,136 +87,164 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
         setLoading(true);
 
         try {
-            await signIn(emailOrPhone, password);
-            // RootNavigator will automatically switch to Main stack when user is set
-        } catch (error: any) {
+            await signIn(trimmedIdentifier, password);
+            if (rememberMe) {
+                await AsyncStorage.setItem(REMEMBER_EMAIL_KEY, trimmedIdentifier);
+            } else {
+                await AsyncStorage.removeItem(REMEMBER_EMAIL_KEY);
+            }
+        } catch (error: unknown) {
             setLoading(false);
-            Alert.alert('Login Failed', error.message || 'Please check your credentials and try again.');
+            Alert.alert(
+                'Login Failed',
+                getAuthErrorMessage(error, 'Please check your credentials and try again.'),
+            );
         }
     };
 
 
     return (
-        <KeyboardAvoidingView
-            style={[styles.container, { backgroundColor: colors.background }]}
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        >
-
-            <Header
-                title="Login"
-                rightElement={
-                    <TouchableOpacity onPress={() => navigation.navigate('Signup', { role: 'freelancer' })}>
-                        <Text style={[styles.signupLink, { color: '#fff' }]}>Sign up</Text>
-                    </TouchableOpacity>
-                }
+        <View style={[styles.container, { backgroundColor: colors.headerBackground }]}>
+            <StatusBar
+                barStyle="light-content"
+                backgroundColor={Platform.OS === 'android' ? 'transparent' : colors.headerBackground}
+                translucent
             />
 
-            <ScrollView
-                style={styles.scroll}
-                contentContainerStyle={[
-                    styles.content,
-                    { paddingBottom: Spacing['3xl'] + insets.bottom }
+            {Platform.OS === 'android' && statusBarInset > 0 && (
+                <View
+                    pointerEvents="none"
+                    style={[
+                        styles.statusBarFill,
+                        {
+                            height: statusBarInset,
+                            backgroundColor: colors.headerBackground,
+                        },
+                    ]}
+                />
+            )}
+
+            <View
+                style={[
+                    styles.headerSolid,
+                    {
+                        backgroundColor: colors.headerBackground,
+                        paddingTop: statusBarInset,
+                    },
                 ]}
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
             >
-                {/* Hero section */}
-                <View style={styles.hero}>
-                    <Image
-                        source={require('../../../assets/SkillLynk_Logo.png')}
-                        style={styles.logoImage}
-                        resizeMode="contain"
-                    />
-                    <Text style={[styles.heading, { color: colors.foreground }]}>Welcome back</Text>
-                    <Text style={[styles.subheading, { color: colors.mutedForeground }]}>
-                        Sign in to your Skill Link account
+                <View style={styles.headerContent}>
+                    <Text style={styles.headerTitle}>Welcome back</Text>
+                    <Text style={styles.headerSubtitle}>
+                        Sign in to your Skil Lynk account
                     </Text>
                 </View>
+            </View>
 
-                {/* Form */}
-                <View style={styles.form}>
-                    <Input
-                        label="Email Address"
-                        placeholder="you@example.com"
-                        value={emailOrPhone}
-                        onChangeText={(t) => {
-                            setEmailOrPhone(t);
-                            clearError('emailOrPhone');
-                        }}
-                        error={errors.emailOrPhone}
-                        keyboardType="email-address"
-                        autoCapitalize="none"
-                        autoComplete="email"
-                        returnKeyType="next"
-                        leftIcon="mail"
-                    />
-
-                    <Input
-                        label="Password"
-                        placeholder="Your password"
-                        value={password}
-                        onChangeText={(t) => {
-                            setPassword(t);
-                            clearError('password');
-                        }}
-                        error={errors.password}
-                        isPassword
-                        returnKeyType="done"
-                        onSubmitEditing={handleLogin}
-                        leftIcon="lock"
-                    />
-
-                    {/* Remember me + Forgot password row */}
-                    <View style={styles.optionsRow}>
-                        <TouchableOpacity
-                            style={styles.rememberRow}
-                            onPress={() => setRememberMe(!rememberMe)}
-                            activeOpacity={0.7}
-                        >
-                            <View style={[
-                                styles.checkbox,
-                                { borderColor: colors.border },
-                                rememberMe && { backgroundColor: colors.headerBackground, borderColor: colors.headerBackground },
-                            ]}>
-                                {rememberMe && <Text style={styles.checkmark}>✓</Text>}
-                            </View>
-                            <Text style={[styles.rememberText, { color: colors.mutedForeground }]}>Remember me</Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity onPress={() => navigation.navigate('ForgotPassword')}>
-                            <Text style={[styles.forgotText, { color: colors.primary }]}>Forgot Password?</Text>
-                        </TouchableOpacity>
+            <KeyboardAvoidingView
+                style={[styles.contentPanel, { backgroundColor: colors.background }]}
+                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            >
+                <ScrollView
+                    style={styles.scroll}
+                    contentContainerStyle={[
+                        styles.scrollContent,
+                        { paddingBottom: Spacing['3xl'] + insets.bottom },
+                    ]}
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                    keyboardDismissMode="on-drag"
+                >
+                    <View style={styles.hero}>
+                        <Image
+                            source={require('../../../assets/SkillLynk_Logo.png')}
+                            style={styles.logoImage}
+                            resizeMode="contain"
+                        />
                     </View>
-                </View>
 
-                {/* Login button */}
-                <Button
-                    title="Login"
-                    onPress={handleLogin}
-                    loading={loading}
-                    style={styles.loginBtn}
-                />
+                    <View style={styles.form}>
+                            <Input
+                                label="Email or Phone"
+                                placeholder="you@example.com"
+                                value={emailOrPhone}
+                                onChangeText={(t) => {
+                                    setEmailOrPhone(t);
+                                    clearError('emailOrPhone');
+                                }}
+                                error={errors.emailOrPhone}
+                                keyboardType="email-address"
+                                autoCapitalize="none"
+                                autoComplete="email"
+                                returnKeyType="next"
+                                leftIcon="mail"
+                                editable={!loading}
+                            />
 
+                            <Input
+                                label="Password"
+                                placeholder="Your password"
+                                value={password}
+                                onChangeText={(t) => {
+                                    setPassword(t);
+                                    clearError('password');
+                                }}
+                                error={errors.password}
+                                isPassword
+                                returnKeyType="done"
+                                onSubmitEditing={handleLogin}
+                                leftIcon="lock"
+                                editable={!loading}
+                            />
 
-                {/* Sign up link */}
-                <View style={styles.signupRow}>
-                    <Text style={[styles.noAccountText, { color: colors.mutedForeground }]}>Don't have an account? </Text>
-                    <TouchableOpacity
-                        onPress={() => navigation.navigate('Signup', { role: 'freelancer' })}
-                    >
-                        <Text style={[styles.signupAction, { color: colors.primary }]}>Create Account</Text>
-                    </TouchableOpacity>
-                </View>
+                            <View style={styles.optionsRow}>
+                                <TouchableOpacity
+                                    style={styles.rememberRow}
+                                    onPress={() => setRememberMe(!rememberMe)}
+                                    activeOpacity={0.7}
+                                >
+                                    <View style={[
+                                        styles.checkbox,
+                                        { borderColor: colors.border },
+                                        rememberMe && { backgroundColor: colors.headerBackground, borderColor: colors.headerBackground },
+                                    ]}>
+                                        {rememberMe && <Text style={styles.checkmark}>✓</Text>}
+                                    </View>
+                                    <Text style={[styles.rememberText, { color: colors.mutedForeground }]}>Remember me</Text>
+                                </TouchableOpacity>
 
-                {/* Terms notice */}
-                <Text style={[styles.terms, { color: colors.mutedForeground }]}>
-                    By logging in, you agree to our{' '}
-                    <Text style={{ color: colors.primary }} onPress={() => navigation.navigate("Terms")}>Terms of Service</Text>
-                    {' '}and{' '}
-                    <Text style={{ color: colors.primary }} onPress={() => navigation.navigate("Terms")}>Privacy Policy</Text>
-                </Text>
-            </ScrollView>
-        </KeyboardAvoidingView>
+                                <TouchableOpacity onPress={() => navigation.navigate('ForgotPassword')}>
+                                    <Text style={[styles.forgotText, { color: colors.primary }]}>Forgot Password?</Text>
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+
+                        <Button
+                            title="Login"
+                            onPress={handleLogin}
+                            loading={loading}
+                            style={styles.loginBtn}
+                        />
+
+                        <View style={styles.signupRow}>
+                            <Text style={[styles.noAccountText, { color: colors.mutedForeground }]}>Don't have an account? </Text>
+                            <TouchableOpacity
+                                onPress={() => navigation.navigate('Signup', { role: 'freelancer' })}
+                                disabled={loading}
+                            >
+                                <Text style={[styles.signupAction, { color: colors.primary }]}>Create Account</Text>
+                            </TouchableOpacity>
+                        </View>
+
+                        <Text style={[styles.terms, { color: colors.mutedForeground }]}>
+                            By logging in, you agree to our{' '}
+                            <Text style={{ color: colors.primary }} onPress={() => navigation.navigate("Terms")}>Terms of Service</Text>
+                            {' '}and{' '}
+                            <Text style={{ color: colors.primary }} onPress={() => navigation.navigate("Terms")}>Privacy Policy</Text>
+                        </Text>
+                </ScrollView>
+            </KeyboardAvoidingView>
+        </View>
     );
 };
 
@@ -188,32 +252,62 @@ const styles = StyleSheet.create({
     container: {
         flex: 1,
     },
-    signupLink: {
-        fontSize: Typography.base,
-        fontWeight: Typography.semibold,
+    statusBarFill: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        zIndex: 10,
     },
-    scroll: { flex: 1 },
-    content: {
+    scroll: {
+        flex: 1,
+    },
+    scrollContent: {
+        flexGrow: 1,
         paddingHorizontal: Spacing.xl,
-        paddingBottom: Spacing['3xl'],
+        paddingTop: Spacing.xl,
+    },
+    headerSolid: {
+        width: '100%',
+        paddingBottom: Spacing.lg,
+    },
+    headerContent: {
+        alignItems: 'center',
+        paddingHorizontal: Spacing.xl,
+        paddingTop: Spacing.lg,
+    },
+    contentPanel: {
+        flex: 1,
+        borderTopLeftRadius: 30,
+        borderTopRightRadius: 30,
+        ...Platform.select({
+            ios: {
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: -2 },
+                shadowOpacity: 0.08,
+                shadowRadius: 6,
+            },
+            android: { elevation: 4 },
+        }),
     },
     hero: {
         alignItems: 'center',
-        paddingVertical: Spacing.xl,
-        marginBottom: Spacing.base,
+        marginBottom: Spacing.lg,
     },
     logoImage: {
         width: 160,
         height: 95,
-        marginBottom: Spacing.base,
     },
-    heading: {
+    headerTitle: {
         fontSize: Typography['3xl'],
         fontWeight: Typography.bold,
+        color: '#FFFFFF',
         marginBottom: Spacing.xs,
     },
-    subheading: {
+    headerSubtitle: {
         fontSize: Typography.base,
+        color: 'rgba(255,255,255,0.75)',
+        textAlign: 'center',
     },
     form: {
         gap: 0,

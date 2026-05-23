@@ -145,7 +145,7 @@ export function ShareBottomSheet({
     const handleNativeShare = async () => {
         try {
             await Share.share({
-                message: `Check out this post by ${postUserName} on Skill Link!\n\n"${postCaption}"\n\nskilllink://post/${postId}`,
+                message: `Check out this post by ${postUserName} on Skil Lynk!\n\n"${postCaption}"\n\nskilllink://post/${postId}`,
                 title: `${postUserName}'s Post`,
             });
         } catch (e) {

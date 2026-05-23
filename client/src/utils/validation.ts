@@ -27,19 +27,18 @@ export interface LoginErrors {
     password?: string;
 }
 
-export const validateLogin = (email: string, password: string): LoginErrors => {
+export const validateLogin = (emailOrPhone: string, password: string): LoginErrors => {
     const errors: LoginErrors = {};
+    const identifier = emailOrPhone.trim();
 
-    if (!email.trim()) {
-        errors.emailOrPhone = 'Email is required';
-    } else if (!isValidEmail(email)) {
-        errors.emailOrPhone = 'Invalid email format';
+    if (!identifier) {
+        errors.emailOrPhone = 'Email or phone is required';
+    } else if (!isValidEmailOrPhone(identifier)) {
+        errors.emailOrPhone = 'Enter a valid email or phone number';
     }
 
     if (!password) {
         errors.password = 'Password is required';
-    } else if (!isValidPassword(password)) {
-        errors.password = 'Invalid password format';
     }
 
     return errors;
