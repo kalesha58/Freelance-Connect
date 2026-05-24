@@ -15,7 +15,18 @@ function cloudinaryConfigured() {
 // @route   POST /api/upload
 // @access  Private
 // Uses memory storage + upload API so uploads work on Vercel serverless (streaming storage is unreliable).
-router.post('/', protect, upload.single('image'), async (req, res) => {
+router.post('/', protect, (req, res, next) => {
+  upload.single('image')(req, res, (err) => {
+    if (err) {
+      const message =
+        err.code === 'LIMIT_FILE_SIZE'
+          ? 'Image must be 10MB or smaller.'
+          : err.message || 'Upload failed';
+      return res.status(400).json({ message });
+    }
+    next();
+  });
+}, async (req, res) => {
   try {
     if (!req.file?.buffer) {
       return res.status(400).json({ message: 'No file uploaded' });

@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Loader2, Upload } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Image as ImageIcon, Loader2, Upload } from 'lucide-react';
 import Modal from './Modal';
 import api from '../utils/api';
 
@@ -23,11 +23,13 @@ const defaultForm = {
     userName: 'Skill Lynk',
 };
 
+const FILE_INPUT_ID = 'marketing-post-image-upload';
+
 const MarketingPostModal = ({ open, onClose, onSave, saving, initial }) => {
     const [form, setForm] = useState(defaultForm);
     const [imagePreview, setImagePreview] = useState(null);
     const [uploadingImage, setUploadingImage] = useState(false);
-    const fileInputRef = useRef(null);
+    const [uploadError, setUploadError] = useState('');
     const isEdit = !!initial?._id;
 
     useEffect(() => {
@@ -45,14 +47,22 @@ const MarketingPostModal = ({ open, onClose, onSave, saving, initial }) => {
                 userName: initial?.userName || 'Skill Lynk',
             });
             setImagePreview(initial?.imageUrl || null);
+            setUploadError('');
         }
     }, [open, initial]);
 
     const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
 
+    const openFilePicker = () => {
+        document.getElementById(FILE_INPUT_ID)?.click();
+    };
+
     const handleImageUpload = async (e) => {
         const file = e.target.files?.[0];
+        e.target.value = '';
         if (!file) return;
+
+        setUploadError('');
 
         const reader = new FileReader();
         reader.onloadend = () => setImagePreview(reader.result);
@@ -64,11 +74,17 @@ const MarketingPostModal = ({ open, onClose, onSave, saving, initial }) => {
 
         try {
             const response = await api.post('/api/upload', uploadData);
-            setField('imageUrl', response.data.url);
+            const url = response.data?.url;
+            if (!url) {
+                throw new Error('Upload succeeded but no image URL was returned.');
+            }
+            setField('imageUrl', url);
+            setImagePreview(url);
+            setUploadError('');
         } catch (err) {
-            console.error(err);
-            alert(`Upload failed: ${err.response?.data?.message || err.message}`);
-            setImagePreview(form.imageUrl || null);
+            console.error('Upload Error Details:', err.response?.data || err.message);
+            const message = err.response?.data?.message || err.message || 'Upload failed';
+            setUploadError(message);
         } finally {
             setUploadingImage(false);
         }
@@ -130,17 +146,18 @@ const MarketingPostModal = ({ open, onClose, onSave, saving, initial }) => {
                     />
                 </label>
 
-                <label style={{ ...labelStyle, marginTop: '1rem' }}>
-                    Image
-                    <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/*"
-                        onChange={handleImageUpload}
-                        style={{ display: 'none' }}
-                    />
+                <div style={{ marginTop: '1rem' }}>
+                    <span style={labelStyle}>Image</span>
                     <div
-                        onClick={() => fileInputRef.current?.click()}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                openFilePicker();
+                            }
+                        }}
+                        onClick={openFilePicker}
                         style={{
                             marginTop: '0.35rem',
                             border: '2px dashed var(--border)',
@@ -155,32 +172,73 @@ const MarketingPostModal = ({ open, onClose, onSave, saving, initial }) => {
                             alignItems: 'center',
                             justifyContent: 'center',
                             gap: '0.5rem',
+                            position: 'relative',
                         }}
                     >
-                        {uploadingImage ? (
+                        {imagePreview ? (
+                            <div style={{ position: 'relative', width: '100%' }}>
+                                <img
+                                    src={imagePreview}
+                                    alt="Preview"
+                                    style={{ maxHeight: '160px', maxWidth: '100%', borderRadius: '8px', objectFit: 'contain' }}
+                                />
+                                {uploadingImage && (
+                                    <div
+                                        style={{
+                                            position: 'absolute',
+                                            inset: 0,
+                                            backgroundColor: 'rgba(255,255,255,0.75)',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            borderRadius: '8px',
+                                        }}
+                                    >
+                                        <Loader2 size={28} className="animate-spin" color="var(--primary)" />
+                                    </div>
+                                )}
+                                <div style={{ marginTop: '0.5rem', fontSize: '0.75rem', color: 'var(--primary)', fontWeight: 600 }}>
+                                    Click to change image
+                                </div>
+                            </div>
+                        ) : uploadingImage ? (
                             <>
                                 <Loader2 size={24} className="animate-spin" />
                                 <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Uploading…</span>
                             </>
-                        ) : imagePreview ? (
-                            <img
-                                src={imagePreview}
-                                alt="Preview"
-                                style={{ maxHeight: '160px', maxWidth: '100%', borderRadius: '8px', objectFit: 'cover' }}
-                            />
                         ) : (
                             <>
-                                <Upload size={24} color="var(--text-muted)" />
+                                <div style={{ padding: '0.5rem', backgroundColor: 'white', borderRadius: '10px', color: 'var(--text-muted)' }}>
+                                    <ImageIcon size={20} />
+                                </div>
                                 <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Click to upload image</span>
+                                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>JPG, PNG or WEBP (max 10MB)</span>
                             </>
                         )}
+                        <input
+                            id={FILE_INPUT_ID}
+                            type="file"
+                            hidden
+                            accept="image/jpeg,image/jpg,image/png,image/webp"
+                            onChange={handleImageUpload}
+                        />
                     </div>
-                    {!form.imageUrl && !uploadingImage && (
+                    {uploadError ? (
+                        <span style={{ fontSize: '0.75rem', color: 'var(--danger)', marginTop: '0.35rem', display: 'block' }}>
+                            {uploadError}
+                        </span>
+                    ) : null}
+                    {!form.imageUrl && !uploadingImage && !uploadError ? (
                         <span style={{ fontSize: '0.75rem', color: 'var(--danger)', marginTop: '0.25rem', display: 'block' }}>
                             Image is required
                         </span>
-                    )}
-                </label>
+                    ) : null}
+                    {form.imageUrl && !uploadingImage ? (
+                        <span style={{ fontSize: '0.75rem', color: '#10b981', marginTop: '0.25rem', display: 'block' }}>
+                            Image uploaded successfully
+                        </span>
+                    ) : null}
+                </div>
 
                 <label style={{ ...labelStyle, marginTop: '1rem' }}>
                     WhatsApp number
