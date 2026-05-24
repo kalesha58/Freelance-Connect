@@ -17,6 +17,7 @@ import Feather from "react-native-vector-icons/Feather";
 import { useApp } from "@/context/AppContext";
 import { ThemeMode, useTheme } from "@/context/ThemeContext";
 import { useColors } from "@/hooks/useColors";
+import { BrowseHeaderIconButton, JobsBrowseChrome, JobsBrowseHeader } from "@/features/Jobs/components";
 
 /**
  * SettingsScreen provides account configuration and application preferences.
@@ -79,7 +80,10 @@ export default function SettingsScreen() {
         Linking.openURL(`mailto:${DELETION_EMAIL}?subject=${subject}`).catch(() => {});
     };
 
-    const topInsetOffset = Platform.OS === "ios" ? insets.top : 20;
+    const statusBarInset =
+        Platform.OS === "android"
+            ? Math.max(insets.top, StatusBar.currentHeight ?? 0)
+            : insets.top;
 
     const THEME_OPTIONS: { label: string; value: ThemeMode; icon: string; desc: string }[] = [
         { label: "Light", value: "light", icon: "sun", desc: "Always light" },
@@ -89,18 +93,39 @@ export default function SettingsScreen() {
 
     return (
         <View style={[styles.settingsRoot, { backgroundColor: colors.background }]}>
-            <StatusBar barStyle="light-content" backgroundColor={colors.headerBackground} />
-            <View style={[styles.settingsHeaderBar, { backgroundColor: colors.headerBackground, paddingTop: topInsetOffset + 6 }]}>
-                <TouchableOpacity
-                    onPress={() => navigation.goBack()}
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                    style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
-                >
-                    <Feather name="arrow-left" size={24} color="#fff" />
-                </TouchableOpacity>
-                <Text style={[styles.headerHeadingTitle, { color: '#fff' }]}>Settings</Text>
-                <View style={{ width: 40 }} />
-            </View>
+            <StatusBar
+                barStyle="light-content"
+                backgroundColor={Platform.OS === "android" ? "transparent" : colors.headerBackground}
+                translucent
+            />
+            {Platform.OS === "android" && statusBarInset > 0 ? (
+                <View
+                    pointerEvents="none"
+                    style={[
+                        styles.statusBarFill,
+                        {
+                            height: statusBarInset,
+                            backgroundColor: colors.headerBackground,
+                        },
+                    ]}
+                />
+            ) : null}
+
+            <JobsBrowseChrome
+                header={
+                    <JobsBrowseHeader
+                        paddingTop={statusBarInset}
+                        paddingBottom={14}
+                        title="Settings"
+                        subtitle="Preferences & account"
+                        leftAction={
+                            <BrowseHeaderIconButton onPress={() => navigation.goBack()} accessibilityLabel="Go back">
+                                <Feather name="arrow-left" size={20} color="#fff" />
+                            </BrowseHeaderIconButton>
+                        }
+                    />
+                }
+            />
 
             <ScrollView contentContainerStyle={[styles.settingsScrollPadding, { paddingBottom: 60 }]} showsVerticalScrollIndicator={false}>
                 {user && (
@@ -301,9 +326,13 @@ const SettingRow = ({
 
 const styles = StyleSheet.create({
     settingsRoot: { flex: 1 },
-    settingsHeaderBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 14 },
-    circularNavBtn: { width: 40, height: 40, borderRadius: 14, alignItems: "center", justifyContent: "center" },
-    headerHeadingTitle: { fontSize: 18, fontWeight: '700' },
+    statusBarFill: {
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        zIndex: 10,
+    },
     settingsScrollPadding: { padding: 16 },
     profileBriefCard: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16, borderRadius: 16, borderWidth: 1, marginBottom: 20 },
     bigAvatarCircle: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },

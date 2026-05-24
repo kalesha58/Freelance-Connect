@@ -10,6 +10,7 @@ import {
     TouchableOpacity,
     TouchableWithoutFeedback,
     View,
+    ActivityIndicator,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "react-native-vector-icons/Feather";
@@ -24,6 +25,7 @@ export interface OptionPickerSheetProps {
     onClose: () => void;
     searchable?: boolean;
     searchPlaceholder?: string;
+    loading?: boolean;
 }
 
 export function OptionPickerSheet({
@@ -35,6 +37,7 @@ export function OptionPickerSheet({
     onClose,
     searchable = false,
     searchPlaceholder = "Search…",
+    loading = false,
 }: OptionPickerSheetProps) {
     const colors = useColors();
     const insets = useSafeAreaInsets();
@@ -93,6 +96,7 @@ export function OptionPickerSheet({
                             onChangeText={setQuery}
                             autoCorrect={false}
                             clearButtonMode="while-editing"
+                            editable={!loading}
                         />
                         {query.length > 0 ? (
                             <TouchableOpacity onPress={() => setQuery("")} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -102,6 +106,12 @@ export function OptionPickerSheet({
                     </View>
                 ) : null}
 
+                {loading ? (
+                    <View style={[styles.loadingWrap, { maxHeight: listMaxHeight }]}>
+                        <ActivityIndicator size="large" color={colors.primary} />
+                        <Text style={[styles.loadingText, { color: colors.mutedForeground }]}>Loading options…</Text>
+                    </View>
+                ) : (
                 <FlatList
                     data={filtered}
                     keyExtractor={(item) => item}
@@ -141,6 +151,7 @@ export function OptionPickerSheet({
                         );
                     }}
                 />
+                )}
                 </View>
             </View>
         </Modal>
@@ -201,6 +212,17 @@ const styles = StyleSheet.create({
     },
     list: {
         flexGrow: 0,
+    },
+    loadingWrap: {
+        minHeight: 160,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 12,
+        paddingVertical: 32,
+    },
+    loadingText: {
+        fontSize: 14,
+        fontWeight: "500",
     },
     listEmpty: {
         paddingVertical: 24,

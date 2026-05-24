@@ -2,19 +2,19 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
     FlatList,
-    Platform,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";
 
 import { useColors } from "@/hooks/useColors";
 import { apiClient } from "@/utils/apiClient";
+import { BrowseScreenHeader } from "@/components/BrowseScreenHeader";
+import { BrowseHeaderIconButton } from "@/features/Jobs/components";
 
 interface RawReview {
     _id?: string;
@@ -49,7 +49,6 @@ const formatDate = (iso?: string) => {
  */
 export default function RatingsScreen() {
     const colors = useColors();
-    const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
 
     const [reviews, setReviews] = useState<RawReview[]>([]);
@@ -61,8 +60,6 @@ export default function RatingsScreen() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [error, setError] = useState<string | null>(null);
-
-    const topInsetOffset = Platform.OS === "ios" ? insets.top : 20;
 
     const load = useCallback(async () => {
         try {
@@ -127,16 +124,15 @@ export default function RatingsScreen() {
 
     return (
         <View style={[styles.ratingsRoot, { backgroundColor: colors.background }]}>
-            <View style={[styles.ratingsHeaderBar, { paddingTop: topInsetOffset + 6, borderBottomColor: colors.border }]}>
-                <TouchableOpacity
-                    style={[styles.circularNavBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
-                    onPress={() => navigation.goBack()}
-                >
-                    <Feather name="arrow-left" size={20} color={colors.foreground} />
-                </TouchableOpacity>
-                <Text style={[styles.headerHeadingTitle, { color: colors.foreground }]}>Ratings & Reviews</Text>
-                <View style={{ width: 40 }} />
-            </View>
+            <BrowseScreenHeader
+                title="Ratings & Reviews"
+                subtitle="Feedback from clients"
+                leftAction={
+                    <BrowseHeaderIconButton onPress={() => navigation.goBack()} accessibilityLabel="Go back">
+                        <Feather name="arrow-left" size={20} color="#fff" />
+                    </BrowseHeaderIconButton>
+                }
+            />
 
             {loading ? (
                 <View style={styles.loadingBlock}>
@@ -223,16 +219,6 @@ export default function RatingsScreen() {
 
 const styles = StyleSheet.create({
     ratingsRoot: { flex: 1 },
-    ratingsHeaderBar: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingHorizontal: 16,
-        paddingBottom: 14,
-        borderBottomWidth: 1,
-    },
-    circularNavBtn: { width: 40, height: 40, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: 1 },
-    headerHeadingTitle: { fontSize: 18, fontWeight: "700" },
     reviewsListArea: { padding: 16, gap: 12 },
     loadingBlock: { flex: 1, alignItems: "center", justifyContent: "center" },
     errorBanner: {

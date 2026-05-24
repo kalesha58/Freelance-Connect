@@ -5,7 +5,6 @@ import {
     StyleSheet,
     ScrollView,
     TouchableOpacity,
-    Alert,
     KeyboardAvoidingView,
     Platform,
     StatusBar,
@@ -23,6 +22,7 @@ import { validateSignup, SignupErrors } from '@/utils/validation';
 import { useApp } from '@/context/AppContext';
 import { useColors } from '@/hooks/useColors';
 import { getAuthErrorMessage } from '@/features/Auth/utils/authErrors';
+import { showAlert } from '@/components/AppFeedback';
 
 type Props = {
     navigation: NativeStackNavigationProp<RootStackParamList, 'Signup'>;
@@ -101,10 +101,10 @@ const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
             );
         } catch (error: unknown) {
             setLoading(false);
-            Alert.alert(
-                'Signup Failed',
-                getAuthErrorMessage(error, 'There was an error creating your account.'),
-            );
+            showAlert({
+                title: 'Signup Failed',
+                message: getAuthErrorMessage(error, 'There was an error creating your account.'),
+            });
         }
     };
 

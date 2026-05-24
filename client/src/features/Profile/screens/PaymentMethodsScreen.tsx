@@ -4,20 +4,19 @@ import {
     Alert,
     FlatList,
     Modal,
-    Platform,
-    StatusBar,
     StyleSheet,
     Text,
     TextInput,
     TouchableOpacity,
     View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 
 import { useColors } from "@/hooks/useColors";
 import { apiClient } from "@/utils/apiClient";
+import { BrowseScreenHeader } from "@/components/BrowseScreenHeader";
+import { BrowseHeaderIconButton } from "@/features/Jobs/components";
 
 type CardBrand = "visa" | "mastercard" | "amex" | "discover" | "rupay" | "other";
 
@@ -77,7 +76,6 @@ const yearNow = new Date().getFullYear();
 
 export default function PaymentMethodsScreen() {
     const colors = useColors();
-    const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
 
     const [methods, setMethods] = useState<PaymentMethod[]>([]);
@@ -90,8 +88,6 @@ export default function PaymentMethodsScreen() {
     const [expiry, setExpiry] = useState("");
     const [makeDefault, setMakeDefault] = useState(true);
     const [submitting, setSubmitting] = useState(false);
-
-    const topInsetOffset = Platform.OS === "ios" ? insets.top : 20;
 
     const load = useCallback(async () => {
         try {
@@ -264,16 +260,20 @@ export default function PaymentMethodsScreen() {
 
     return (
         <View style={[styles.root, { backgroundColor: colors.background }]}>
-            <StatusBar barStyle="light-content" backgroundColor={colors.headerBackground} />
-            <View style={[styles.headerBar, { backgroundColor: colors.headerBackground, paddingTop: topInsetOffset + 6 }]}>
-                <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.headerIconBtn}>
-                    <Feather name="arrow-left" size={24} color="#fff" />
-                </TouchableOpacity>
-                <Text style={styles.headerTitle}>Payment Methods</Text>
-                <TouchableOpacity onPress={() => setShowAddModal(true)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.headerIconBtn}>
-                    <Feather name="plus" size={22} color="#fff" />
-                </TouchableOpacity>
-            </View>
+            <BrowseScreenHeader
+                title="Payment Methods"
+                subtitle="Manage cards & billing"
+                leftAction={
+                    <BrowseHeaderIconButton onPress={() => navigation.goBack()} accessibilityLabel="Go back">
+                        <Feather name="arrow-left" size={20} color="#fff" />
+                    </BrowseHeaderIconButton>
+                }
+                rightActions={
+                    <BrowseHeaderIconButton onPress={() => setShowAddModal(true)} accessibilityLabel="Add payment method">
+                        <Feather name="plus" size={20} color="#fff" />
+                    </BrowseHeaderIconButton>
+                }
+            />
 
             {loading ? (
                 <View style={styles.loadingBlock}>
@@ -438,15 +438,6 @@ export default function PaymentMethodsScreen() {
 
 const styles = StyleSheet.create({
     root: { flex: 1 },
-    headerBar: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingHorizontal: 16,
-        paddingBottom: 14,
-    },
-    headerIconBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-    headerTitle: { color: "#fff", fontSize: 18, fontWeight: "700" },
 
     loadingBlock: { flex: 1, alignItems: "center", justifyContent: "center" },
 

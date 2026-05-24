@@ -28,6 +28,7 @@ import { apiClient } from "@/utils/apiClient";
 import { formatNumber } from "@/utils/formatters";
 import { normalizeHttpUrl } from "@/utils/urlHelpers";
 import { RootStackParamList } from "@/navigation/types";
+import { BrowseHeaderIconButton, JobsBrowseChrome, JobsBrowseHeader } from "@/features/Jobs/components";
 
 const { width } = Dimensions.get('window');
 
@@ -150,22 +151,53 @@ export default function UserProfileScreen() {
     const roleName = targetUser.role === "freelancer" ? "Freelancer" : "Hiring Partner";
     const canFollow = currentUser?.role === "freelancer";
 
+    const statusBarInset =
+        Platform.OS === "android"
+            ? Math.max(insets.top, StatusBar.currentHeight ?? 0)
+            : insets.top;
+
     return (
         <View style={[styles.container, { backgroundColor: colors.background }]}>
-            <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+            <StatusBar
+                barStyle="light-content"
+                backgroundColor={Platform.OS === "android" ? "transparent" : colors.headerBackground}
+                translucent
+            />
+            {Platform.OS === "android" && statusBarInset > 0 ? (
+                <View
+                    pointerEvents="none"
+                    style={[
+                        styles.statusBarFill,
+                        {
+                            height: statusBarInset,
+                            backgroundColor: colors.headerBackground,
+                        },
+                    ]}
+                />
+            ) : null}
 
-            {/* Premium Header */}
-            <View style={[styles.header, { backgroundColor: colors.headerBackground, paddingTop: insets.top + 10, paddingBottom: 15 }]}>
-                <View style={styles.headerContent}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={styles.headerBtn}>
-                        <Feather name="arrow-left" size={22} color="#fff" />
-                    </TouchableOpacity>
-                    <Text style={styles.headerTitle} numberOfLines={1}>{targetUser.name}</Text>
-                    <TouchableOpacity style={styles.headerBtn} onPress={handleMorePress}>
-                        <Feather name="more-horizontal" size={22} color="#fff" />
-                    </TouchableOpacity>
-                </View>
-            </View>
+            <JobsBrowseChrome
+                header={
+                    <JobsBrowseHeader
+                        paddingTop={statusBarInset}
+                        paddingBottom={14}
+                        title="Profile"
+                        subtitle={targetUser.name}
+                        leftAction={
+                            <BrowseHeaderIconButton onPress={() => navigation.goBack()} accessibilityLabel="Go back">
+                                <Feather name="arrow-left" size={20} color="#fff" />
+                            </BrowseHeaderIconButton>
+                        }
+                        rightActions={
+                            !isOwnProfile ? (
+                                <BrowseHeaderIconButton onPress={handleMorePress} accessibilityLabel="More options">
+                                    <Feather name="more-horizontal" size={20} color="#fff" />
+                                </BrowseHeaderIconButton>
+                            ) : undefined
+                        }
+                    />
+                }
+            />
 
             <ScrollView
                 showsVerticalScrollIndicator={false}
@@ -343,10 +375,13 @@ export default function UserProfileScreen() {
 const styles = StyleSheet.create({
     container: { flex: 1 },
     centered: { flex: 1, justifyContent: "center", alignItems: "center" },
-    header: { paddingBottom: 15 },
-    headerContent: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 },
-    headerBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-    headerTitle: { fontSize: 18, fontWeight: "700", color: "#fff", flex: 1, textAlign: "center", marginHorizontal: 10 },
+    statusBarFill: {
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        zIndex: 10,
+    },
     profileInfo: { padding: 20, borderBottomWidth: 1 },
     topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
     avatarBorder: { width: 84, height: 84, borderRadius: 42, borderWidth: 2, padding: 3, alignItems: "center", justifyContent: "center" },

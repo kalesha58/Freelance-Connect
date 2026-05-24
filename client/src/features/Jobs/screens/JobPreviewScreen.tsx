@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 import {
+    ActivityIndicator,
+    Image,
     Platform,
     ScrollView,
     StyleSheet,
@@ -9,57 +11,86 @@ import {
     Alert,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
+import { useNavigation, useRoute, RouteProp, CommonActions } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 
 import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
+import { buildJobPayload, type CreateJobForm } from "@/utils/jobValidation";
+import { toast } from "@/components/AppFeedback";
 
-/**
- * Type for Job Preview route parameters.
- */
-type JobPreviewRouteProp = RouteProp<{ JobPreview: { title: string; description: string; budget: string; budgetType: string; deadline: string; category: string; location: string; isRemote: boolean } }, 'JobPreview'>;
+type JobPreviewParams = {
+    title: string;
+    description: string;
+    budget: string;
+    budgetType: string;
+    deadline: string;
+    category: string;
+    location: string;
+    isRemote: boolean;
+    skills?: string[];
+    deadlineLabel?: string;
+};
 
-/**
- * JobPreviewScreen gives requesters a final look at their posting.
- * Highlights key details before the post is broadcast to the freelancer community.
- */
+type JobPreviewRouteProp = RouteProp<{ JobPreview: JobPreviewParams }, "JobPreview">;
+
 export default function JobPreviewScreen() {
     const colors = useColors();
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
     const route = useRoute<JobPreviewRouteProp>();
+    const { user, addJob } = useApp();
 
-    const { title, description, budget, budgetType, deadline, category, location, isRemote } = route.params || {
-        title: "Project Title", description: "Project Description", budget: "0", budgetType: "fixed", deadline: "Flexible", category: "General", location: "Remote", isRemote: true
+    const params = route.params || {
+        title: "",
+        description: "",
+        budget: "0",
+        budgetType: "fixed",
+        deadline: "",
+        category: "General",
+        location: "Remote",
+        isRemote: true,
+        skills: [],
     };
 
-    const { addJob } = useApp();
+    const { title, description, budget, budgetType, deadline, category, location, isRemote, skills } = params;
 
     const [isPosting, setIsPosting] = useState(false);
     const topInsetOffset = Platform.OS === "ios" ? insets.top : 20;
 
     const handlePost = async () => {
+        if (isPosting) return;
         setIsPosting(true);
         try {
-            await addJob({
+            const form: CreateJobForm = {
                 title,
                 description,
                 budget,
-                budgetType,
-                deadline,
+                budgetType: budgetType as "fixed" | "hourly",
                 category,
                 location,
-                isRemote
-            });
+                deadline,
+                skills: Array.isArray(skills) ? skills.join(", ") : "",
+            };
+            const payload = buildJobPayload(form);
+            await addJob(payload);
+            toast.success("Job posted successfully!");
+            navigation.dispatch(
+                CommonActions.reset({
+                    index: 0,
+                    routes: [{ name: "Main", params: { screen: "Jobs" } }],
+                })
+            );
+        } catch (error: unknown) {
+            const msg = error instanceof Error ? error.message : "Posting job failed";
+            Alert.alert("Error", msg);
+        } finally {
             setIsPosting(false);
-            // Navigate back to the main Jobs screen (Home)
-            navigation.navigate("Main", { screen: "Jobs" });
-        } catch (error: any) {
-            setIsPosting(false);
-            Alert.alert("Error", "Posting job failed: " + error.message);
         }
     };
+
+    const displayDeadline = params.deadlineLabel || deadline || "Flexible";
+    const skillList = Array.isArray(skills) ? skills : [];
 
     return (
         <View style={[styles.previewRootView, { backgroundColor: colors.background }]}>
@@ -72,31 +103,27 @@ export default function JobPreviewScreen() {
                     <Feather name="edit-2" size={20} color={colors.primary} />
                 </TouchableOpacity>
             </View>
- 
+
             <ScrollView contentContainerStyle={[styles.previewContentArea, { paddingBottom: 120 }]} showsVerticalScrollIndicator={false}>
-                {/* Visual Step Indicator (Premium Touch) */}
                 <View style={styles.stepperContainer}>
-                    {[1, 2, 3].map(i => {
-                        const isCompleted = i < 2; // Step 1 is done
+                    {[1, 2, 3].map((i) => {
+                        const isCompleted = i < 2;
                         const isActive = i === 2;
                         return (
                             <React.Fragment key={i}>
-                                <View style={[
-                                    styles.stepCircle,
-                                    {
-                                        backgroundColor: isActive || isCompleted ? colors.headerBackground : colors.background,
-                                        borderColor: isActive || isCompleted ? colors.headerBackground : colors.border,
-                                        borderWidth: 2
-                                    }
-                                ]}>
+                                <View
+                                    style={[
+                                        styles.stepCircle,
+                                        {
+                                            backgroundColor: isActive || isCompleted ? colors.headerBackground : colors.background,
+                                            borderColor: isActive || isCompleted ? colors.headerBackground : colors.border,
+                                            borderWidth: 2,
+                                        },
+                                    ]}
+                                >
                                     <Text style={[styles.stepNum, { color: isActive || isCompleted ? "#fff" : colors.mutedForeground }]}>{i}</Text>
                                 </View>
-                                {i < 3 && (
-                                    <View style={[
-                                        styles.stepLine,
-                                        { backgroundColor: i < 2 ? colors.headerBackground : colors.border }
-                                    ]} />
-                                )}
+                                {i < 3 && <View style={[styles.stepLine, { backgroundColor: i < 2 ? colors.headerBackground : colors.border }]} />}
                             </React.Fragment>
                         );
                     })}
@@ -117,62 +144,64 @@ export default function JobPreviewScreen() {
                         {[
                             { icon: "wallet" as const, label: "Budget", value: budget ? `₹${budget}${budgetType === "hourly" ? "/hr" : ""}` : "Not set", color: colors.primary },
                             { icon: "map-pin" as const, label: "Location", value: location || "Remote", color: colors.purpleAccent },
-                            { icon: "calendar" as const, label: "Deadline", value: deadline || "Flexible", color: colors.warning },
-                        ].map(item => (
+                            { icon: "calendar" as const, label: "Deadline", value: displayDeadline, color: colors.warning },
+                        ].map((item) => (
                             <View key={item.label} style={[styles.metricDisplayCell, { backgroundColor: colors.muted }]}>
                                 <View style={[styles.metricIconSurface, { backgroundColor: item.color + "18" }]}>
                                     <Feather name={item.icon as any} size={14} color={item.color} />
                                 </View>
                                 <Text style={[styles.metricLabelCopy, { color: colors.mutedForeground }]}>{item.label}</Text>
-                                <Text style={[styles.metricValueCopy, { color: colors.foreground }]}>{item.value}</Text>
+                                <Text style={[styles.metricValueCopy, { color: colors.foreground }]} numberOfLines={2}>{item.value}</Text>
                             </View>
                         ))}
                     </View>
+
+                    {skillList.length > 0 ? (
+                        <>
+                            <Text style={[styles.descriptionHeaderLabel, { color: colors.foreground }]}>Required Skills</Text>
+                            <View style={styles.skillsRow}>
+                                {skillList.map((skill) => (
+                                    <View key={skill} style={[styles.skillChip, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                                        <Text style={[styles.skillChipText, { color: colors.foreground }]}>{skill}</Text>
+                                    </View>
+                                ))}
+                            </View>
+                        </>
+                    ) : null}
 
                     <Text style={[styles.descriptionHeaderLabel, { color: colors.foreground }]}>Description</Text>
                     <Text style={[styles.descriptionBodyContext, { color: colors.mutedForeground }]}>{description || "No description provided."}</Text>
 
                     <View style={[styles.authorAttributionRow, { borderTopColor: colors.border }]}>
-                        <View style={[styles.authorAvatarSurface, { backgroundColor: colors.navyMid }]}>
-                            <Text style={styles.authorAvatarInitials}>Y</Text>
-                        </View>
+                        {user?.avatar ? (
+                            <Image source={{ uri: user.avatar }} style={styles.authorAvatarImg} />
+                        ) : (
+                            <View style={[styles.authorAvatarSurface, { backgroundColor: colors.headerBackground }]}>
+                                <Text style={styles.authorAvatarInitials}>{(user?.name || "U").charAt(0)}</Text>
+                            </View>
+                        )}
                         <View>
                             <Text style={[styles.authorRoleLabel, { color: colors.mutedForeground }]}>Posted by</Text>
-                            <Text style={[styles.authorNameHeading, { color: colors.foreground }]}>Your Company</Text>
+                            <Text style={[styles.authorNameHeading, { color: colors.foreground }]}>{user?.name || "You"}</Text>
                         </View>
                     </View>
                 </View>
-
-                <View style={[styles.readinessChecklistCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                    <Text style={[styles.checklistHeadingLabel, { color: colors.foreground }]}>Pre-publish checklist</Text>
-                    {[
-                        { label: "Job title is clear", done: !!title },
-                        { label: "Description is detailed", done: (description?.length ?? 0) > 50 },
-                        { label: "Budget is set", done: !!budget },
-                        { label: "Deadline is specified", done: !!deadline },
-                    ].map(item => (
-                        <View key={item.label} style={styles.checklistRowItem}>
-                            <Feather
-                                name={item.done ? "check-circle" : "circle"}
-                                size={16}
-                                color={item.done ? colors.success : colors.border}
-                            />
-                            <Text style={[styles.checklistItemText, { color: item.done ? colors.foreground : colors.mutedForeground }]}>
-                                {item.label}
-                            </Text>
-                        </View>
-                    ))}
-                </View>
             </ScrollView>
 
-            <View style={[styles.bottomConversionActionArea, {
-                backgroundColor: colors.card,
-                borderTopColor: colors.border,
-                paddingBottom: Platform.OS === "ios" ? insets.bottom + 10 : 24,
-            }]}>
+            <View
+                style={[
+                    styles.bottomConversionActionArea,
+                    {
+                        backgroundColor: colors.card,
+                        borderTopColor: colors.border,
+                        paddingBottom: Platform.OS === "ios" ? insets.bottom + 10 : 24,
+                    },
+                ]}
+            >
                 <TouchableOpacity
                     style={[styles.secondaryEditActionBtn, { borderColor: colors.border }]}
                     onPress={() => navigation.goBack()}
+                    disabled={isPosting}
                 >
                     <Feather name="edit-2" size={16} color={colors.foreground} />
                     <Text style={[styles.secondaryEditLabel, { color: colors.foreground }]}>Edit</Text>
@@ -183,8 +212,14 @@ export default function JobPreviewScreen() {
                     disabled={isPosting}
                     activeOpacity={0.85}
                 >
-                    <Feather name="send" size={16} color={colors.onButtonPrimary} />
-                    <Text style={[styles.primaryPostActionLabel, { color: colors.onButtonPrimary }]}>{isPosting ? "Publishing..." : "Post Job"}</Text>
+                    {isPosting ? (
+                        <ActivityIndicator color={colors.onButtonPrimary} size="small" />
+                    ) : (
+                        <>
+                            <Feather name="send" size={16} color={colors.onButtonPrimary} />
+                            <Text style={[styles.primaryPostActionLabel, { color: colors.onButtonPrimary }]}>Post Job</Text>
+                        </>
+                    )}
                 </TouchableOpacity>
             </View>
         </View>
@@ -194,37 +229,37 @@ export default function JobPreviewScreen() {
 const styles = StyleSheet.create({
     previewRootView: { flex: 1 },
     previewHeaderBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1 },
-    previewHeaderTextLabel: { fontSize: 16, fontWeight: '700' },
+    previewHeaderTextLabel: { fontSize: 16, fontWeight: "700" },
     previewContentArea: { padding: 16 },
     feedbackBannerRow: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: 12, borderWidth: 1, marginBottom: 16 },
-    feedbackBannerCopy: { flex: 1, fontSize: 13, fontWeight: '500' },
+    feedbackBannerCopy: { flex: 1, fontSize: 13, fontWeight: "500" },
     simulationJobCard: { borderRadius: 20, padding: 20, borderWidth: 1, marginBottom: 14, shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.06, shadowRadius: 12, elevation: 4 },
     projectTypeBadge: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, alignSelf: "flex-start", marginBottom: 10 },
-    projectTypeLabel: { fontSize: 11, fontWeight: '600' },
-    previewJobTitle: { fontSize: 20, fontWeight: '700', lineHeight: 28, marginBottom: 14 },
+    projectTypeLabel: { fontSize: 11, fontWeight: "600" },
+    previewJobTitle: { fontSize: 20, fontWeight: "700", lineHeight: 28, marginBottom: 14 },
     metricsSummaryGrid: { flexDirection: "row", gap: 10, marginBottom: 16 },
     metricDisplayCell: { flex: 1, borderRadius: 12, padding: 12, gap: 4 },
     metricIconSurface: { width: 30, height: 30, borderRadius: 8, alignItems: "center", justifyContent: "center", marginBottom: 2 },
-    metricLabelCopy: { fontSize: 10, fontWeight: '400' },
-    metricValueCopy: { fontSize: 13, fontWeight: '700' },
-    descriptionHeaderLabel: { fontSize: 15, fontWeight: '700', marginBottom: 8 },
-    descriptionBodyContext: { fontSize: 14, fontWeight: '400', lineHeight: 22, marginBottom: 16 },
+    metricLabelCopy: { fontSize: 10, fontWeight: "400" },
+    metricValueCopy: { fontSize: 13, fontWeight: "700" },
+    descriptionHeaderLabel: { fontSize: 15, fontWeight: "700", marginBottom: 8, marginTop: 4 },
+    descriptionBodyContext: { fontSize: 14, fontWeight: "400", lineHeight: 22, marginBottom: 16 },
+    skillsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
+    skillChip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, borderWidth: 1 },
+    skillChipText: { fontSize: 12, fontWeight: "600" },
     authorAttributionRow: { flexDirection: "row", alignItems: "center", gap: 10, borderTopWidth: 1, paddingTop: 14 },
     authorAvatarSurface: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
-    authorAvatarInitials: { color: "#fff", fontSize: 15, fontWeight: '700' },
-    authorRoleLabel: { fontSize: 11, fontWeight: '400' },
-    authorNameHeading: { fontSize: 13, fontWeight: '600' },
-    readinessChecklistCard: { borderRadius: 16, padding: 16, borderWidth: 1, gap: 12 },
-    checklistHeadingLabel: { fontSize: 15, fontWeight: '700', marginBottom: 4 },
-    checklistRowItem: { flexDirection: "row", alignItems: "center", gap: 10 },
-    checklistItemText: { fontSize: 13, fontWeight: '500' },
+    authorAvatarImg: { width: 36, height: 36, borderRadius: 18 },
+    authorAvatarInitials: { color: "#fff", fontSize: 15, fontWeight: "700" },
+    authorRoleLabel: { fontSize: 11, fontWeight: "400" },
+    authorNameHeading: { fontSize: 13, fontWeight: "600" },
     bottomConversionActionArea: { flexDirection: "row", padding: 16, gap: 12, borderTopWidth: 1, position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 10 },
     secondaryEditActionBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 1.5, borderRadius: 14, paddingVertical: 14 },
-    secondaryEditLabel: { fontSize: 15, fontWeight: '600' },
+    secondaryEditLabel: { fontSize: 15, fontWeight: "600" },
     primaryPostActionBtn: { flex: 2, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 14, paddingVertical: 14 },
-    primaryPostActionLabel: { fontSize: 15, fontWeight: '700' },
+    primaryPostActionLabel: { fontSize: 15, fontWeight: "700" },
     stepperContainer: { flexDirection: "row", alignItems: "center", justifyContent: "center", marginBottom: 24 },
     stepCircle: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
-    stepNum: { fontSize: 13, fontWeight: '700' },
+    stepNum: { fontSize: 13, fontWeight: "700" },
     stepLine: { width: 40, height: 2, marginHorizontal: 4 },
 });

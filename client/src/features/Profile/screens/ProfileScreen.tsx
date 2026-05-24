@@ -33,6 +33,7 @@ import { uploadImage, apiClient } from "@/utils/apiClient";
 import { formatNumber, formatCurrency } from "@/utils/formatters";
 import { normalizeHttpUrl } from "@/utils/urlHelpers";
 import { openPdfViewer } from "@/navigation/openPdfViewer";
+import { BrowseHeaderIconButton, JobsBrowseChrome, JobsBrowseHeader } from "@/features/Jobs/components";
 
 const { width } = Dimensions.get('window');
 
@@ -161,7 +162,11 @@ export default function ProfileScreen() {
         console.log(`Deleting ${postId}`);
     };
 
-    const topInsetOffset = Platform.OS === "ios" ? insets.top : 20;
+    const statusBarInset =
+        Platform.OS === "android"
+            ? Math.max(insets.top, StatusBar.currentHeight ?? 0)
+            : insets.top;
+    const isHiringRole = user?.role === "hiring" || user?.role === "requester";
 
     if (!user) {
         return (
@@ -183,44 +188,65 @@ export default function ProfileScreen() {
 
     return (
         <View style={[styles.mainContainer, { backgroundColor: colors.background }]}>
-            <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+            <StatusBar
+                barStyle="light-content"
+                backgroundColor={Platform.OS === "android" ? "transparent" : colors.headerBackground}
+                translucent
+            />
+            {Platform.OS === "android" && statusBarInset > 0 ? (
+                <View
+                    pointerEvents="none"
+                    style={[
+                        styles.statusBarFill,
+                        {
+                            height: statusBarInset,
+                            backgroundColor: colors.headerBackground,
+                        },
+                    ]}
+                />
+            ) : null}
 
-            {/* Minimal Brand Header */}
-            <View style={[styles.headerSolid, { backgroundColor: colors.headerBackground, paddingTop: topInsetOffset + 8, paddingBottom: 15 }]}>
-                <View style={styles.headerContent}>
-                    {(!isOwnProfile || navigation.canGoBack()) && (
-                        <TouchableOpacity
-                            style={[styles.headerActionBtn, { marginRight: 12 }]}
-                            onPress={() => navigation.goBack()}
-                        >
-                            <Feather name="arrow-left" size={20} color="#fff" />
-                        </TouchableOpacity>
-                    )}
-                    <View style={styles.headerTitleGroup}>
-                        <Text style={[styles.screenHeading, { color: '#fff' }]} numberOfLines={1}>
-                            {user?.name || (loading ? "Loading..." : "Profile")}
-                        </Text>
-                    </View>
-                    <View style={styles.headerActionGroup}>
-                        {isOwnProfile ? (
-                            <TouchableOpacity
-                                style={[styles.headerActionBtn]}
-                                onPress={() => navigation.navigate("Settings")}
-                            >
-                                <Feather name="settings" size={20} color="#fff" />
-                            </TouchableOpacity>
-                        ) : (
-                            <TouchableOpacity
-                                style={[styles.headerActionBtn]}
-                                onPress={() => navigation.navigate("Messages")}
-                            >
-                                <Feather name="message-circle" size={20} color="#fff" />
-                            </TouchableOpacity>
-
-                        )}
-                    </View>
-                </View>
-            </View>
+            <JobsBrowseChrome
+                header={
+                    <JobsBrowseHeader
+                        paddingTop={statusBarInset}
+                        paddingBottom={14}
+                        title="Profile"
+                        subtitle={
+                            isHiringRole
+                                ? "Manage your hiring presence"
+                                : "Your professional identity"
+                        }
+                        leftAction={
+                            !isOwnProfile || navigation.canGoBack() ? (
+                                <BrowseHeaderIconButton
+                                    onPress={() => navigation.goBack()}
+                                    accessibilityLabel="Go back"
+                                >
+                                    <Feather name="arrow-left" size={20} color="#fff" />
+                                </BrowseHeaderIconButton>
+                            ) : undefined
+                        }
+                        rightActions={
+                            isOwnProfile ? (
+                                <BrowseHeaderIconButton
+                                    onPress={() => navigation.navigate("Settings")}
+                                    accessibilityLabel="Settings"
+                                >
+                                    <Feather name="settings" size={20} color="#fff" />
+                                </BrowseHeaderIconButton>
+                            ) : (
+                                <BrowseHeaderIconButton
+                                    onPress={() => navigation.navigate("Messages")}
+                                    accessibilityLabel="Messages"
+                                >
+                                    <Feather name="message-circle" size={20} color="#fff" />
+                                </BrowseHeaderIconButton>
+                            )
+                        }
+                    />
+                }
+            />
 
             <ScrollView
                 style={styles.mainView}
@@ -605,27 +631,14 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
     mainContainer: { flex: 1 },
     mainView: { flex: 1 },
+    statusBarFill: {
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        zIndex: 10,
+    },
     scrollContentLayout: { paddingHorizontal: 16, paddingBottom: 120, paddingTop: 16 },
-    headerSolid: {
-        width: '100%',
-    },
-    headerContent: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingHorizontal: 16,
-    },
-    headerTitleGroup: { flex: 1, paddingRight: 10 },
-    screenHeading: { fontSize: 22, fontWeight: '800', letterSpacing: -0.5 },
-    screenSubtitle: { fontSize: 13, fontWeight: '500', marginBottom: 2 },
-    headerActionGroup: { flexDirection: "row", gap: 10, alignItems: 'center' },
-    headerActionBtn: {
-        width: 42,
-        height: 42,
-        borderRadius: 12,
-        alignItems: "center",
-        justifyContent: "center",
-    },
     emptyView: { flex: 1, alignItems: "center", justifyContent: "center", gap: 20 },
     loginPrompt: { fontSize: 18, fontWeight: '600' },
     loginBtn: { paddingHorizontal: 36, paddingVertical: 14, borderRadius: 16 },

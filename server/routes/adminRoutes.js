@@ -38,6 +38,12 @@ const {
     deleteConversation,
     deleteMessage,
 } = require('../controllers/adminChatController');
+const {
+    listProfileOptions,
+    createProfileOption,
+    updateProfileOption,
+    deleteProfileOption,
+} = require('../controllers/profileOptionController');
 const { adminProtect } = require('../middleware/adminAuth');
 
 // Public route: Admin login
@@ -78,6 +84,11 @@ router.put('/referrals/:id/reject', adminProtect, rejectReferralReward);
 router.get('/referral-config', adminProtect, getReferralConfig);
 router.put('/referral-config', adminProtect, updateReferralConfig);
 router.get('/top-referrers', adminProtect, getTopReferrers);
+
+router.get('/profile-options', adminProtect, listProfileOptions);
+router.post('/profile-options', adminProtect, createProfileOption);
+router.put('/profile-options/:id', adminProtect, updateProfileOption);
+router.delete('/profile-options/:id', adminProtect, deleteProfileOption);
 
 router.get('/chat/conversations', adminProtect, listConversations);
 router.get('/chat/conversations/:id/messages', adminProtect, getConversationMessages);

@@ -19,8 +19,19 @@ export type RootStackParamList = {
     JobDetail: { id: string };
     CreateJob: undefined;
     MyJobs: undefined;
-    JobPreview: { title: string; description: string; budget: string; budgetType: string; deadline: string; category: string; location: string; isRemote: boolean };
-    Applicants: { jobId: string };
+    JobPreview: {
+        title: string;
+        description: string;
+        budget: string;
+        budgetType: string;
+        deadline: string;
+        category: string;
+        location: string;
+        isRemote: boolean;
+        skills?: string[];
+        deadlineLabel?: string;
+    };
+    Applicants: { jobId: string; jobTitle: string };
     HireConfirm: { applicantId: string; jobId: string };
     FreelancerProfile: { id: string };
     Search: undefined;

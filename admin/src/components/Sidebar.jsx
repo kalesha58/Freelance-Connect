@@ -15,7 +15,8 @@ import {
     PanelLeftClose,
     PanelLeft,
     Flag,
-    Gift
+    Gift,
+    List
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 
@@ -26,6 +27,7 @@ const navItems = [
     { name: 'Community Posts', icon: MessageSquare,    path: '/posts',    color: '#f59e0b', description: 'Feed & moderation' },
     { name: 'Moderation',      icon: Flag,             path: '/moderation', color: '#ef4444', description: 'Content review' },
     { name: 'Referrals',       icon: Gift,             path: '/referrals', color: '#a855f7', description: 'Invites & rewards' },
+    { name: 'Profile Options', icon: List,             path: '/profile-options', color: '#6366f1', description: 'Complete profile dropdowns' },
     { name: 'System Settings', icon: Settings,         path: '/settings', color: '#a78bfa', description: 'Config & preferences' },
 ];
 

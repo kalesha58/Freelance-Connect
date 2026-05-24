@@ -8,6 +8,54 @@ const { trackReferralEvent } = require('../utils/referralService');
 const { completeHire, rejectApplication, HireError } = require('../utils/hireService');
 const { parseLimit, buildCursorFilter } = require('../utils/pagination');
 
+const HIRING_ROLES = new Set(['hiring', 'requester']);
+
+function parseDeadlineField(deadline, deadlineLabel) {
+    if (deadline) {
+        const d = new Date(deadline);
+        if (!Number.isNaN(d.getTime())) {
+            return { deadline: d, deadlineLabel: deadlineLabel || '' };
+        }
+    }
+    return { deadline: undefined, deadlineLabel: deadlineLabel || '' };
+}
+
+function validateCreateJobBody(body) {
+    const title = String(body.title || '').trim();
+    const description = String(body.description || '').trim();
+    const budget = String(body.budget || '').trim();
+    const category = String(body.category || '').trim();
+    const location = String(body.location || '').trim();
+
+    if (title.length < 5) return 'Title must be at least 5 characters';
+    if (title.length > 120) return 'Title must be 120 characters or less';
+    if (description.length < 20) return 'Description must be at least 20 characters';
+    if (description.length > 1000) return 'Description must be 1000 characters or less';
+    if (!category) return 'Category is required';
+    if (!location) return 'Location is required';
+
+    const budgetNum = Number(budget.replace(/[,₹\s]/g, ''));
+    if (!Number.isFinite(budgetNum) || budgetNum <= 0) return 'Budget must be a positive number';
+
+    if (body.budgetType && !['fixed', 'hourly'].includes(body.budgetType)) {
+        return 'Invalid budget type';
+    }
+
+    return null;
+}
+
+function normalizeSkills(skills) {
+    if (!skills) return [];
+    if (Array.isArray(skills)) {
+        return skills.map((s) => String(s).trim()).filter(Boolean).slice(0, 20);
+    }
+    return String(skills)
+        .split(/[,;\n]/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 20);
+}
+
 // @desc    Get jobs (paginated)
 // @route   GET /api/jobs?limit=20&cursor=<ISO date>&search=&category=
 // @access  Public
@@ -27,6 +75,11 @@ router.get('/', optionalAuth, async (req, res) => {
 
         if (category && category !== 'All') {
             query.category = category;
+        }
+
+        // Freelancer browse: open jobs only (hiring partners see all in my/postings)
+        if (!req.user || req.user.role === 'freelancer') {
+            query.status = { $ne: 'closed' };
         }
 
         if (req.user?._id) {
@@ -114,23 +167,47 @@ router.get('/my/hires', protect, async (req, res) => {
 // @route   POST /api/jobs
 // @access  Private (Hiring role)
 router.post('/', protect, async (req, res) => {
-    const { title, budget, budgetType, location, deadline, description, skills, category, isRemote } = req.body;
+    if (!HIRING_ROLES.has(req.user.role)) {
+        return res.status(403).json({ message: 'Only hiring partners can post jobs' });
+    }
+
+    const validationError = validateCreateJobBody(req.body);
+    if (validationError) {
+        return res.status(400).json({ message: validationError });
+    }
+
+    const {
+        title,
+        budget,
+        budgetType,
+        location,
+        deadline,
+        deadlineLabel,
+        description,
+        skills,
+        category,
+        isRemote,
+    } = req.body;
+
+    const { deadline: parsedDeadline, deadlineLabel: parsedLabel } = parseDeadlineField(deadline, deadlineLabel);
+    const budgetClean = String(budget).replace(/[,₹\s]/g, '');
 
     try {
         const job = await Job.create({
-            title,
-            budget,
-            budgetType,
-            location,
-            deadline,
-            description,
-            skills,
-            category,
-            isRemote,
+            title: String(title).trim(),
+            budget: budgetClean,
+            budgetType: budgetType || 'fixed',
+            location: String(location).trim(),
+            ...(parsedDeadline ? { deadline: parsedDeadline } : {}),
+            deadlineLabel: parsedLabel || '',
+            description: String(description).trim(),
+            skills: normalizeSkills(skills),
+            category: String(category).trim(),
+            isRemote: !!isRemote,
             clientId: req.user._id,
             clientName: req.user.name,
-            clientAvatar: req.user.avatar,
-            clientRating: req.user.rating || 0
+            clientAvatar: req.user.avatar || req.user.profilePic,
+            clientRating: req.user.rating || 0,
         });
 
         trackReferralEvent({ userId: req.user._id, milestone: 'firstJobPosted' }).catch(() => {});
@@ -213,9 +290,29 @@ router.delete('/:id', protect, async (req, res) => {
 router.post('/:id/apply', protect, async (req, res) => {
     const { coverLetter } = req.body;
 
+    if (req.user.role !== 'freelancer') {
+        return res.status(403).json({ message: 'Only freelancers can apply to jobs' });
+    }
+
+    const letter = String(coverLetter || '').trim();
+    if (letter.length < 10) {
+        return res.status(400).json({ message: 'Cover letter must be at least 10 characters' });
+    }
+    if (letter.length > 500) {
+        return res.status(400).json({ message: 'Cover letter must be 500 characters or less' });
+    }
+
     try {
         const job = await Job.findById(req.params.id);
         if (!job) return res.status(404).json({ message: 'Job not found' });
+
+        if (job.status === 'closed') {
+            return res.status(409).json({ message: 'This job is no longer accepting applications' });
+        }
+
+        if (job.clientId.toString() === req.user._id.toString()) {
+            return res.status(400).json({ message: 'You cannot apply to your own job' });
+        }
 
         const alreadyApplied = await Application.findOne({
             jobId: req.params.id,
@@ -231,10 +328,9 @@ router.post('/:id/apply', protect, async (req, res) => {
             applicantId: req.user._id,
             applicantName: req.user.name,
             applicantAvatar: req.user.avatar,
-            coverLetter
+            coverLetter: letter,
         });
 
-        // Update job applicant count
         job.applicants = (job.applicants || 0) + 1;
         await job.save();
 

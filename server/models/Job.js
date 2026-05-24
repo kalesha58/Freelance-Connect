@@ -6,6 +6,7 @@ const jobSchema = new mongoose.Schema({
     budgetType: { type: String, enum: ['fixed', 'hourly'], default: 'fixed' },
     location: { type: String, required: true },
     deadline: { type: Date },
+    deadlineLabel: { type: String, default: '' },
     description: { type: String, required: true },
     skills: [String],
     clientId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },

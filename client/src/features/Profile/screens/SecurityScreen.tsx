@@ -2,22 +2,21 @@ import React, { useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
-    Platform,
     ScrollView,
-    StatusBar,
     StyleSheet,
     Text,
     TextInput,
     TouchableOpacity,
     View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import { apiClient } from "@/utils/apiClient";
+import { BrowseScreenHeader } from "@/components/BrowseScreenHeader";
+import { BrowseHeaderIconButton } from "@/features/Jobs/components";
 
 const PASSWORD_POLICY_REGEX = /^(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&]).{6,}$/;
 
@@ -34,7 +33,6 @@ const formatDate = (iso?: string) => {
 
 export default function SecurityScreen() {
     const colors = useColors();
-    const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
     const { user, signOut } = useApp();
 
@@ -44,8 +42,6 @@ export default function SecurityScreen() {
     const [showCurrent, setShowCurrent] = useState(false);
     const [showNew, setShowNew] = useState(false);
     const [submitting, setSubmitting] = useState(false);
-
-    const topInsetOffset = Platform.OS === "ios" ? insets.top : 20;
 
     const policyOk = PASSWORD_POLICY_REGEX.test(newPassword);
     const matchOk = newPassword.length > 0 && newPassword === confirmPassword;
@@ -109,14 +105,15 @@ export default function SecurityScreen() {
 
     return (
         <View style={[styles.root, { backgroundColor: colors.background }]}>
-            <StatusBar barStyle="light-content" backgroundColor={colors.headerBackground} />
-            <View style={[styles.headerBar, { backgroundColor: colors.headerBackground, paddingTop: topInsetOffset + 6 }]}>
-                <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.headerIconBtn}>
-                    <Feather name="arrow-left" size={24} color="#fff" />
-                </TouchableOpacity>
-                <Text style={styles.headerTitle}>Security</Text>
-                <View style={{ width: 40 }} />
-            </View>
+            <BrowseScreenHeader
+                title="Security"
+                subtitle="Password & verification"
+                leftAction={
+                    <BrowseHeaderIconButton onPress={() => navigation.goBack()} accessibilityLabel="Go back">
+                        <Feather name="arrow-left" size={20} color="#fff" />
+                    </BrowseHeaderIconButton>
+                }
+            />
 
             <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }} showsVerticalScrollIndicator={false}>
                 <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -246,15 +243,6 @@ export default function SecurityScreen() {
 
 const styles = StyleSheet.create({
     root: { flex: 1 },
-    headerBar: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingHorizontal: 16,
-        paddingBottom: 14,
-    },
-    headerIconBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-    headerTitle: { color: "#fff", fontSize: 18, fontWeight: "700" },
 
     card: {
         borderRadius: 16,

@@ -15,7 +15,8 @@ import {
 } from 'react-native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '@/navigation/types';
-import Header from '@/components/Header';
+import { BrowseScreenHeader } from '@/components/BrowseScreenHeader';
+import { BrowseHeaderIconButton } from '@/features/Jobs/components';
 import { Typography, Spacing, BorderRadius } from '@/theme';
 import { useColors } from '@/hooks/useColors';
 import { ReferralHistoryItem, ReferralSummary, useApp } from '@/context/AppContext';
@@ -135,7 +136,15 @@ const ReferralScreen: React.FC<Props> = ({ navigation }) => {
 
     return (
         <View style={[styles.container, { backgroundColor: colors.background }]}>
-            <Header title="Refer & Earn" onBack={() => navigation.goBack()} />
+            <BrowseScreenHeader
+                title="Refer & Earn"
+                subtitle="Share your code with friends"
+                leftAction={
+                    <BrowseHeaderIconButton onPress={() => navigation.goBack()} accessibilityLabel="Go back">
+                        <Feather name="arrow-left" size={20} color="#fff" />
+                    </BrowseHeaderIconButton>
+                }
+            />
             <ScrollView
                 contentContainerStyle={styles.content}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}

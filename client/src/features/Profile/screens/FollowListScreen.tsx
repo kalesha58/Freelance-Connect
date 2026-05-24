@@ -3,19 +3,19 @@ import {
     ActivityIndicator,
     FlatList,
     Image,
-    Platform,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 
 import { useColors } from "@/hooks/useColors";
 import { apiClient } from "@/utils/apiClient";
 import type { RootStackParamList } from "@/navigation/types";
+import { BrowseScreenHeader } from "@/components/BrowseScreenHeader";
+import { BrowseHeaderIconButton } from "@/features/Jobs/components";
 
 export type FollowListUser = {
     _id: string;
@@ -30,7 +30,6 @@ type Route = RouteProp<RootStackParamList, "FollowList">;
 
 export default function FollowListScreen() {
     const colors = useColors();
-    const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
     const route = useRoute<Route>();
     const { mode } = route.params || { mode: "following" };
@@ -58,8 +57,8 @@ export default function FollowListScreen() {
         load();
     }, [load]);
 
-    const topPad = Platform.OS === "ios" ? insets.top : 16;
     const title = mode === "followers" ? "Followers" : "Following";
+    const subtitle = mode === "followers" ? "People who follow you" : "People you follow";
 
     const renderItem = ({ item }: { item: FollowListUser }) => {
         const uri = item.avatar || item.profilePic;
@@ -94,13 +93,15 @@ export default function FollowListScreen() {
 
     return (
         <View style={[styles.root, { backgroundColor: colors.background }]}>
-            <View style={[styles.header, { paddingTop: topPad + 8, borderBottomColor: colors.border }]}>
-                <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} hitSlop={12}>
-                    <Feather name="arrow-left" size={22} color={colors.foreground} />
-                </TouchableOpacity>
-                <Text style={[styles.headerTitle, { color: colors.foreground }]}>{title}</Text>
-                <View style={{ width: 40 }} />
-            </View>
+            <BrowseScreenHeader
+                title={title}
+                subtitle={subtitle}
+                leftAction={
+                    <BrowseHeaderIconButton onPress={() => navigation.goBack()} accessibilityLabel="Go back">
+                        <Feather name="arrow-left" size={20} color="#fff" />
+                    </BrowseHeaderIconButton>
+                }
+            />
 
             {loading ? (
                 <View style={styles.centered}>
@@ -138,16 +139,6 @@ export default function FollowListScreen() {
 
 const styles = StyleSheet.create({
     root: { flex: 1 },
-    header: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingHorizontal: 12,
-        paddingBottom: 14,
-        borderBottomWidth: 1,
-    },
-    backBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-    headerTitle: { fontSize: 17, fontWeight: "700" },
     listContent: { paddingTop: 8 },
     emptyList: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 24 },
     row: {

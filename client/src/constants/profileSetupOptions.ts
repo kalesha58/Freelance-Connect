@@ -63,36 +63,36 @@ export const INDUSTRY_OPTIONS = [
     'Other',
 ] as const;
 
-export function isListedLocation(value: string): boolean {
+export function isListedLocation(value: string, options: readonly string[] = LOCATION_OPTIONS): boolean {
     const trimmed = value.trim();
     if (!trimmed) return false;
-    return LOCATION_OPTIONS.some(
+    return options.some(
         (opt) => opt !== 'Other' && opt.toLowerCase() === trimmed.toLowerCase(),
     );
 }
 
-export function resolveLocationPick(saved: string): string {
+export function resolveLocationPick(saved: string, options: readonly string[] = LOCATION_OPTIONS): string {
     const trimmed = saved.trim();
     if (!trimmed) return '';
-    const match = LOCATION_OPTIONS.find(
+    const match = options.find(
         (opt) => opt !== 'Other' && opt.toLowerCase() === trimmed.toLowerCase(),
     );
     return match ?? 'Other';
 }
 
-export function resolveIndustryPick(saved: string): string {
+export function resolveIndustryPick(saved: string, options: readonly string[] = INDUSTRY_OPTIONS): string {
     const trimmed = saved.trim();
     if (!trimmed) return '';
-    const match = INDUSTRY_OPTIONS.find(
+    const match = options.find(
         (opt) => opt !== 'Other' && opt.toLowerCase() === trimmed.toLowerCase(),
     );
     return match ?? 'Other';
 }
 
-export function isListedIndustry(value: string): boolean {
+export function isListedIndustry(value: string, options: readonly string[] = INDUSTRY_OPTIONS): boolean {
     const trimmed = value.trim();
     if (!trimmed) return false;
-    return INDUSTRY_OPTIONS.some(
+    return options.some(
         (opt) => opt !== 'Other' && opt.toLowerCase() === trimmed.toLowerCase(),
     );
 }
@@ -130,10 +130,10 @@ export const EDUCATION_YEAR_OPTIONS = Array.from(
 
 export const EDUCATION_END_YEAR_OPTIONS = ['Present', ...EDUCATION_YEAR_OPTIONS];
 
-export function resolveDegreePick(saved: string): string {
+export function resolveDegreePick(saved: string, options: readonly string[] = EDUCATION_DEGREE_OPTIONS): string {
     const trimmed = saved.trim();
     if (!trimmed) return '';
-    const match = EDUCATION_DEGREE_OPTIONS.find(
+    const match = options.find(
         (opt) => opt !== 'Other' && opt.toLowerCase() === trimmed.toLowerCase(),
     );
     return match ?? 'Other';
@@ -182,10 +182,10 @@ export const EXPERIENCE_ROLE_OPTIONS = [
     'Other',
 ] as const;
 
-export function resolveRolePick(saved: string): string {
+export function resolveRolePick(saved: string, options: readonly string[] = EXPERIENCE_ROLE_OPTIONS): string {
     const trimmed = saved.trim();
     if (!trimmed) return '';
-    const match = EXPERIENCE_ROLE_OPTIONS.find(
+    const match = options.find(
         (opt) => opt !== 'Other' && opt.toLowerCase() === trimmed.toLowerCase(),
     );
     return match ?? 'Other';

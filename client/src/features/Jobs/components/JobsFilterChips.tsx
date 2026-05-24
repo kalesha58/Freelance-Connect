@@ -38,12 +38,24 @@ export function JobsFilterChips({
             <TouchableOpacity
                 style={[
                     styles.chip,
-                    { backgroundColor: colors.card, borderColor: colors.border },
+                    styles.filtersChip,
+                    {
+                        backgroundColor: filterBadgeCount > 0 ? colors.primary + "12" : colors.card,
+                        borderColor: filterBadgeCount > 0 ? colors.primary + "40" : colors.border,
+                    },
                 ]}
                 onPress={onFiltersPress}
                 activeOpacity={0.8}
             >
-                <Feather name="sliders" size={16} color={colors.foreground} />
+                <Feather name="sliders" size={15} color={filterBadgeCount > 0 ? colors.primary : colors.foreground} />
+                <Text
+                    style={[
+                        styles.chipLabel,
+                        { color: filterBadgeCount > 0 ? colors.primary : colors.foreground },
+                    ]}
+                >
+                    Filters
+                </Text>
                 {filterBadgeCount > 0 && (
                     <View style={[styles.badge, { backgroundColor: colors.primary }]}>
                         <Text style={styles.badgeText}>{filterBadgeCount > 9 ? "9+" : filterBadgeCount}</Text>
@@ -90,7 +102,10 @@ export function JobsFilterChips({
 
 const styles = StyleSheet.create({
     scroll: {
-        marginBottom: 8,
+        marginBottom: 4,
+    },
+    filtersChip: {
+        paddingRight: 16,
     },
     scrollContent: {
         paddingHorizontal: 16,

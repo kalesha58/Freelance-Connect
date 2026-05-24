@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
     FlatList,
     Platform,
@@ -7,7 +7,7 @@ import {
     TextInput,
     TouchableOpacity,
     View,
-    ActivityIndicator,
+    Alert,
     RefreshControl,
     StatusBar,
 } from "react-native";
@@ -31,11 +31,12 @@ export default function MyJobsScreen() {
     const colors = useColors();
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
-    const { user, fetchMyPostings, fetchMyAppliedJobs, fetchMyHires, savedJobIds, jobs: allJobs, toggleSaveJob } = useApp();
+    const { user, fetchMyPostings, fetchMyAppliedJobs, fetchMyHires, fetchJobsByIds, closeJob, savedJobIds, toggleSaveJob } = useApp();
     
     const [jobs, setJobs] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const [fetchError, setFetchError] = useState<string | null>(null);
     const [activeTab, setActiveTab] = useState<"applied" | "saved" | "posted" | "hired">(
         (user?.role === 'hiring' || user?.role === 'requester') ? "hired" : "applied"
     );
@@ -43,6 +44,7 @@ export default function MyJobsScreen() {
 
     const fetchData = async () => {
         if (!refreshing) setLoading(true);
+        setFetchError(null);
         try {
             if (activeTab === 'hired') {
                 const results = await fetchMyHires();
@@ -51,7 +53,7 @@ export default function MyJobsScreen() {
                 const results = await fetchMyAppliedJobs();
                 setJobs(results || []);
             } else if (activeTab === 'saved') {
-                const results = allJobs.filter(j => savedJobIds.includes((j._id || j.id || "")));
+                const results = await fetchJobsByIds(savedJobIds);
                 setJobs(results || []);
             } else {
                 const results = await fetchMyPostings();
@@ -59,10 +61,30 @@ export default function MyJobsScreen() {
             }
         } catch (error) {
             console.error("Fetch My Jobs Error:", error);
+            setFetchError("Could not load jobs. Pull to refresh.");
+            setJobs([]);
         } finally {
             setLoading(false);
             setRefreshing(false);
         }
+    };
+
+    const handleCloseListing = (jobId: string, title: string) => {
+        Alert.alert("Close listing?", `Stop accepting applications for "${title}"?`, [
+            { text: "Cancel", style: "cancel" },
+            {
+                text: "Close",
+                style: "destructive",
+                onPress: async () => {
+                    try {
+                        await closeJob(jobId);
+                        fetchData();
+                    } catch (e: unknown) {
+                        Alert.alert("Error", e instanceof Error ? e.message : "Could not close listing");
+                    }
+                },
+            },
+        ]);
     };
 
     useEffect(() => {
@@ -198,7 +220,7 @@ export default function MyJobsScreen() {
                                         </View>
 
                                         <View style={styles.skillBadgeRow}>
-                                            {item.skills.slice(0, 3).map((skill: string) => (
+                                            {(item.skills ?? []).slice(0, 3).map((skill: string) => (
                                                 <View key={skill} style={[styles.miniSkillBadge, { backgroundColor: colors.border + "40" }]}>
                                                     <Text style={[styles.miniSkillText, { color: colors.mutedForeground }]}>{skill}</Text>
                                                 </View>
@@ -210,17 +232,55 @@ export default function MyJobsScreen() {
                         );
                     }
                     return (
-                        <JobCard
-                            job={item}
-                            isSaved={savedJobIds.includes(item._id || item.id)}
-                            onSave={toggleSaveJob}
-                        />
+                        <View style={styles.jobItemWrapper}>
+                            <JobCard
+                                job={item}
+                                isSaved={savedJobIds.includes(item._id || item.id)}
+                                onSave={toggleSaveJob}
+                                hasApplied={activeTab === "applied"}
+                            />
+                            {activeTab === "posted" ? (
+                                <View style={styles.postedActions}>
+                                    <TouchableOpacity
+                                        style={[styles.applicantsBtn, { backgroundColor: colors.primary }]}
+                                        onPress={() =>
+                                            navigation.navigate("Applicants", {
+                                                jobId: item._id || item.id,
+                                                jobTitle: item.title,
+                                            })
+                                        }
+                                    >
+                                        <Feather name="users" size={16} color="#fff" />
+                                        <Text style={styles.applicantsBtnText}>
+                                            View Applicants ({item.applicants ?? 0})
+                                        </Text>
+                                    </TouchableOpacity>
+                                    {item.status !== "closed" ? (
+                                        <TouchableOpacity
+                                            style={[styles.closeBtn, { borderColor: colors.border }]}
+                                            onPress={() => handleCloseListing(item._id || item.id, item.title)}
+                                        >
+                                            <Text style={[styles.closeBtnText, { color: colors.destructive }]}>Close Listing</Text>
+                                        </TouchableOpacity>
+                                    ) : (
+                                        <View style={[styles.closedBadge, { backgroundColor: colors.muted }]}>
+                                            <Text style={[styles.closedBadgeText, { color: colors.mutedForeground }]}>Closed</Text>
+                                        </View>
+                                    )}
+                                </View>
+                            ) : null}
+                        </View>
                     );
                 }}
                 ListEmptyComponent={() => !loading && (
                     <View style={styles.emptyContainer}>
                         <Feather name="briefcase" size={48} color="#CBD5E1" />
-                        <Text style={styles.emptyTitle}>No jobs found</Text>
+                        <Text style={styles.emptyTitle}>{fetchError || "No jobs found"}</Text>
+                        {fetchError ? (
+                            <TouchableOpacity onPress={fetchData} style={{ marginTop: 12 }}>
+                                <Text style={{ color: colors.primary, fontWeight: "600" }}>Retry</Text>
+                            </TouchableOpacity>
+                        ) : null}
                     </View>
                 )}
             />
@@ -364,6 +424,35 @@ const styles = StyleSheet.create({
     jobItemWrapper: {
         marginBottom: 20,
     },
+    postedActions: {
+        paddingHorizontal: 16,
+        gap: 10,
+        marginTop: -8,
+        marginBottom: 8,
+    },
+    applicantsBtn: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        paddingVertical: 12,
+        borderRadius: 12,
+    },
+    applicantsBtnText: { color: "#fff", fontSize: 14, fontWeight: "700" },
+    closeBtn: {
+        alignItems: "center",
+        paddingVertical: 10,
+        borderRadius: 10,
+        borderWidth: 1,
+    },
+    closeBtnText: { fontSize: 13, fontWeight: "600" },
+    closedBadge: {
+        alignSelf: "center",
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 8,
+    },
+    closedBadgeText: { fontSize: 12, fontWeight: "700" },
     matcherReviewCard: {
         flexDirection: "row",
         alignItems: "center",

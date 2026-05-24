@@ -75,7 +75,7 @@ export const MainTabNavigator = () => {
                 name="MyJobs"
                 component={MyJobsScreen}
                 options={{
-                    tabBarLabel: (user?.role === 'hiring' || user?.role === 'requester') ? 'Postings' : 'My Jobs',
+                    tabBarLabel: (user?.role === 'hiring' || user?.role === 'requester') ? 'Postings' : 'Projects',
                     tabBarIcon: ({ color, size }) => <Feather name="folder" size={size - 2} color={color} />,
                 }}
             />

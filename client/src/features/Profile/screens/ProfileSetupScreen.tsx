@@ -21,6 +21,7 @@ import { useNavigation } from "@react-navigation/native";
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { useApp, userHasCompletedProfile } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
+import { useProfileOptions, type ProfileOptionKey } from "@/hooks/useProfileOptions";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat/KeyboardAwareScrollViewCompat";
 import CustomActionSheet from "@/components/CustomActionSheet";
 import { OptionPickerSheet } from "@/components/OptionPickerSheet/OptionPickerSheet";
@@ -31,17 +32,14 @@ import { pick, types, isErrorWithCode, errorCodes } from "@react-native-document
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@/navigation/types";
 import { openPdfViewer } from "@/navigation/openPdfViewer";
+import { BrowseScreenHeader } from "@/components/BrowseScreenHeader";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { resetToCommunityFeed } from "@/navigation/navigationRef";
 import { Spacing } from "@/theme";
 import {
     PROFILE_BIO_MIN_LENGTH,
-    LOCATION_OPTIONS,
-    INDUSTRY_OPTIONS,
-    EDUCATION_DEGREE_OPTIONS,
     EDUCATION_YEAR_OPTIONS,
     EDUCATION_END_YEAR_OPTIONS,
-    EXPERIENCE_ROLE_OPTIONS,
     resolveLocationPick,
     resolveIndustryPick,
     resolveDegreePick,
@@ -149,10 +147,15 @@ export default function ProfileSetupScreen() {
     const [isVerifyingStep, setIsVerifyingStep] = useState(false);
     const [isAvatarSheetVisible, setIsAvatarSheetVisible] = useState(false);
 
-    const statusBarInset =
-        Platform.OS === "android"
-            ? Math.max(insets.top, StatusBar.currentHeight ?? 0)
-            : insets.top;
+    const { fetchOptions, getOptions, isLoading: isProfileOptionsLoading } = useProfileOptions();
+
+    const openProfileOptionPicker = useCallback(
+        (key: ProfileOptionKey, setVisible: (visible: boolean) => void) => {
+            setVisible(true);
+            fetchOptions(key);
+        },
+        [fetchOptions],
+    );
 
     useFocusEffect(
         useCallback(() => {
@@ -1293,7 +1296,7 @@ export default function ProfileSetupScreen() {
                                 "Select industry",
                                 industryPick,
                                 industry,
-                                () => setIndustrySheetVisible(true),
+                                () => openProfileOptionPicker("industry", setIndustrySheetVisible),
                                 industry,
                                 setIndustry,
                                 "Enter your industry",
@@ -1304,7 +1307,7 @@ export default function ProfileSetupScreen() {
                                 "Select location",
                                 locationPick,
                                 location,
-                                () => setLocationSheetVisible(true),
+                                () => openProfileOptionPicker("location", setLocationSheetVisible),
                                 location,
                                 setLocation,
                                 "Enter your city or area",
@@ -1363,7 +1366,7 @@ export default function ProfileSetupScreen() {
                             "Select location",
                             locationPick,
                             location,
-                            () => setLocationSheetVisible(true),
+                            () => openProfileOptionPicker("location", setLocationSheetVisible),
                             location,
                             setLocation,
                             "Enter your city or area",
@@ -1533,7 +1536,7 @@ export default function ProfileSetupScreen() {
                                 "Select degree",
                                 eduDegreePick,
                                 eduDegree,
-                                () => setDegreeSheetVisible(true),
+                                () => openProfileOptionPicker("education_degree", setDegreeSheetVisible),
                                 eduDegree,
                                 setEduDegree,
                                 "Enter degree or certificate name",
@@ -1670,7 +1673,7 @@ export default function ProfileSetupScreen() {
                                 "Select role",
                                 expRolePick,
                                 expRole,
-                                () => setExpRoleSheetVisible(true),
+                                () => openProfileOptionPicker("experience_role", setExpRoleSheetVisible),
                                 expRole,
                                 setExpRole,
                                 "Enter your role",
@@ -1811,42 +1814,11 @@ export default function ProfileSetupScreen() {
 
     return (
         <View style={[styles.container, { backgroundColor: colors.background }]}>
-            <StatusBar
-                barStyle="light-content"
-                backgroundColor={Platform.OS === "android" ? "transparent" : colors.headerBackground}
-                translucent
-            />
-
-            {Platform.OS === "android" && statusBarInset > 0 && (
-                <View
-                    pointerEvents="none"
-                    style={[
-                        styles.statusBarFill,
-                        {
-                            height: statusBarInset,
-                            backgroundColor: colors.headerBackground,
-                        },
-                    ]}
-                />
-            )}
-
-            <View
-                style={[
-                    styles.headerSolid,
-                    {
-                        backgroundColor: colors.headerBackground,
-                        paddingTop: statusBarInset,
-                    },
-                ]}
-            >
-                <View style={styles.headerTopRow}>
-                    <View style={styles.headerTitleBlock}>
-                        <Text style={styles.headerTitle}>Complete Your Profile</Text>
-                        <Text style={styles.headerSubtitle}>
-                            Step {currentStep + 1} of {STEPS.length}
-                        </Text>
-                    </View>
-                    {showFreelancerSkip ? (
+            <BrowseScreenHeader
+                title="Complete Your Profile"
+                subtitle={`Step ${currentStep + 1} of ${STEPS.length}`}
+                rightActions={
+                    showFreelancerSkip ? (
                         <TouchableOpacity
                             onPress={handleSkipStep}
                             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
@@ -1856,9 +1828,9 @@ export default function ProfileSetupScreen() {
                         >
                             <Text style={styles.skipText}>Skip</Text>
                         </TouchableOpacity>
-                    ) : null}
-                </View>
-            </View>
+                    ) : undefined
+                }
+            />
 
             <View style={[styles.body, { backgroundColor: colors.background }]}>
             <View style={styles.workflowSection}>
@@ -1948,7 +1920,8 @@ export default function ProfileSetupScreen() {
             <OptionPickerSheet
                 visible={locationSheetVisible}
                 title="Select location"
-                options={LOCATION_OPTIONS}
+                options={getOptions("location")}
+                loading={isProfileOptionsLoading("location")}
                 selectedValue={locationPick}
                 onSelect={selectLocation}
                 onClose={() => setLocationSheetVisible(false)}
@@ -1958,7 +1931,8 @@ export default function ProfileSetupScreen() {
             <OptionPickerSheet
                 visible={industrySheetVisible}
                 title="Select industry"
-                options={INDUSTRY_OPTIONS}
+                options={getOptions("industry")}
+                loading={isProfileOptionsLoading("industry")}
                 selectedValue={industryPick}
                 onSelect={selectIndustry}
                 onClose={() => setIndustrySheetVisible(false)}
@@ -1968,7 +1942,8 @@ export default function ProfileSetupScreen() {
             <OptionPickerSheet
                 visible={degreeSheetVisible}
                 title="Degree / Certificate"
-                options={EDUCATION_DEGREE_OPTIONS}
+                options={getOptions("education_degree")}
+                loading={isProfileOptionsLoading("education_degree")}
                 selectedValue={eduDegreePick}
                 onSelect={selectDegree}
                 onClose={() => setDegreeSheetVisible(false)}
@@ -1994,7 +1969,8 @@ export default function ProfileSetupScreen() {
             <OptionPickerSheet
                 visible={expRoleSheetVisible}
                 title="Role / Job title"
-                options={EXPERIENCE_ROLE_OPTIONS}
+                options={getOptions("experience_role")}
+                loading={isProfileOptionsLoading("experience_role")}
                 selectedValue={expRolePick}
                 onSelect={selectRole}
                 onClose={() => setExpRoleSheetVisible(false)}
@@ -2031,18 +2007,6 @@ export default function ProfileSetupScreen() {
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
-    statusBarFill: {
-        position: "absolute",
-        top: 0,
-        left: 0,
-        right: 0,
-        zIndex: 10,
-    },
-    headerSolid: {
-        width: "100%",
-        paddingHorizontal: 16,
-        paddingBottom: Spacing.lg,
-    },
     body: {
         flex: 1,
     },
@@ -2058,31 +2022,11 @@ const styles = StyleSheet.create({
         letterSpacing: 0.4,
         marginBottom: Spacing.md,
     },
-    headerTopRow: {
-        flexDirection: "row",
-        alignItems: "flex-start",
-        justifyContent: "space-between",
-        gap: 12,
-        paddingTop: 12,
-    },
-    headerTitleBlock: { flex: 1, minWidth: 0 },
     skipText: {
         fontSize: 16,
         fontWeight: "700",
         paddingTop: 2,
         color: "#FFFFFF",
-    },
-    headerTitle: {
-        fontSize: 24,
-        fontWeight: "800",
-        letterSpacing: -0.4,
-        color: "#FFFFFF",
-    },
-    headerSubtitle: {
-        fontSize: 14,
-        fontWeight: "500",
-        marginTop: 4,
-        color: "rgba(255,255,255,0.75)",
     },
     stepperContainer: {
         flexDirection: 'row',

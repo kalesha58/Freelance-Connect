@@ -24,11 +24,13 @@ export interface IJob {
     budgetType?: "fixed" | "hourly";
     location: string;
     category: string;
-    skills: string[];
+    skills?: string[];
     isRemote: boolean;
     description?: string;
     deadline?: string;
+    deadlineLabel?: string;
     applicants?: number;
+    status?: "open" | "pending" | "closed";
 }
 
 interface IJobCardProps {
@@ -38,8 +40,9 @@ interface IJobCardProps {
     hasApplied?: boolean;
 }
 
-function formatDeadline(deadline?: string): string {
-    if (!deadline) return "Not specified";
+function formatDeadline(deadline?: string, deadlineLabel?: string): string {
+    if (deadlineLabel?.trim()) return deadlineLabel;
+    if (!deadline) return "Flexible";
     try {
         const d = new Date(deadline);
         if (Number.isNaN(d.getTime())) return deadline;
@@ -63,7 +66,12 @@ export function JobCard({ job, onSave, isSaved, hasApplied }: IJobCardProps) {
         }
     };
 
-    const statusLabel = hasApplied ? "APPLICATION SUBMITTED" : "OPEN FOR APPLICATIONS";
+    const isClosed = job.status === "closed";
+    const statusLabel = isClosed
+        ? "POSITION FILLED"
+        : hasApplied
+          ? "APPLICATION SUBMITTED"
+          : "OPEN FOR APPLICATIONS";
     const budgetTypeLabel = job.budgetType === "hourly" ? "Hourly" : job.budgetType === "fixed" ? "Fixed price" : "Budget";
     const commitmentLabel = job.isRemote ? "Remote" : job.location || "On-site";
     const industryTags = [job.category, job.isRemote ? "Remote" : job.location].filter(Boolean);
@@ -100,13 +108,13 @@ export function JobCard({ job, onSave, isSaved, hasApplied }: IJobCardProps) {
             </Text>
 
             <View style={styles.tagsWrapper}>
-                {job.skills.slice(0, 3).map((skill, idx) => (
+                {(job.skills ?? []).slice(0, 3).map((skill, idx) => (
                     <View key={`skill-${skill}-${idx}`} style={[styles.skillChip, { backgroundColor: "#10b98118" }]}>
                         <Feather name="arrow-up-circle" size={12} color="#10b981" />
                         <Text style={[styles.skillText, { color: colors.foreground }]}>{skill}</Text>
                     </View>
                 ))}
-                {job.skills.length > 3 && (
+                {(job.skills ?? []).length > 3 && (
                     <View style={[styles.skillChip, { backgroundColor: colors.muted + "25" }]}>
                         <Text style={[styles.skillText, { color: colors.mutedForeground }]}>...</Text>
                     </View>
@@ -127,7 +135,7 @@ export function JobCard({ job, onSave, isSaved, hasApplied }: IJobCardProps) {
             <View style={styles.footerGrid}>
                 <View style={styles.footerCol}>
                     <Text style={[styles.footerLabel, { color: colors.mutedForeground }]}>
-                        Est. Length: <Text style={[styles.footerValue, { color: colors.foreground }]}>{formatDeadline(job.deadline)}</Text>
+                        Est. Length: <Text style={[styles.footerValue, { color: colors.foreground }]}>{formatDeadline(job.deadline, job.deadlineLabel)}</Text>
                     </Text>
                     <Text style={[styles.footerLabel, { color: colors.mutedForeground, marginTop: 6 }]}>
                         {commitmentLabel} · <Text style={[styles.footerValue, { color: colors.foreground }]}>{budgetTypeLabel}</Text>

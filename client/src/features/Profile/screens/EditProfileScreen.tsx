@@ -11,7 +11,6 @@ import {
     ActivityIndicator,
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";
 import { useNavigation } from "@react-navigation/native";
@@ -23,6 +22,8 @@ import { normalizeHttpUrl } from "@/utils/urlHelpers";
 import { pick, types, isErrorWithCode, errorCodes } from "@react-native-documents/picker";
 import { showAlert, toast } from "@/components/AppFeedback";
 import { openPdfViewer } from "@/navigation/openPdfViewer";
+import { BrowseScreenHeader } from "@/components/BrowseScreenHeader";
+import { BrowseHeaderIconButton } from "@/features/Jobs/components";
 
 function formatFollowCount(n?: number) {
     if (typeof n === "number" && !Number.isNaN(n)) return String(n);
@@ -31,7 +32,6 @@ function formatFollowCount(n?: number) {
 
 export default function EditProfileScreen() {
     const colors = useColors();
-    const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
     const { user, updateProfile } = useApp();
 
@@ -63,7 +63,6 @@ export default function EditProfileScreen() {
     // Temp Form State (Experience)
     const [expForm, setExpForm] = useState({ company: "", role: "", startYear: "", endYear: "", description: "", currentlyWorking: false });
 
-    const topInsetOffset = Platform.OS === "ios" ? insets.top : 20;
     const portfolioPreviewUrl = normalizeHttpUrl(portfolioUrl);
 
     const handlePreviewPortfolio = () => {
@@ -227,20 +226,24 @@ export default function EditProfileScreen() {
 
     return (
         <View style={[styles.container, { backgroundColor: colors.background }]}>
-            {/* Custom Header */}
-            <View style={[styles.header, { paddingTop: topInsetOffset + 10, backgroundColor: colors.headerBackground }]}>
-                <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-                    <Feather name="arrow-left" size={22} color="#fff" />
-                </TouchableOpacity>
-                <Text style={styles.headerTitle}>Edit Profile</Text>
-                <TouchableOpacity onPress={handleSaveProfile} disabled={isSaving}>
-                    {isSaving ? (
-                        <ActivityIndicator size="small" color="#fff" />
-                    ) : (
-                        <Text style={styles.saveBtnText}>Save</Text>
-                    )}
-                </TouchableOpacity>
-            </View>
+            <BrowseScreenHeader
+                title="Edit Profile"
+                subtitle="Photo, bio, skills & portfolio"
+                leftAction={
+                    <BrowseHeaderIconButton onPress={() => navigation.goBack()} accessibilityLabel="Go back">
+                        <Feather name="arrow-left" size={20} color="#fff" />
+                    </BrowseHeaderIconButton>
+                }
+                rightActions={
+                    <TouchableOpacity onPress={handleSaveProfile} disabled={isSaving} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                        {isSaving ? (
+                            <ActivityIndicator size="small" color="#fff" />
+                        ) : (
+                            <Text style={styles.saveBtnText}>Save</Text>
+                        )}
+                    </TouchableOpacity>
+                }
+            />
 
             <KeyboardAwareScrollViewCompat contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
                 {/* Basic Info Section */}
@@ -739,15 +742,6 @@ function EmptyHistory({ placeholder, colors }: { placeholder: string, colors: an
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
-    header: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingHorizontal: 16,
-        paddingBottom: 12,
-    },
-    backBtn: { padding: 4 },
-    headerTitle: { color: "#fff", fontSize: 17, fontWeight: "700" },
     saveBtnText: { color: "#fff", fontSize: 15, fontWeight: "700" },
     scrollContent: { padding: 16 },
     sectionHeader: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10, marginTop: 8 },

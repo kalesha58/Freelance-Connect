@@ -133,9 +133,10 @@ export interface Job {
     budget: string;
     budgetType: "fixed" | "hourly";
     location: string;
-    deadline: string;
+    deadline?: string;
+    deadlineLabel?: string;
     description: string;
-    skills: string[];
+    skills?: string[];
     clientId?: string;
     clientName: string;
     clientAvatar?: string;
@@ -144,6 +145,7 @@ export interface Job {
     postedAt: string;
     applicants: number;
     isRemote: boolean;
+    status?: "open" | "pending" | "closed";
 }
 
 export interface Comment {
@@ -268,6 +270,9 @@ interface AppContextType {
     loadMoreJobs: () => Promise<void>;
     jobsHasMore: boolean;
     addJob: (jobData: any) => Promise<void>;
+    fetchJobById: (jobId: string) => Promise<Job | null>;
+    closeJob: (jobId: string) => Promise<void>;
+    fetchJobsByIds: (jobIds: string[]) => Promise<Job[]>;
     forgotPassword: (emailOrPhone: string) => Promise<void>;
     verifyOTP: (email: string, otp: string) => Promise<void>;
     resetPassword: (emailOrPhone: string, otp: string, password: string) => Promise<void>;
@@ -866,10 +871,54 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 if (prev.some(j => (j._id || j.id) === jobId)) return prev;
                 return [newJob, ...prev];
             });
-
         } catch (error) {
             throw error;
         }
+    };
+
+    const fetchJobById = async (jobId: string): Promise<Job | null> => {
+        try {
+            const job = await apiClient(`/jobs/${jobId}`);
+            if (job) {
+                setJobs(prev => {
+                    const id = job._id || job.id;
+                    const idx = prev.findIndex(j => (j._id || j.id) === id);
+                    if (idx >= 0) {
+                        const next = [...prev];
+                        next[idx] = job;
+                        return next;
+                    }
+                    return [job, ...prev];
+                });
+            }
+            return job;
+        } catch {
+            return null;
+        }
+    };
+
+    const fetchJobsByIds = async (jobIds: string[]): Promise<Job[]> => {
+        if (jobIds.length === 0) return [];
+        const results = await Promise.all(
+            jobIds.map(async (id) => {
+                try {
+                    return await apiClient(`/jobs/${id}`);
+                } catch {
+                    return null;
+                }
+            })
+        );
+        return results.filter(Boolean) as Job[];
+    };
+
+    const closeJob = async (jobId: string) => {
+        const updated = await apiClient(`/jobs/${jobId}`, {
+            method: "PUT",
+            body: { status: "closed" },
+        });
+        setJobs(prev =>
+            prev.map(j => ((j._id || j.id) === jobId ? { ...j, ...updated } : j))
+        );
     };
 
     const forgotPassword = async (emailOrPhone: string) => {
@@ -907,13 +956,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     const applyToJob = async (jobId: string, coverLetter: string) => {
-        await apiClient(`/jobs/${jobId}/apply`, {
-            method: "POST",
-            body: { coverLetter },
-        });
-        setAppliedJobIds(prev => [...prev, jobId]);
-        toast.success("Job applied successfully!");
-        fetchJobs();
+        try {
+            await apiClient(`/jobs/${jobId}/apply`, {
+                method: "POST",
+                body: { coverLetter },
+            });
+            setAppliedJobIds(prev => [...prev, jobId]);
+            toast.success("Job applied successfully!");
+            fetchJobs();
+        } catch (error: unknown) {
+            const msg = error instanceof Error ? error.message : "Could not apply to this job";
+            toast.error(msg);
+            throw error;
+        }
     };
 
     const fetchApplicants = async (jobId: string) => {
@@ -1248,6 +1303,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 loadMoreJobs,
                 jobsHasMore,
                 addJob,
+                fetchJobById,
+                closeJob,
+                fetchJobsByIds,
                 forgotPassword,
                 verifyOTP,
                 resetPassword,

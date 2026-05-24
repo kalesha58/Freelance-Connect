@@ -246,7 +246,23 @@ export default function FilterModal() {
             <View style={[styles.footer, { backgroundColor: colors.card, borderTopColor: colors.border, paddingBottom: bottomInsetOffset }]}>
                 <TouchableOpacity
                     style={[styles.applyBtn, { backgroundColor: colors.buttonPrimary }]}
-                    onPress={() => navigation.goBack()}
+                    onPress={() => {
+                        const minBudget = BUDGET_STEPS[budgetMin] * 1000;
+                        const maxBudget = budgetMax >= 6 ? null : BUDGET_STEPS[budgetMax] * 1000;
+                        navigation.navigate({
+                            name: "Main",
+                            params: {
+                                screen: "Jobs",
+                                params: {
+                                    filterRemote: selectedLocation === "Remote Only",
+                                    budgetMin: minBudget,
+                                    budgetMax: maxBudget,
+                                },
+                            },
+                            merge: true,
+                        });
+                        navigation.goBack();
+                    }}
                     activeOpacity={0.85}
                 >
                     <Text style={[styles.applyBtnText, { color: colors.onButtonPrimary }]}>Apply Active Filters</Text>
