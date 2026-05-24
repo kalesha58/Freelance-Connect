@@ -44,6 +44,12 @@ const {
     updateProfileOption,
     deleteProfileOption,
 } = require('../controllers/profileOptionController');
+const {
+    listMarketingPosts,
+    createMarketingPost,
+    updateMarketingPost,
+    deleteMarketingPost,
+} = require('../controllers/marketingPostController');
 const { adminProtect } = require('../middleware/adminAuth');
 
 // Public route: Admin login
@@ -84,6 +90,11 @@ router.put('/referrals/:id/reject', adminProtect, rejectReferralReward);
 router.get('/referral-config', adminProtect, getReferralConfig);
 router.put('/referral-config', adminProtect, updateReferralConfig);
 router.get('/top-referrers', adminProtect, getTopReferrers);
+
+router.get('/marketing-posts', adminProtect, listMarketingPosts);
+router.post('/marketing-posts', adminProtect, createMarketingPost);
+router.put('/marketing-posts/:id', adminProtect, updateMarketingPost);
+router.delete('/marketing-posts/:id', adminProtect, deleteMarketingPost);
 
 router.get('/profile-options', adminProtect, listProfileOptions);
 router.post('/profile-options', adminProtect, createProfileOption);

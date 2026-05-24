@@ -7,13 +7,27 @@ const { getBlockedUserIdsFor, hasBlockingRelationship, toObjectId } = require('.
 const { protect, optionalAuth } = require('../middleware/authMiddleware');
 const { parseLimit, buildCursorFilter, paginatedResponse } = require('../utils/pagination');
 
+const FEED_VISIBILITY = {
+    $or: [
+        { type: { $ne: 'marketing' } },
+        { type: 'marketing', isActive: { $ne: false } },
+    ],
+};
+
+function isMarketingPost(post) {
+    return post?.type === 'marketing';
+}
+
 // ─────────────────────────────────────────────
 // GET /api/posts  — Paginated feed; ?limit=20&cursor=<ISO date>
 // ─────────────────────────────────────────────
 router.get('/', optionalAuth, async (req, res) => {
     try {
         const limit = parseLimit(req.query.limit);
-        const baseQuery = { ...buildCursorFilter(req.query.cursor, 'createdAt') };
+        const baseQuery = {
+            ...buildCursorFilter(req.query.cursor, 'createdAt'),
+            ...FEED_VISIBILITY,
+        };
 
         if (req.user?._id) {
             const blockedUserIds = await getBlockedUserIdsFor(req.user._id);
@@ -108,6 +122,7 @@ router.get('/saved', protect, async (req, res) => {
             .map((id) => byId.get(id))
             .filter(Boolean)
             .filter((p) => !blockedSet.has(String(p.userId)))
+            .filter((p) => !isMarketingPost(p))
             .map((p) => ({ ...p, savedByMe: true }));
 
         if (req.user.role === 'freelancer') {
@@ -153,7 +168,10 @@ router.get('/user/:userId', optionalAuth, async (req, res) => {
             const blocked = await hasBlockingRelationship(req.user._id, req.params.userId);
             if (blocked) return res.json([]);
         }
-        const posts = await Post.find({ userId: req.params.userId }).sort({ createdAt: -1 });
+        const posts = await Post.find({
+            userId: req.params.userId,
+            type: { $ne: 'marketing' },
+        }).sort({ createdAt: -1 });
         res.json(posts);
     } catch (err) {
         res.status(500).json({ message: err.message });
@@ -164,6 +182,9 @@ router.get('/user/:userId', optionalAuth, async (req, res) => {
 // POST /api/posts  — Create post (Protected)
 // ─────────────────────────────────────────────
 router.post('/', protect, async (req, res) => {
+    if (req.body.type === 'marketing') {
+        return res.status(403).json({ message: 'Marketing posts can only be created by admins.' });
+    }
     const post = new Post({
         userId: req.user._id,
         userName: req.user.name,
@@ -190,6 +211,9 @@ router.post('/:id/like', protect, async (req, res) => {
     try {
         const post = await Post.findById(req.params.id);
         if (!post) return res.status(404).json({ message: 'Post not found' });
+        if (isMarketingPost(post)) {
+            return res.status(400).json({ message: 'Likes are not available on marketing posts.' });
+        }
 
         const userId = req.user._id;
         const alreadyLiked = post.likes.some(id => id.toString() === userId.toString());
@@ -231,6 +255,9 @@ router.post('/:id/comments', protect, async (req, res) => {
 
         const post = await Post.findById(req.params.id);
         if (!post) return res.status(404).json({ message: 'Post not found' });
+        if (isMarketingPost(post)) {
+            return res.status(400).json({ message: 'Comments are not available on marketing posts.' });
+        }
         const blocked = await hasBlockingRelationship(req.user._id, post.userId);
         if (blocked) return res.status(403).json({ message: 'You cannot interact with this post' });
 
@@ -263,6 +290,9 @@ router.post('/:id/comments/:commentId/reply', protect, async (req, res) => {
 
         const post = await Post.findById(req.params.id);
         if (!post) return res.status(404).json({ message: 'Post not found' });
+        if (isMarketingPost(post)) {
+            return res.status(400).json({ message: 'Comments are not available on marketing posts.' });
+        }
         const blocked = await hasBlockingRelationship(req.user._id, post.userId);
         if (blocked) return res.status(403).json({ message: 'You cannot interact with this post' });
 

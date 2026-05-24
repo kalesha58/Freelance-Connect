@@ -174,7 +174,14 @@ export interface Post {
     userName: string;
     userAvatar?: string;
     userRole: "freelancer" | "requester" | "hiring";
-    type?: "social" | "portfolio";
+    type?: "social" | "portfolio" | "marketing";
+    title?: string;
+    whatsappNumber?: string;
+    whatsappMessage?: string;
+    externalLink?: string;
+    ctaWhatsAppLabel?: string;
+    ctaLinkLabel?: string;
+    isActive?: boolean;
     imageUrl?: string;
     caption: string;
     tags: string[];

@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { IPost, PostCard } from "@/components/PostCard/PostCard";
+import { MarketingPostCard } from "@/components/MarketingPostCard/MarketingPostCard";
 import { useColors } from "@/hooks/useColors";
 import { PostCardSkeleton } from "@/components/SkeletonLoader";
 import { StatusRow } from "@/components/StatusRow/StatusRow";
@@ -56,6 +57,7 @@ export default function FeedScreen() {
             (post) =>
                 post.caption?.toLowerCase().includes(query) ||
                 post.userName?.toLowerCase().includes(query) ||
+                post.title?.toLowerCase().includes(query) ||
                 post.tags?.some((tag) => tag.toLowerCase().includes(query))
         );
     }, [posts, searchQuery]);
@@ -102,19 +104,23 @@ export default function FeedScreen() {
                 data={filteredPosts}
                 keyExtractor={(item, index) => item._id || `post-${index}`}
                 ListHeaderComponent={listHeader}
-                renderItem={({ item }) => (
-                    <PostCard
-                        post={{
-                            ...item,
-                            id: item._id,
-                            postImage: item.imageUrl,
-                            savedByMe: item.savedByMe ?? savedPostIds.includes(item._id),
-                        } as IPost}
-                        onLike={toggleLike}
-                        onSave={toggleSavePost}
-                        onFollowChanged={fetchPosts}
-                    />
-                )}
+                renderItem={({ item }) =>
+                    item.type === "marketing" ? (
+                        <MarketingPostCard post={item} />
+                    ) : (
+                        <PostCard
+                            post={{
+                                ...item,
+                                id: item._id,
+                                postImage: item.imageUrl,
+                                savedByMe: item.savedByMe ?? savedPostIds.includes(item._id),
+                            } as IPost}
+                            onLike={toggleLike}
+                            onSave={toggleSavePost}
+                            onFollowChanged={fetchPosts}
+                        />
+                    )
+                }
                 refreshControl={
                     <RefreshControl
                         refreshing={refreshing}

@@ -17,6 +17,7 @@ import ActivityLogs from './pages/ActivityLogs';
 import ReferralManagement from './pages/ReferralManagement';
 import ReferralConfig from './pages/ReferralConfig';
 import ProfileOptions from './pages/ProfileOptions';
+import MarketingPosts from './pages/MarketingPosts';
 
 function DesktopOnlyWall() {
     return (
@@ -97,6 +98,7 @@ function AppRoutes({ auth, setAuth, handleLogout }) {
                     <Route path="/referrals" element={<Layout handleLogout={handleLogout}><ReferralManagement /></Layout>} />
                     <Route path="/referrals/config" element={<Layout handleLogout={handleLogout}><ReferralConfig /></Layout>} />
                     <Route path="/profile-options" element={<Layout handleLogout={handleLogout}><ProfileOptions /></Layout>} />
+                    <Route path="/marketing-posts" element={<Layout handleLogout={handleLogout}><MarketingPosts /></Layout>} />
                     <Route path="/activity" element={<Layout handleLogout={handleLogout}><ActivityLogs /></Layout>} />
                     <Route path="/settings" element={<Layout handleLogout={handleLogout}><Settings /></Layout>} />
                     <Route path="*" element={<Navigate to="/" replace />} />

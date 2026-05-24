@@ -144,7 +144,7 @@ export default function UserProfileScreen() {
         );
     }
 
-    const userPosts = allPosts.filter(p => p.userId === userId && p.type !== "portfolio");
+    const userPosts = allPosts.filter(p => p.userId === userId && p.type !== "portfolio" && p.type !== "marketing");
     const portfolioPosts = allPosts.filter(p => p.userId === userId && p.type === "portfolio");
     
     const roleAccentColor = targetUser.role === "freelancer" ? colors.primary : colors.purpleAccent;

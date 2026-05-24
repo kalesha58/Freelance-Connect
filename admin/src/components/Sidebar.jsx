@@ -16,7 +16,8 @@ import {
     PanelLeft,
     Flag,
     Gift,
-    List
+    List,
+    Megaphone,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 
@@ -25,6 +26,7 @@ const navItems = [
     { name: 'User Management', icon: Users,            path: '/users',    color: '#06b6d4', description: 'Members & accounts' },
     { name: 'Job Management',  icon: Briefcase,        path: '/jobs',     color: '#10b981', description: 'Postings & listings' },
     { name: 'Community Posts', icon: MessageSquare,    path: '/posts',    color: '#f59e0b', description: 'Feed & moderation' },
+    { name: 'Marketing Posts', icon: Megaphone,        path: '/marketing-posts', color: '#ec4899', description: 'Promotional feed cards' },
     { name: 'Moderation',      icon: Flag,             path: '/moderation', color: '#ef4444', description: 'Content review' },
     { name: 'Referrals',       icon: Gift,             path: '/referrals', color: '#a855f7', description: 'Invites & rewards' },
     { name: 'Profile Options', icon: List,             path: '/profile-options', color: '#6366f1', description: 'Complete profile dropdowns' },
