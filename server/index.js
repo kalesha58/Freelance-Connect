@@ -87,14 +87,16 @@ app.get('/', (req, res) => {
     res.send('Skil Lynk API is running...');
 });
 // Public account-deletion info (served by API deployment when users open this path on the same host as /api)
+const ACCOUNT_DELETION_INFO_PATH = path.join(__dirname, 'static', 'account-deletion-info.html');
+const ACCOUNT_DELETION_INFO_CANONICAL_URL =
+    'https://skill-link-portfolio.vercel.app/account-deletion-info';
+
 app.get('/account-deletion-info', (req, res) => {
-    const htmlPath = path.join(__dirname, 'static', 'account-deletion-info.html');
-    if (fs.existsSync(htmlPath)) {
-        return res.type('html').sendFile(htmlPath);
+    if (fs.existsSync(ACCOUNT_DELETION_INFO_PATH)) {
+        return res.type('html').sendFile(ACCOUNT_DELETION_INFO_PATH);
     }
-    res.type('html').send(
-        '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Account deletion</title></head><body><p>Email kaleshabox8@gmail.com with subject Data Deletion Request.</p></body></html>'
-    );
+    // Never serve email-only instructions; redirect to the canonical public page.
+    return res.redirect(302, ACCOUNT_DELETION_INFO_CANONICAL_URL);
 });
 
 // Public referral landing page — renders the code prominently with store buttons.
