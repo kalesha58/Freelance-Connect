@@ -145,14 +145,18 @@ export const fetchResumeDeliveryUrls = async (
     options: { publicId?: string; url?: string },
 ): Promise<ResumeDeliveryUrlResult> => {
     const params = new URLSearchParams();
-    if (options.publicId?.trim()) {
-        params.set('public_id', options.publicId.trim());
+    const publicId = options.publicId?.trim().replace(/\.pdf$/i, '');
+    if (publicId) {
+        params.set('public_id', publicId);
     }
     if (options.url?.trim()) {
         params.set('url', options.url.trim());
     }
     const query = params.toString();
-    return apiClient(`/upload/resume/delivery-url${query ? `?${query}` : ''}`);
+    if (!query) {
+        throw new Error('public_id or url is required');
+    }
+    return apiClient(`/upload/resume/delivery-url?${query}`);
 };
 
 export const uploadResume = async (fileUri: string, fileName?: string): Promise<ResumeUploadResult> => {

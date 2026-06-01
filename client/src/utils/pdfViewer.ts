@@ -137,7 +137,6 @@ export function buildLocalResumeDeliveryCandidates(
         add(url);
     }
 
-    void normalizeResumePublicId(publicId);
     return out;
 }
 
