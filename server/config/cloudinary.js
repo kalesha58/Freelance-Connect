@@ -32,10 +32,15 @@ const upload = multer({
   fileFilter,
 });
 
-const resumeMime = new Set(['application/pdf']);
+const resumeMime = new Set(['application/pdf', 'application/octet-stream']);
 
 const resumeFileFilter = (req, file, cb) => {
-  if (resumeMime.has(file.mimetype)) {
+  const name = (file.originalname || '').toLowerCase();
+  const isPdfMime = resumeMime.has(file.mimetype);
+  const isPdfName = name.endsWith('.pdf');
+  if (isPdfMime && (file.mimetype === 'application/pdf' || isPdfName)) {
+    cb(null, true);
+  } else if (file.mimetype === 'application/pdf') {
     cb(null, true);
   } else {
     cb(new Error('Only PDF files are allowed for resume upload'));

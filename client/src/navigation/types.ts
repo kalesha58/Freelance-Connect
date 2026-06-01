@@ -59,7 +59,7 @@ export type RootStackParamList = {
     StatusViewer: { statuses: IStatus[]; initialIndex: number };
     CreateStatus: { imageUri: string };
     WebContent: { url: string; title?: string };
-    PdfViewer: { url: string; title?: string; fileName?: string };
+    PdfViewer: { url: string; publicId?: string; title?: string; fileName?: string };
 };
 
 export interface IStatusViewer {

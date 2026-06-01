@@ -55,13 +55,13 @@ We want to inform users of this Service that these third parties have access to 
 We retain your personal information for as long as your account is active or as needed to provide you with the App's services.
 
 ### Right to Delete Data
-You have the right to request the deletion of your account and associated personal data at any time. This applies whether you use the App as a **freelancer** or as a **hiring manager** (or equivalent client role): you may request deletion of **your own** account using the same methods below.
+You have the right to delete your account and associated personal data at any time. This applies whether you use the App as a **freelancer** or as a **hiring manager** (or equivalent client role).
 
-*   **In-App Deletion**: You can request account deletion through the "Settings" or "Help & Support" section of the App.
-*   **Web (Account Deletion Information)**: Comprehensive instructions and contact options are available at: **[https://skill-link-portfolio.vercel.app/account-deletion-info](https://skill-link-portfolio.vercel.app/account-deletion-info)**.
-*   **Manual Request**: You can also email us directly at **kaleshabox8@gmail.com** with the subject **"Data Deletion Request"**.
+*   **In-App Deletion**: Open **Settings**, tap **Delete account**, confirm, and enter your current password. Deletion is permanent and takes effect immediately.
+*   **Web (Account Deletion Information)**: Instructions are available at: **[https://skill-link-portfolio.vercel.app/account-deletion-info](https://skill-link-portfolio.vercel.app/account-deletion-info)**.
+*   **If you cannot access the app**: Email **kaleshabox8@gmail.com** for assistance.
 
-Upon receiving a valid deletion request, we will delete your account and remove your personal information from our active databases within **30 days**, except where we are required by law to retain certain data (e.g., for tax or accounting purposes).
+We remove your account and personal information from our active systems right away, except where we are required by law to retain certain data (e.g., for tax or accounting purposes).
 
 ---
 

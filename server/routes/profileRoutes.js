@@ -4,18 +4,9 @@ const User = require('../models/User');
 const { protect, optionalAuth } = require('../middleware/authMiddleware');
 const { hasBlockingRelationship } = require('../utils/blocking');
 const { trackReferralEvent } = require('../utils/referralService');
-const { cloudinary } = require('../config/cloudinary');
+const { destroyResumeAsset } = require('../utils/resumeDelivery');
 
 const USERNAME_REGEX = /^[A-Za-z0-9_]{3,20}$/;
-
-async function destroyResumeAsset(publicId) {
-    if (!publicId || typeof publicId !== 'string') return;
-    try {
-        await cloudinary.uploader.destroy(publicId, { resource_type: 'raw' });
-    } catch (err) {
-        console.warn('Could not delete previous resume from Cloudinary:', err?.message || err);
-    }
-}
 
 // Get profile of the current authenticated user
 router.get('/me', protect, async (req, res) => {

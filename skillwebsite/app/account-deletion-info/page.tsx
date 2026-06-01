@@ -4,10 +4,10 @@ import { Header } from "../../components/site/Header";
 
 export const metadata = {
   title: "Account Deletion Information",
-  description: "Information on how to request the deletion of your Skil Lynk account and associated data.",
+  description: "How to delete your Skil Lynk account and associated data in the app.",
 };
 
-const DELETION_EMAIL = "kaleshabox8@gmail.com";
+const SUPPORT_EMAIL = "kaleshabox8@gmail.com";
 
 export default function AccountDeletionInfoPage() {
   return (
@@ -55,22 +55,24 @@ export default function AccountDeletionInfoPage() {
 
             <div className="mt-8 space-y-6 text-foreground/90">
               <p className="text-lg leading-relaxed">
-                At Skil Lynk, we value your privacy and provide you with full control over your personal data. 
-                Whether you use the platform as a <strong>Freelancer</strong> or <strong>Hiring Partner</strong>, 
-                you can request the deletion of your account and all associated data at any time.
+                At Skil Lynk, we value your privacy and provide you with full control over your personal data.
+                Whether you use the platform as a <strong>Freelancer</strong> or <strong>Hiring Partner</strong>,
+                you can delete your account and associated data at any time.
               </p>
 
               <section className="rounded-2xl border border-border bg-muted/30 p-6 sm:p-8">
-                <h2 className="text-xl font-semibold text-foreground">How to request deletion</h2>
+                <h2 className="text-xl font-semibold text-foreground">How to delete your account</h2>
                 <div className="mt-4 space-y-4">
                   <div className="flex gap-4">
                     <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
                       1
                     </div>
                     <div>
-                      <h3 className="font-medium">In-App Deletion</h3>
+                      <h3 className="font-medium">In the Skil Lynk app</h3>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        Open the Skil Lynk app, go to <strong>Settings</strong> &gt; <strong>Help & Support</strong>, and select the option to delete your account.
+                        Open <strong>Settings</strong>, tap <strong>Delete account</strong>, read the confirmation,
+                        enter your current password, and tap <strong>Delete my account</strong>. Deletion is
+                        permanent and takes effect immediately.
                       </p>
                     </div>
                   </div>
@@ -79,9 +81,13 @@ export default function AccountDeletionInfoPage() {
                       2
                     </div>
                     <div>
-                      <h3 className="font-medium">Manual Email Request</h3>
+                      <h3 className="font-medium">If you cannot access the app</h3>
                       <p className="mt-1 text-sm text-foreground">
-                        If you cannot access the app, send an email to <a href={`mailto:${DELETION_EMAIL}`} className="font-semibold text-primary hover:underline">{DELETION_EMAIL}</a> with the subject line <strong>&quot;Data Deletion Request&quot;</strong>.
+                        Email{" "}
+                        <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-primary hover:underline">
+                          {SUPPORT_EMAIL}
+                        </a>{" "}
+                        for help. Email is only needed when you cannot use the in-app deletion flow.
                       </p>
                     </div>
                   </div>
@@ -90,9 +96,10 @@ export default function AccountDeletionInfoPage() {
                       3
                     </div>
                     <div>
-                      <h3 className="font-medium">Managing Individual Data</h3>
+                      <h3 className="font-medium">Managing individual content</h3>
                       <p className="mt-1 text-sm text-foreground">
-                        You can also delete individual posts or portfolio items within the app at any time. Simply tap the <strong>&quot;...&quot; (More)</strong> menu on your post and select <strong>&quot;Delete Post&quot;</strong>.
+                        You can delete individual posts or portfolio items in the app. Tap the{" "}
+                        <strong>&quot;...&quot;</strong> menu on a post and select <strong>Delete Post</strong>.
                       </p>
                     </div>
                   </div>
@@ -100,22 +107,16 @@ export default function AccountDeletionInfoPage() {
               </section>
 
               <section className="space-y-4">
-                <h2 className="text-xl font-semibold text-foreground">What happens next?</h2>
+                <h2 className="text-xl font-semibold text-foreground">What happens when you delete</h2>
                 <p className="leading-relaxed">
-                  Upon receiving a valid deletion request, we will verify your identity and remove your personal information from our active databases within <strong>30 days</strong>.
+                  We remove your account, profile, posts, messages, and other personal data from our active
+                  systems right away. Some information may be retained only where we are required by law (for
+                  example financial, tax, or compliance records).
                 </p>
-                <div className="flex gap-3 rounded-xl bg-amber-500/10 p-4 text-sm text-amber-600 dark:text-amber-400">
-                  <svg className="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                  <p>
-                    Please note: Some information may be retained where we are required by law to do so (e.g., for financial records, tax purposes, or to comply with legal obligations).
-                  </p>
-                </div>
               </section>
 
               <div className="pt-8 text-sm text-muted-foreground">
-                <p>Last updated: April 12, 2026</p>
+                <p>Last updated: June 1, 2026</p>
               </div>
             </div>
           </div>

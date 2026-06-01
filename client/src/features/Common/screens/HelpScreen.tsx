@@ -16,7 +16,7 @@ import Feather from "react-native-vector-icons/Feather";
 import { useColors } from "@/hooks/useColors";
 
 const FAQS = [
-    { q: "How do I delete my account or data?", a: "Open Settings, tap Request account deletion, then send us an email using the button (subject: Data Deletion Request). We process valid requests within 30 days, except where the law requires keeping certain records. This applies to freelancers and hiring partners alike." },
+    { q: "How do I delete my account or data?", a: "Open Settings, tap Delete account, confirm, and enter your current password. Your account and personal data are removed immediately. Some records may be retained only where required by law (for example tax or accounting). This applies to freelancers and hiring partners alike." },
     { q: "How do I apply to a job?", a: "Browse the job feed, tap on any job listing, and press 'Apply Now'. You can include a cover letter and your portfolio link." },
     { q: "How does the payment process work?", a: "Payments are held in escrow when a job starts. Funds are released to you once the client approves your work. Skil Lynk charges a 10% platform fee." },
     { q: "How do I unlock more client chats?", a: "Free accounts can message up to 3 clients. Upgrade to Skil Lynk Plus for unlimited messaging, plus priority job placement and advanced analytics." },

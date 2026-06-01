@@ -139,9 +139,10 @@ export default function FreelancerProfileScreen() {
     );
 
     const openResume = useCallback(
-        (url: string, name?: string) => {
+        (url: string, name?: string, resumePublicId?: string) => {
             openPdfViewer(navigation, {
                 url,
+                publicId: resumePublicId,
                 fileName: name,
                 title: "Resume",
             });
@@ -362,7 +363,13 @@ export default function FreelancerProfileScreen() {
                         <Text style={[styles.sectionHeadingText, { color: colors.foreground }]}>Resume</Text>
                         <TouchableOpacity
                             style={[styles.portfolioLinkBanner, { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 16 }]}
-                            onPress={() => openResume(profile.resumeUrl!.trim(), profile.resumeFileName)}
+                            onPress={() =>
+                                openResume(
+                                    profile.resumeUrl!.trim(),
+                                    profile.resumeFileName,
+                                    profile.resumePublicId,
+                                )
+                            }
                             activeOpacity={0.85}
                         >
                             <View style={[styles.portfolioLinkIconWrap, { backgroundColor: colors.primary + "18" }]}>

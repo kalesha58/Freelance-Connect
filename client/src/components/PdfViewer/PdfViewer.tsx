@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
     ActivityIndicator,
     Linking,
+    Platform,
     StyleSheet,
     Text,
     TouchableOpacity,
@@ -11,51 +12,85 @@ import { WebView } from "react-native-webview";
 import type { WebViewNavigation } from "react-native-webview";
 import Feather from "react-native-vector-icons/Feather";
 import { useColors } from "@/hooks/useColors";
+import { useResolvedPdfUrls } from "@/hooks/useResolvedPdfUrls";
 import {
     buildDirectPdfWebViewSource,
-    buildPrimaryPdfWebViewSource,
-    ensureCloudinaryPdfUrl,
+    buildEmbedPdfWebViewSource,
+    buildGooglePdfViewerUri,
+    getInitialPdfLoadMode,
     normalizePdfUrl,
+    pdfWebViewSourceToProps,
+    type PdfLoadMode,
     type PdfWebViewSource,
 } from "@/utils/pdfViewer";
+import { downloadPdfToCache } from "@/utils/downloadPdfToCache";
 import { isMainFrameHttpError, WEBVIEW_COMMON_PROPS, WEBVIEW_MOBILE_USER_AGENT } from "@/utils/webViewHelpers";
 import { toast } from "@/components/AppFeedback";
 
 export interface PdfViewerProps {
     url: string;
+    publicId?: string;
     title?: string;
     fileName?: string;
     onBack?: () => void;
     showHeader?: boolean;
 }
 
-type LoadMode = "google" | "direct";
-
 const LOAD_TIMEOUT_MS = 45000;
 
-export function PdfViewer({ url, title, fileName, onBack, showHeader = true }: PdfViewerProps) {
+const GOOGLE_PREVIEW_DETECT_JS = `
+(function() {
+  function check() {
+    var text = (document.body && document.body.innerText) || '';
+    if (/no preview available/i.test(text)) {
+      window.ReactNativeWebView && window.ReactNativeWebView.postMessage('rn_pdf_preview_unavailable');
+    }
+  }
+  setTimeout(check, 1200);
+  setTimeout(check, 3500);
+})();
+true;
+`;
+
+export function PdfViewer({
+    url,
+    publicId,
+    title,
+    fileName,
+    onBack,
+    showHeader = true,
+}: PdfViewerProps) {
     const colors = useColors();
     const webViewRef = useRef<WebView>(null);
-    const [loadMode, setLoadMode] = useState<LoadMode>("google");
+    const { urls: resolvedUrls, resolving } = useResolvedPdfUrls(url, publicId);
+    const [candidateIndex, setCandidateIndex] = useState(0);
+    const [loadMode, setLoadMode] = useState<PdfLoadMode>(() => getInitialPdfLoadMode());
+    const [localFileUri, setLocalFileUri] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [failed, setFailed] = useState(false);
     const [reloadKey, setReloadKey] = useState(0);
     const loadTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const normalizedUrl = useMemo(() => normalizePdfUrl(url), [url]);
     const displayTitle = title?.trim() || fileName?.trim() || "PDF";
+    const activeRemoteUrl = resolvedUrls[candidateIndex] ?? normalizePdfUrl(url);
 
     const webSource: PdfWebViewSource | null = useMemo(() => {
-        if (!normalizedUrl) return null;
+        if (localFileUri) {
+            return { uri: localFileUri, mode: "direct" };
+        }
+        if (!activeRemoteUrl) return null;
         try {
-            if (loadMode === "direct") {
-                return buildDirectPdfWebViewSource(normalizedUrl);
+            if (loadMode === "embed") {
+                return buildEmbedPdfWebViewSource(activeRemoteUrl);
             }
-            return buildPrimaryPdfWebViewSource(normalizedUrl);
+            if (loadMode === "direct") {
+                return buildDirectPdfWebViewSource(activeRemoteUrl);
+            }
+            return { uri: buildGooglePdfViewerUri(activeRemoteUrl), mode: "google" as const };
         } catch {
             return null;
         }
-    }, [normalizedUrl, loadMode, reloadKey]);
+    }, [activeRemoteUrl, loadMode, reloadKey, localFileUri]);
 
     const clearLoadTimeout = useCallback(() => {
         if (loadTimeoutRef.current) {
@@ -73,48 +108,110 @@ export function PdfViewer({ url, title, fileName, onBack, showHeader = true }: P
 
     useEffect(() => () => clearLoadTimeout(), [clearLoadTimeout]);
 
+    useEffect(() => {
+        if (resolving || !activeRemoteUrl) return;
+
+        if (Platform.OS !== "ios") {
+            setLoading(true);
+            return;
+        }
+
+        let cancelled = false;
+        setLocalFileUri(null);
+        setLoading(true);
+
+        void downloadPdfToCache(activeRemoteUrl, fileName || "resume.pdf").then((local) => {
+            if (cancelled) return;
+            if (local) {
+                setLocalFileUri(local);
+                setLoadMode("direct");
+                setFailed(false);
+            }
+            setLoading(false);
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [activeRemoteUrl, resolving, fileName, reloadKey, candidateIndex]);
+
     const handleOpenExternal = useCallback(async () => {
-        const direct = normalizedUrl ? ensureCloudinaryPdfUrl(normalizedUrl) : null;
-        if (!direct) return;
+        const target = activeRemoteUrl ?? normalizePdfUrl(url);
+        if (!target) return;
         try {
-            const can = await Linking.canOpenURL(direct);
+            const can = await Linking.canOpenURL(target);
             if (!can) {
                 toast.error("Cannot open this PDF on your device.");
                 return;
             }
-            await Linking.openURL(direct);
+            await Linking.openURL(target);
         } catch {
             toast.error("Could not open PDF externally.");
         }
-    }, [normalizedUrl]);
+    }, [activeRemoteUrl, url]);
 
-    const handleRetry = useCallback(() => {
-        clearLoadTimeout();
-        setFailed(false);
-        setLoading(true);
-        setLoadMode("google");
-        setReloadKey((k) => k + 1);
-    }, [clearLoadTimeout]);
-
-    const handleWebError = useCallback(() => {
-        clearLoadTimeout();
-        if (loadMode === "google" && normalizedUrl) {
+    const advanceLoadMode = useCallback(() => {
+        if (localFileUri) {
+            setLocalFileUri(null);
+        }
+        if (loadMode === "google") {
             setLoadMode("direct");
+            setLoading(true);
+            setFailed(false);
+            return;
+        }
+        if (loadMode === "direct") {
+            setLoadMode("embed");
+            setLoading(true);
+            setFailed(false);
+            return;
+        }
+        if (candidateIndex + 1 < resolvedUrls.length) {
+            setCandidateIndex((i) => i + 1);
+            setLoadMode(getInitialPdfLoadMode());
+            setReloadKey((k) => k + 1);
             setLoading(true);
             setFailed(false);
             return;
         }
         setLoading(false);
         setFailed(true);
-    }, [loadMode, normalizedUrl, clearLoadTimeout]);
+    }, [loadMode, candidateIndex, resolvedUrls.length, localFileUri]);
+
+    const handleRetry = useCallback(() => {
+        clearLoadTimeout();
+        setFailed(false);
+        setLoading(true);
+        setCandidateIndex(0);
+        setLocalFileUri(null);
+        setLoadMode(getInitialPdfLoadMode());
+        setReloadKey((k) => k + 1);
+    }, [clearLoadTimeout]);
+
+    const handleWebError = useCallback(() => {
+        clearLoadTimeout();
+        advanceLoadMode();
+    }, [advanceLoadMode, clearLoadTimeout]);
+
+    const handleWebViewMessage = useCallback(
+        (event: { nativeEvent: { data: string } }) => {
+            if (event.nativeEvent.data !== "rn_pdf_preview_unavailable") return;
+            if (loadMode !== "google") return;
+            clearLoadTimeout();
+            advanceLoadMode();
+        },
+        [loadMode, advanceLoadMode, clearLoadTimeout],
+    );
 
     const handleHttpError = useCallback(
         (statusCode: number, failingUrl?: string) => {
-            if (!webSource?.uri) return;
-            if (!isMainFrameHttpError(statusCode, failingUrl, webSource.uri)) return;
+            if (webSource?.mode === "embed") return;
+            const pageUri = webSource?.mode !== "embed" ? webSource?.uri : undefined;
+            if (!pageUri) return;
+            if (!isMainFrameHttpError(statusCode, failingUrl, pageUri)) return;
             handleWebError();
         },
-        [webSource?.uri, handleWebError],
+        [webSource, handleWebError],
     );
 
     const handleLoadStart = useCallback(() => {
@@ -137,7 +234,29 @@ export function PdfViewer({ url, title, fileName, onBack, showHeader = true }: P
         [clearLoadTimeout],
     );
 
-    if (!normalizedUrl || !webSource) {
+    if (resolving) {
+        return (
+            <View style={[styles.container, { backgroundColor: colors.background }]}>
+                {showHeader && onBack ? (
+                    <ViewerHeader
+                        title={displayTitle}
+                        colors={colors}
+                        onBack={onBack}
+                        onOpenExternal={handleOpenExternal}
+                        canOpenExternal={false}
+                    />
+                ) : null}
+                <View style={styles.centered}>
+                    <ActivityIndicator size="large" color={colors.primary} />
+                    <Text style={[styles.loadingLabel, { color: colors.mutedForeground }]}>
+                        Preparing PDF…
+                    </Text>
+                </View>
+            </View>
+        );
+    }
+
+    if (!activeRemoteUrl || !webSource) {
         return (
             <View style={[styles.container, { backgroundColor: colors.background }]}>
                 {showHeader && onBack ? (
@@ -152,7 +271,7 @@ export function PdfViewer({ url, title, fileName, onBack, showHeader = true }: P
                 <View style={styles.centered}>
                     <Feather name="alert-circle" size={40} color={colors.mutedForeground} />
                     <Text style={[styles.errorText, { color: colors.mutedForeground }]}>
-                        This PDF link is not valid. Upload the file again or check your connection.
+                        This PDF link is not valid. Re-upload your resume or check your connection.
                     </Text>
                 </View>
             </View>
@@ -176,7 +295,7 @@ export function PdfViewer({ url, title, fileName, onBack, showHeader = true }: P
                     <Feather name="file-text" size={44} color={colors.mutedForeground} />
                     <Text style={[styles.errorTitle, { color: colors.foreground }]}>Could not load PDF</Text>
                     <Text style={[styles.errorText, { color: colors.mutedForeground }]}>
-                        Check your connection, then retry or open the file in another app.
+                        Re-upload your resume PDF, then retry or open it in Safari.
                     </Text>
                     <View style={styles.errorActions}>
                         <TouchableOpacity
@@ -189,16 +308,16 @@ export function PdfViewer({ url, title, fileName, onBack, showHeader = true }: P
                             style={[styles.actionBtn, { borderColor: colors.border }]}
                             onPress={() => void handleOpenExternal()}
                         >
-                            <Text style={{ color: colors.foreground, fontWeight: "600" }}>Open externally</Text>
+                            <Text style={{ color: colors.foreground, fontWeight: "600" }}>Open in Safari</Text>
                         </TouchableOpacity>
                     </View>
                 </View>
             ) : (
                 <View style={styles.webviewWrap}>
                     <WebView
-                        key={`${loadMode}-${reloadKey}`}
+                        key={`${candidateIndex}-${loadMode}-${reloadKey}-${localFileUri ?? "remote"}`}
                         ref={webViewRef}
-                        source={{ uri: webSource.uri }}
+                        source={pdfWebViewSourceToProps(webSource)}
                         style={[styles.webview, { backgroundColor: colors.background }]}
                         userAgent={WEBVIEW_MOBILE_USER_AGENT}
                         onLoadStart={handleLoadStart}
@@ -208,6 +327,10 @@ export function PdfViewer({ url, title, fileName, onBack, showHeader = true }: P
                             handleHttpError(e.nativeEvent.statusCode, e.nativeEvent.url)
                         }
                         onNavigationStateChange={handleNavigationStateChange}
+                        onMessage={handleWebViewMessage}
+                        injectedJavaScript={
+                            loadMode === "google" ? GOOGLE_PREVIEW_DETECT_JS : undefined
+                        }
                         startInLoadingState={false}
                         {...WEBVIEW_COMMON_PROPS}
                     />
@@ -218,7 +341,13 @@ export function PdfViewer({ url, title, fileName, onBack, showHeader = true }: P
                         >
                             <ActivityIndicator size="large" color={colors.primary} />
                             <Text style={[styles.loadingLabel, { color: colors.mutedForeground }]}>
-                                {loadMode === "google" ? "Loading PDF preview…" : "Loading document…"}
+                                {localFileUri
+                                    ? "Opening downloaded PDF…"
+                                    : loadMode === "google"
+                                      ? "Loading PDF preview…"
+                                      : loadMode === "embed"
+                                        ? "Loading embedded viewer…"
+                                        : "Loading document…"}
                             </Text>
                         </View>
                     ) : null}
@@ -254,7 +383,7 @@ function ViewerHeader({
                     onPress={onOpenExternal}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                     style={styles.headerIconBtn}
-                    accessibilityLabel="Open PDF in another app"
+                    accessibilityLabel="Open PDF in Safari"
                 >
                     <Feather name="external-link" size={20} color={colors.primary} />
                 </TouchableOpacity>

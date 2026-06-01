@@ -1,5 +1,5 @@
 import { toast } from "@/components/AppFeedback";
-import { ensureCloudinaryPdfUrl, getDefaultPdfViewerTitle, normalizePdfUrl } from "@/utils/pdfViewer";
+import { getDefaultPdfViewerTitle, normalizePdfUrl } from "@/utils/pdfViewer";
 import type { RootStackParamList } from "./types";
 
 export type PdfViewerRouteParams = RootStackParamList["PdfViewer"];
@@ -10,6 +10,7 @@ type NavigationLike = {
 
 export interface OpenPdfViewerOptions {
     url: string;
+    publicId?: string;
     title?: string;
     fileName?: string;
 }
@@ -26,7 +27,8 @@ export function openPdfViewer(navigation: NavigationLike, options: OpenPdfViewer
     }
 
     navigation.navigate("PdfViewer", {
-        url: ensureCloudinaryPdfUrl(normalized),
+        url: normalized,
+        publicId: options.publicId?.trim() || undefined,
         title: options.title ?? getDefaultPdfViewerTitle(options.fileName),
         fileName: options.fileName,
     });

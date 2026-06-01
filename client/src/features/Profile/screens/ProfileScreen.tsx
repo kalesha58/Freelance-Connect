@@ -126,7 +126,16 @@ export default function ProfileScreen() {
 
         try {
             const result = useCamera ? await launchCamera(options) : await launchImageLibrary(options);
-            if (result.didCancel || !result.assets || result.assets.length === 0) return;
+            if (result.didCancel) return;
+            if (result.errorCode) {
+                Alert.alert(
+                    useCamera ? 'Camera unavailable' : 'Photos unavailable',
+                    result.errorMessage ||
+                        'Please allow camera and photo access in Settings, then try again.',
+                );
+                return;
+            }
+            if (!result.assets || result.assets.length === 0) return;
 
             const imageUri = result.assets[0].uri;
             if (!imageUri) return;
@@ -410,6 +419,7 @@ export default function ProfileScreen() {
                                 onPress={() => {
                                     openPdfViewer(navigation, {
                                         url: user.resumeUrl!.trim(),
+                                        publicId: user.resumePublicId,
                                         fileName: user.resumeFileName,
                                         title: "Resume",
                                     });

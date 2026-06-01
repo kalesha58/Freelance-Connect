@@ -5,6 +5,8 @@ import {
     TouchableOpacity,
     View,
     Modal,
+    Platform,
+    InteractionManager,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
@@ -23,6 +25,20 @@ interface CustomActionSheetProps {
     title?: string;
     description?: string;
     actions: ActionSheetAction[];
+}
+
+/** iOS cannot present native UI while RN Modal is still dismissing. */
+const IOS_MODAL_DISMISS_MS = 400;
+
+function runAfterActionSheetDismiss(onClose: () => void, action: () => void) {
+    onClose();
+    if (Platform.OS === 'ios') {
+        InteractionManager.runAfterInteractions(() => {
+            setTimeout(action, IOS_MODAL_DISMISS_MS);
+        });
+    } else {
+        action();
+    }
 }
 
 const CustomActionSheet: React.FC<CustomActionSheetProps> = ({
@@ -72,8 +88,7 @@ const CustomActionSheet: React.FC<CustomActionSheetProps> = ({
                                     { borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.border + '30' },
                                 ]}
                                 onPress={() => {
-                                    onClose();
-                                    action.onPress();
+                                    runAfterActionSheetDismiss(onClose, action.onPress);
                                 }}
                             >
                                 <View style={styles.actionLeft}>

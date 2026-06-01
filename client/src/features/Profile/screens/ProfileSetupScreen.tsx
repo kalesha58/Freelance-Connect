@@ -28,7 +28,7 @@ import { OptionPickerSheet } from "@/components/OptionPickerSheet/OptionPickerSh
 import { showAlert, toast } from "@/components/AppFeedback";
 import { apiClient, uploadImage, uploadResume } from "@/utils/apiClient";
 import { normalizeHttpUrl } from "@/utils/urlHelpers";
-import { pick, types, isErrorWithCode, errorCodes } from "@react-native-documents/picker";
+import { isResumePickCanceled, pickResumePdf } from "@/utils/pickResumePdf";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@/navigation/types";
 import { openPdfViewer } from "@/navigation/openPdfViewer";
@@ -159,8 +159,8 @@ export default function ProfileSetupScreen() {
 
     useFocusEffect(
         useCallback(() => {
-            StatusBar.setBarStyle("light-content");
             if (Platform.OS === "android") {
+                StatusBar.setBarStyle("light-content");
                 StatusBar.setTranslucent(true);
                 StatusBar.setBackgroundColor("transparent");
             }
@@ -421,7 +421,17 @@ export default function ProfileSetupScreen() {
         };
         try {
             const result = useCamera ? await launchCamera(options) : await launchImageLibrary(options);
-            if (result.didCancel || !result.assets || result.assets.length === 0) return;
+            if (result.didCancel) return;
+            if (result.errorCode) {
+                showAlert({
+                    title: useCamera ? 'Camera unavailable' : 'Photos unavailable',
+                    message:
+                        result.errorMessage ||
+                        'Please allow camera and photo access in Settings, then try again.',
+                });
+                return;
+            }
+            if (!result.assets || result.assets.length === 0) return;
             const imageUri = result.assets[0].uri;
             if (!imageUri) return;
             setIsUploadingAvatar(true);
@@ -523,16 +533,22 @@ export default function ProfileSetupScreen() {
     const handlePickResume = async () => {
         if (isUploadingResume || isSaving) return;
         try {
-            const [file] = await pick({ type: [types.pdf], allowMultiSelection: false });
-            if (!file?.uri) return;
+            const file = await pickResumePdf();
+            if (!file) {
+                showAlert({
+                    title: "No file selected",
+                    message: "Please choose a PDF resume to upload.",
+                });
+                return;
+            }
             setIsUploadingResume(true);
-            const result = await uploadResume(file.uri, file.name ?? undefined);
+            const result = await uploadResume(file.uri, file.name);
             setResumeUrl(result.url);
             setResumePublicId(result.public_id);
             setResumeFileName(result.fileName);
             toast.success("Resume uploaded.");
         } catch (err) {
-            if (isErrorWithCode(err) && err.code === errorCodes.OPERATION_CANCELED) {
+            if (isResumePickCanceled(err)) {
                 return;
             }
             showAlert({
@@ -557,6 +573,7 @@ export default function ProfileSetupScreen() {
         }
         openPdfViewer(navigation, {
             url: resumeUrl,
+            publicId: resumePublicId,
             fileName: resumeFileName || "resume.pdf",
             title: "Resume",
         });

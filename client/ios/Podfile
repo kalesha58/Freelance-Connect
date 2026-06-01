@@ -11,6 +11,12 @@ prepare_react_native_project!
 target 'freelance' do
   config = use_native_modules!
 
+  # RN 0.84 defaults to prebuilt React-Core. With use_frameworks!(:static) + New Arch,
+  # Fabric pods (React-Fabric, React-RCTFabric, …) are built but not always linked into
+  # the app target, which causes undefined facebook::react::* symbols from RNScreens.
+  ENV['RCT_USE_PREBUILT_RNCORE'] = '0'
+  ENV['RCT_USE_RN_DEP'] = '0'
+
   # Required for @react-native-firebase/auth (Swift) + firestore on iOS.
   # Do not use per-pod :modular_headers — that breaks FirebaseAuth-Swift.h generation.
   use_frameworks! :linkage => :static

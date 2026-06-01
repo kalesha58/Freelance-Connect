@@ -25,7 +25,10 @@ export const WEBVIEW_COMMON_PROPS = {
               setBuiltInZoomControls: true,
               displayZoomControls: false,
           }
-        : {}),
+        : {
+              allowsLinkPreview: true,
+              allowsBackForwardNavigationGestures: true,
+          }),
 };
 
 /**

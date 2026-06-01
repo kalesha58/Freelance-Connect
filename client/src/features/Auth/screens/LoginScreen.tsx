@@ -47,8 +47,8 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
     useFocusEffect(
         useCallback(() => {
-            StatusBar.setBarStyle('light-content');
             if (Platform.OS === 'android') {
+                StatusBar.setBarStyle('light-content');
                 StatusBar.setTranslucent(true);
                 StatusBar.setBackgroundColor('transparent');
             }

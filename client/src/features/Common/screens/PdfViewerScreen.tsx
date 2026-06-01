@@ -15,7 +15,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "PdfViewer">;
 export default function PdfViewerScreen({ navigation, route }: Props) {
     const colors = useColors();
     const insets = useSafeAreaInsets();
-    const { url, title, fileName } = route.params;
+    const { url, publicId, title, fileName } = route.params;
 
     return (
         <View
@@ -30,6 +30,7 @@ export default function PdfViewerScreen({ navigation, route }: Props) {
         >
             <PdfViewer
                 url={url}
+                publicId={publicId}
                 title={title ?? getDefaultPdfViewerTitle(fileName)}
                 fileName={fileName}
                 onBack={() => navigation.goBack()}

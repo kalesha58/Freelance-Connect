@@ -1,14 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
+    ActivityIndicator,
+    Alert,
     Platform,
     ScrollView,
     StyleSheet,
     Switch,
     Text,
+    TextInput,
     TouchableOpacity,
     View,
     StatusBar,
-    Linking,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
@@ -18,6 +20,8 @@ import { useApp } from "@/context/AppContext";
 import { ThemeMode, useTheme } from "@/context/ThemeContext";
 import { useColors } from "@/hooks/useColors";
 import { BrowseHeaderIconButton, JobsBrowseChrome, JobsBrowseHeader } from "@/features/Jobs/components";
+import { apiClient } from "@/utils/apiClient";
+import { signOutFirebase } from "@/services/firebaseAuthBridge";
 
 /**
  * SettingsScreen provides account configuration and application preferences.
@@ -36,6 +40,9 @@ export default function SettingsScreen() {
     const [notifActivity, setNotifActivity] = useState<boolean>(initialPrefs?.activity ?? false);
     const [showLogoutModal, setShowLogoutModal] = useState(false);
     const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
+    const [deletePassword, setDeletePassword] = useState("");
+    const [showDeletePassword, setShowDeletePassword] = useState(false);
+    const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
     // Track previous toggle values so we only persist on real changes (and not on the
     // initial render or when an unrelated user-context update flows in).
@@ -74,10 +81,38 @@ export default function SettingsScreen() {
         });
     }, [notifJobs, notifMessages, notifActivity, updateProfile]);
 
-    const DELETION_EMAIL = "kaleshabox8@gmail.com";
-    const openDeletionEmail = () => {
-        const subject = encodeURIComponent("Data Deletion Request");
-        Linking.openURL(`mailto:${DELETION_EMAIL}?subject=${subject}`).catch(() => {});
+    const closeDeleteAccountModal = () => {
+        if (isDeletingAccount) return;
+        setShowDeleteAccountModal(false);
+        setDeletePassword("");
+        setShowDeletePassword(false);
+    };
+
+    const handleDeleteAccount = async () => {
+        if (!deletePassword.trim()) {
+            Alert.alert("Password required", "Enter your current password to delete your account.");
+            return;
+        }
+        try {
+            setIsDeletingAccount(true);
+            await apiClient("/auth/account", {
+                method: "DELETE",
+                body: { password: deletePassword },
+            });
+            closeDeleteAccountModal();
+            await signOutFirebase();
+            await signOut();
+            Alert.alert(
+                "Account deleted",
+                "Your account and personal data have been permanently removed from Skil Lynk."
+            );
+        } catch (err: unknown) {
+            const message =
+                err instanceof Error ? err.message : "Could not delete your account. Please try again.";
+            Alert.alert("Deletion failed", message);
+        } finally {
+            setIsDeletingAccount(false);
+        }
     };
 
     const statusBarInset =
@@ -200,8 +235,16 @@ export default function SettingsScreen() {
                     <SettingRow icon="user-plus" label="Refer a Friend" sublabel="Share your code" onPress={() => navigation.navigate("Referral")} colors={colors} />
                     <SettingRow icon="credit-card" label="Payment Methods" sublabel="Manage cards & billing" onPress={() => navigation.navigate("PaymentMethods")} colors={colors} />
                     <SettingRow icon="star" label="My Reviews" onPress={() => navigation.navigate("Ratings")} colors={colors} />
-                    <SettingRow icon="shield" label="Security" sublabel="Password & Verification" onPress={() => navigation.navigate("Security")} isLast colors={colors} />
-
+                    <SettingRow icon="shield" label="Security" sublabel="Password & Verification" onPress={() => navigation.navigate("Security")} colors={colors} />
+                    <SettingRow
+                        icon="trash-2"
+                        label="Delete account"
+                        sublabel="Permanently remove your account and data"
+                        onPress={() => setShowDeleteAccountModal(true)}
+                        isDanger
+                        isLast
+                        colors={colors}
+                    />
                 </SettingSection>
 
                 <SettingSection title="NOTIFICATIONS" colors={colors}>
@@ -214,16 +257,7 @@ export default function SettingsScreen() {
                     <SettingRow icon="life-buoy" label="Help & Support" onPress={() => navigation.navigate("Help")} colors={colors} />
 
                     <SettingRow icon="flag" label="Report an Issue" onPress={() => navigation.navigate("Report")} colors={colors} />
-                    <SettingRow icon="file-text" label="Terms of Service" onPress={() => navigation.navigate("Terms")} colors={colors} />
-                    <SettingRow
-                        icon="trash-2"
-                        label="Request account deletion"
-                        sublabel="Email us to remove your data"
-                        onPress={() => setShowDeleteAccountModal(true)}
-                        isDanger
-                        isLast
-                        colors={colors}
-                    />
+                    <SettingRow icon="file-text" label="Terms of Service" onPress={() => navigation.navigate("Terms")} isLast colors={colors} />
                 </SettingSection>
 
                 <SettingSection title="ACTIONS" colors={colors}>
@@ -233,30 +267,59 @@ export default function SettingsScreen() {
 
             {showDeleteAccountModal && (
                 <View style={styles.modalBackdropOverlay}>
-                    <View style={[styles.confirmationDialogBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <View style={[styles.confirmationDialogBox, styles.deleteAccountDialog, { backgroundColor: colors.card, borderColor: colors.border }]}>
                         <View style={[styles.dangerIconSurface, { backgroundColor: colors.destructive + "18" }]}>
                             <Feather name="trash-2" size={28} color={colors.destructive} />
                         </View>
-                        <Text style={[styles.dialogTitleHeading, { color: colors.foreground }]}>Request account deletion</Text>
+                        <Text style={[styles.dialogTitleHeading, { color: colors.foreground }]}>Delete account?</Text>
                         <Text style={[styles.dialogContextCopy, { color: colors.mutedForeground }]}>
-                            To delete your account and personal data, send us an email. We process valid requests within 30 days, except where the law requires us to keep certain records (e.g. tax or accounting).
+                            This permanently deletes your account, profile, posts, messages, and other personal data. This cannot be undone.
                         </Text>
-                        <Text style={[styles.deletionEmailHighlight, { color: colors.primary }]}>{DELETION_EMAIL}</Text>
+                        <Text style={[styles.deletePasswordLabel, { color: colors.foreground }]}>Current password</Text>
+                        <View style={[styles.deletePasswordRow, { borderColor: colors.border, backgroundColor: colors.muted }]}>
+                            <TextInput
+                                style={[styles.deletePasswordInput, { color: colors.foreground }]}
+                                value={deletePassword}
+                                onChangeText={setDeletePassword}
+                                placeholder="Enter your password"
+                                placeholderTextColor={colors.mutedForeground}
+                                secureTextEntry={!showDeletePassword}
+                                autoCapitalize="none"
+                                autoCorrect={false}
+                                editable={!isDeletingAccount}
+                            />
+                            <TouchableOpacity
+                                onPress={() => setShowDeletePassword((v) => !v)}
+                                accessibilityLabel={showDeletePassword ? "Hide password" : "Show password"}
+                            >
+                                <Feather
+                                    name={showDeletePassword ? "eye-off" : "eye"}
+                                    size={18}
+                                    color={colors.mutedForeground}
+                                />
+                            </TouchableOpacity>
+                        </View>
                         <View style={styles.dialogActionsRow}>
                             <TouchableOpacity
                                 style={[styles.dismissActionBtn, { borderColor: colors.border }]}
-                                onPress={() => setShowDeleteAccountModal(false)}
+                                onPress={closeDeleteAccountModal}
+                                disabled={isDeletingAccount}
                             >
                                 <Text style={[styles.dismissActionLabel, { color: colors.foreground }]}>Cancel</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
-                                style={[styles.primaryLogoutActionBtn, { backgroundColor: colors.destructive }]}
-                                onPress={() => {
-                                    setShowDeleteAccountModal(false);
-                                    openDeletionEmail();
-                                }}
+                                style={[
+                                    styles.primaryLogoutActionBtn,
+                                    { backgroundColor: colors.destructive, opacity: isDeletingAccount || !deletePassword.trim() ? 0.6 : 1 },
+                                ]}
+                                onPress={() => void handleDeleteAccount()}
+                                disabled={isDeletingAccount || !deletePassword.trim()}
                             >
-                                <Text style={styles.primaryLogoutActionLabel}>Email us</Text>
+                                {isDeletingAccount ? (
+                                    <ActivityIndicator color="#fff" />
+                                ) : (
+                                    <Text style={styles.primaryLogoutActionLabel}>Delete my account</Text>
+                                )}
                             </TouchableOpacity>
                         </View>
                     </View>
@@ -356,7 +419,19 @@ const styles = StyleSheet.create({
     dangerIconSurface: { width: 64, height: 64, borderRadius: 20, alignItems: "center", justifyContent: "center" },
     dialogTitleHeading: { fontSize: 20, fontWeight: '700' },
     dialogContextCopy: { fontSize: 13, fontWeight: '400', textAlign: "center", lineHeight: 19 },
-    deletionEmailHighlight: { fontSize: 14, fontWeight: '700', textAlign: "center" },
+    deleteAccountDialog: { width: "92%", maxWidth: 400 },
+    deletePasswordLabel: { fontSize: 13, fontWeight: "600", alignSelf: "stretch", marginTop: 4 },
+    deletePasswordRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        alignSelf: "stretch",
+        borderWidth: 1,
+        borderRadius: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 4,
+        gap: 8,
+    },
+    deletePasswordInput: { flex: 1, fontSize: 15, paddingVertical: 10 },
     dialogActionsRow: { flexDirection: "row", gap: 10, marginTop: 4, width: "100%" },
     dismissActionBtn: { flex: 1, borderWidth: 1.5, borderRadius: 14, paddingVertical: 13, alignItems: "center" },
     dismissActionLabel: { fontSize: 15, fontWeight: '600' },

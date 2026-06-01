@@ -17,27 +17,22 @@ export function normalizePdfUrl(raw: string | undefined | null): string | null {
     return null;
 }
 
-/**
- * Cloudinary raw delivery URLs often omit the .pdf suffix; WebView needs a clear PDF resource.
- */
+/** @deprecated Prefer server-built delivery URLs. Only trims and validates HTTPS. */
 export function ensureCloudinaryPdfUrl(raw: string): string {
     const normalized = normalizePdfUrl(raw);
-    if (!normalized) return raw.trim();
-
-    if (
-        normalized.includes("res.cloudinary.com") &&
-        /\/raw\/upload\//i.test(normalized) &&
-        !/\.pdf(\?|#|$)/i.test(normalized)
-    ) {
-        return `${normalized.replace(/\/$/, "")}.pdf`;
-    }
-    return normalized;
+    return normalized ?? raw.trim();
 }
 
-export type PdfWebViewSource = {
-    uri: string;
-    mode: "google" | "direct";
-};
+export type PdfLoadMode = "google" | "direct" | "embed";
+
+export type PdfWebViewSource =
+    | { mode: "google" | "direct"; uri: string }
+    | { mode: "embed"; html: string };
+
+/** Google gview often shows "No preview available" on iOS; direct/embed work better. */
+export function getInitialPdfLoadMode(): PdfLoadMode {
+    return Platform.OS === "ios" ? "direct" : "google";
+}
 
 /**
  * Google Docs embedded viewer — most reliable way to show remote PDFs inside WebView.
@@ -51,13 +46,42 @@ export function buildDirectPdfUri(pdfUrl: string): string {
     return ensureCloudinaryPdfUrl(pdfUrl);
 }
 
-/** Prefer Google viewer first on all platforms (direct PDF in WebView is often blank on Android). */
+/** Platform-aware first attempt: iOS loads PDF URL directly; Android uses Google viewer first. */
 export function buildPrimaryPdfWebViewSource(pdfUrl: string): PdfWebViewSource {
+    const mode = getInitialPdfLoadMode();
+    if (mode === "direct") {
+        return buildDirectPdfWebViewSource(pdfUrl);
+    }
     return { uri: buildGooglePdfViewerUri(pdfUrl), mode: "google" };
 }
 
 export function buildDirectPdfWebViewSource(pdfUrl: string): PdfWebViewSource {
     return { uri: buildDirectPdfUri(pdfUrl), mode: "direct" };
+}
+
+/** HTML iframe embed — fallback when Google gview or direct navigation fails. */
+export function buildEmbedPdfWebViewSource(pdfUrl: string): PdfWebViewSource {
+    const delivery = ensureCloudinaryPdfUrl(pdfUrl);
+    const safeUrl = delivery.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=4.0" />
+<style>html,body{margin:0;height:100%;background:#1a1a1a;}iframe{border:0;width:100%;height:100%;}</style>
+</head>
+<body>
+<iframe src="${safeUrl}" type="application/pdf" allow="fullscreen"></iframe>
+</body>
+</html>`;
+    return { mode: "embed", html };
+}
+
+export function pdfWebViewSourceToProps(source: PdfWebViewSource): { uri: string } | { html: string } {
+    if (source.mode === "embed") {
+        return { html: source.html };
+    }
+    return { uri: source.uri };
 }
 
 /** @deprecated Use buildGooglePdfViewerUri */
@@ -73,4 +97,60 @@ export function getDefaultPdfViewerTitle(fileName?: string): string {
     const name = fileName?.trim();
     if (name) return name.replace(/\.pdf$/i, "") || "Document";
     return "PDF";
+}
+
+/** Strip `.pdf` from Cloudinary public_id values stored incorrectly on the client. */
+export function normalizeResumePublicId(publicId?: string | null): string | null {
+    const trimmed = (publicId ?? "").trim();
+    if (!trimmed) return null;
+    return trimmed.replace(/\.pdf$/i, "");
+}
+
+/**
+ * Build viewable PDF URLs locally when the delivery-url API is unavailable (e.g. not deployed yet).
+ * Converts Cloudinary raw delivery URLs to image delivery, which Safari/WKWebView can display.
+ */
+export function buildLocalResumeDeliveryCandidates(
+    storedUrl?: string | null,
+    publicId?: string | null,
+): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+
+    const add = (candidate?: string | null) => {
+        const trimmed = candidate?.trim();
+        if (!trimmed || seen.has(trimmed)) return;
+        seen.add(trimmed);
+        out.push(trimmed);
+    };
+
+    const url = normalizePdfUrl(storedUrl ?? "");
+    if (url?.includes("res.cloudinary.com")) {
+        if (url.includes("/raw/upload/")) {
+            add(url.replace("/raw/upload/", "/image/upload/"));
+        }
+        add(url);
+        if (url.includes("/image/upload/")) {
+            add(url.replace("/image/upload/", "/raw/upload/"));
+        }
+    } else if (url) {
+        add(url);
+    }
+
+    void normalizeResumePublicId(publicId);
+    return out;
+}
+
+export function mergePdfUrlCandidates(...groups: string[][]): string[] {
+    const seen = new Set<string>();
+    const merged: string[] = [];
+    for (const group of groups) {
+        for (const raw of group) {
+            const trimmed = raw?.trim();
+            if (!trimmed || seen.has(trimmed)) continue;
+            seen.add(trimmed);
+            merged.push(trimmed);
+        }
+    }
+    return merged;
 }

@@ -48,7 +48,7 @@ export default function TermsScreen() {
         {
             title: "6. Your data and account deletion",
             body:
-                "You may request deletion of your account and associated personal data at any time, whether you use Skil Lynk as a freelancer or as a hiring partner. Request deletion in Settings (Request account deletion) or via Help & Support, use the account deletion web page at https://skill-link-portfolio.vercel.app/account-deletion-info, or email kaleshabox8@gmail.com with the subject \"Data Deletion Request\". After we receive a valid request, we will remove your account and personal information from our active databases within 30 days, except where the law requires us to keep certain records (for example, tax or accounting).",
+                "You may delete your account and associated personal data at any time, whether you use Skil Lynk as a freelancer or as a hiring partner. In the app, open Settings, tap Delete account, confirm, and enter your current password. Deletion takes effect immediately. More information is available at https://skill-link-portfolio.vercel.app/account-deletion-info. If you cannot access the app, you may email kaleshabox8@gmail.com for assistance. We may retain certain records only where required by law (for example, tax or accounting).",
         },
         {
             title: "7. Limitation of Liability",

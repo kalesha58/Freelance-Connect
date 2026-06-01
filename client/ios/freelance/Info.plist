@@ -36,15 +36,16 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_react-native._tcp</string>
+		<string>_http._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Skil Lynk needs access to your local network to load JavaScript from the Metro development server during debugging.</string>
+	<string>Skil Lynk needs local network access to connect to the Metro development server on your Mac for live reload and debugging.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>$(PRODUCT_NAME) needs access to your camera to take photos for your posts.</string>
+	<string>$(PRODUCT_NAME) needs access to your camera to take profile photos and post images.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string></string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>$(PRODUCT_NAME) needs access to your photo library to select images for your posts.</string>
+	<string>$(PRODUCT_NAME) needs access to your photo library to choose profile photos and post images.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
@@ -91,6 +92,6 @@
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
-	<false/>
+	<true/>
 </dict>
 </plist>

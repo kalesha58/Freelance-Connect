@@ -1,6 +1,13 @@
 const express = require('express');
 const router = express.Router();
+const User = require('../models/User');
 const { cloudinary, upload, resumeUpload } = require('../config/cloudinary');
+const {
+  buildResumeDeliveryUrl,
+  listResumeDeliveryCandidates,
+  extractPublicIdFromCloudinaryUrl,
+  normalizeResumePublicId,
+} = require('../utils/resumeDelivery');
 const { protect } = require('../middleware/authMiddleware');
 
 function cloudinaryConfigured() {
@@ -42,9 +49,6 @@ router.post('/', protect, (req, res, next) => {
 
     const dataUri = `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`;
 
-    // Do not pass `transformation` here — it is included in the signed payload and
-    // often triggers Cloudinary "Invalid Signature" with the Node SDK on serverless.
-    // Resize at delivery time (URL transforms) or use a Dashboard upload preset if needed.
     const result = await cloudinary.uploader.upload(dataUri, {
       folder: 'freelance_connect',
       resource_type: 'image',
@@ -73,7 +77,61 @@ router.post('/', protect, (req, res, next) => {
   }
 });
 
-// @desc    Upload a PDF resume to Cloudinary (raw)
+// @desc    Resolve resume PDF delivery URLs (canonical + legacy) for in-app / Safari viewing
+// @route   GET /api/upload/resume/delivery-url?public_id=...
+// @access  Private
+router.get('/resume/delivery-url', protect, async (req, res) => {
+  try {
+    let publicId = typeof req.query.public_id === 'string' ? req.query.public_id.trim() : '';
+    const queryUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+
+    if (!publicId && queryUrl) {
+      publicId = extractPublicIdFromCloudinaryUrl(queryUrl) || '';
+    }
+
+    publicId = normalizeResumePublicId(publicId);
+
+    if (!publicId) {
+      if (queryUrl) {
+        const urls = listResumeDeliveryCandidates('', queryUrl);
+        return res.status(200).json({ urls, url: urls[0] || queryUrl });
+      }
+      return res.status(400).json({ message: 'public_id or url is required' });
+    }
+
+    let storedUrl = queryUrl;
+    const userPublicId = normalizeResumePublicId(req.user.resumePublicId);
+    if (userPublicId === publicId) {
+      if (!storedUrl) {
+        storedUrl = typeof req.user.resumeUrl === 'string' ? req.user.resumeUrl.trim() : '';
+      }
+    } else {
+      const owner = await User.findOne({
+        $or: [{ resumePublicId: publicId }, { resumePublicId: `${publicId}.pdf` }],
+      })
+        .select('resumeUrl')
+        .lean();
+      if (!owner) {
+        return res.status(404).json({ message: 'Resume not found' });
+      }
+      if (!storedUrl) {
+        storedUrl = typeof owner.resumeUrl === 'string' ? owner.resumeUrl.trim() : '';
+      }
+    }
+
+    const urls = listResumeDeliveryCandidates(publicId, storedUrl);
+    if (urls.length === 0) {
+      return res.status(404).json({ message: 'No delivery URL available for this resume' });
+    }
+
+    res.status(200).json({ urls, url: urls[0] });
+  } catch (error) {
+    console.error('Resume delivery-url error:', error);
+    res.status(500).json({ message: error?.message || 'Could not resolve resume URL' });
+  }
+});
+
+// @desc    Upload a PDF resume to Cloudinary (image/pdf for inline browser viewing)
 // @route   POST /api/upload/resume
 // @access  Private
 router.post('/resume', protect, resumeUpload.single('resume'), async (req, res) => {
@@ -98,17 +156,11 @@ router.post('/resume', protect, resumeUpload.single('resume'), async (req, res) 
 
     const result = await cloudinary.uploader.upload(dataUri, {
       folder: 'freelance_connect/resumes',
-      resource_type: 'raw',
+      resource_type: 'image',
       format: 'pdf',
     });
 
-    const deliveryUrl =
-      result.secure_url ||
-      cloudinary.url(result.public_id, {
-        secure: true,
-        resource_type: 'raw',
-        format: 'pdf',
-      });
+    const deliveryUrl = buildResumeDeliveryUrl(result.public_id, { resourceType: 'image' });
 
     res.status(200).json({
       url: deliveryUrl,

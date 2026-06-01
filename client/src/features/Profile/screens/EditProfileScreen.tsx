@@ -19,7 +19,7 @@ import { useColors } from "@/hooks/useColors";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat/KeyboardAwareScrollViewCompat";
 import { uploadResume } from "@/utils/apiClient";
 import { normalizeHttpUrl } from "@/utils/urlHelpers";
-import { pick, types, isErrorWithCode, errorCodes } from "@react-native-documents/picker";
+import { isResumePickCanceled, pickResumePdf } from "@/utils/pickResumePdf";
 import { showAlert, toast } from "@/components/AppFeedback";
 import { openPdfViewer } from "@/navigation/openPdfViewer";
 import { BrowseScreenHeader } from "@/components/BrowseScreenHeader";
@@ -76,16 +76,22 @@ export default function EditProfileScreen() {
     const handlePickResume = async () => {
         if (isUploadingResume || isSaving) return;
         try {
-            const [file] = await pick({ type: [types.pdf], allowMultiSelection: false });
-            if (!file?.uri) return;
+            const file = await pickResumePdf();
+            if (!file) {
+                showAlert({
+                    title: "No file selected",
+                    message: "Please choose a PDF resume to upload.",
+                });
+                return;
+            }
             setIsUploadingResume(true);
-            const result = await uploadResume(file.uri, file.name ?? undefined);
+            const result = await uploadResume(file.uri, file.name);
             setResumeUrl(result.url);
             setResumePublicId(result.public_id);
             setResumeFileName(result.fileName);
             toast.success("Resume uploaded.");
         } catch (err) {
-            if (isErrorWithCode(err) && err.code === errorCodes.OPERATION_CANCELED) return;
+            if (isResumePickCanceled(err)) return;
             showAlert({
                 title: "Upload failed",
                 message: String((err as Error)?.message || "Could not upload resume."),
@@ -108,6 +114,7 @@ export default function EditProfileScreen() {
         }
         openPdfViewer(navigation, {
             url: resumeUrl,
+            publicId: resumePublicId,
             fileName: resumeFileName || "resume.pdf",
             title: "Resume",
         });

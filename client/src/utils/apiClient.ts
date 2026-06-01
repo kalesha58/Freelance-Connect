@@ -135,6 +135,26 @@ export interface ResumeUploadResult {
     fileName: string;
 }
 
+export interface ResumeDeliveryUrlResult {
+    urls: string[];
+    url: string | null;
+}
+
+/** Resolve canonical Cloudinary PDF URLs for viewing (image + legacy raw + stored). */
+export const fetchResumeDeliveryUrls = async (
+    options: { publicId?: string; url?: string },
+): Promise<ResumeDeliveryUrlResult> => {
+    const params = new URLSearchParams();
+    if (options.publicId?.trim()) {
+        params.set('public_id', options.publicId.trim());
+    }
+    if (options.url?.trim()) {
+        params.set('url', options.url.trim());
+    }
+    const query = params.toString();
+    return apiClient(`/upload/resume/delivery-url${query ? `?${query}` : ''}`);
+};
+
 export const uploadResume = async (fileUri: string, fileName?: string): Promise<ResumeUploadResult> => {
     const trimmedUri = fileUri.trim();
     if (!trimmedUri) {

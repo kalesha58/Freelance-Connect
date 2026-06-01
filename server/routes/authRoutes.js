@@ -12,6 +12,7 @@ const {
 } = require('../utils/referralService');
 const { createFirebaseCustomToken } = require('../utils/firebaseTokens');
 const { isFirebaseAdminReady } = require('../config/firebaseAdmin');
+const { deleteUserAccountById } = require('../services/deleteUserAccount');
 
 async function attachFirebaseToken(payload, user) {
     if (!isFirebaseAdminReady() || !user) {
@@ -309,6 +310,41 @@ router.post('/change-password', protect, async (req, res) => {
     } catch (err) {
         console.error('Change password error:', err);
         res.status(500).json({ message: err.message || 'Could not change password.' });
+    }
+});
+
+// @desc    Permanently delete the authenticated user's account and data
+// @route   DELETE /api/auth/account
+// @access  Private
+router.delete('/account', protect, async (req, res) => {
+    try {
+        const password = typeof req.body?.password === 'string' ? req.body.password : '';
+        if (!password) {
+            return res.status(400).json({ message: 'Password is required to delete your account.' });
+        }
+
+        const user = await User.findById(req.user._id);
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+
+        if (user.role === 'admin') {
+            return res.status(403).json({
+                message: 'Admin accounts cannot be deleted from the app. Contact support if you need assistance.',
+            });
+        }
+
+        const passwordOk = await user.matchPassword(password);
+        if (!passwordOk) {
+            return res.status(401).json({ message: 'Password is incorrect.' });
+        }
+
+        await deleteUserAccountById(user._id);
+        res.json({ message: 'Your account has been permanently deleted.' });
+    } catch (err) {
+        console.error('[Auth] delete account:', err);
+        const status = err.statusCode || 500;
+        res.status(status).json({ message: err.message || 'Could not delete account.' });
     }
 });
 

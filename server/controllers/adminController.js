@@ -10,6 +10,7 @@ const { completeHire, rejectApplication, HireError } = require('../utils/hireSer
 const { rankFreelancersForJob } = require('../utils/skillMatch');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { deleteUserAccountById } = require('../services/deleteUserAccount');
 
 // Admin login logic
 const adminLogin = async (req, res) => {
@@ -180,12 +181,11 @@ const getUserById = async (req, res) => {
 const deleteUser = async (req, res) => {
     try {
         const user = await User.findById(req.params.id);
-        if (user) {
-            await User.deleteOne({ _id: user._id });
-            res.json({ message: 'User removed' });
-        } else {
-            res.status(404).json({ message: 'User not found' });
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
         }
+        await deleteUserAccountById(user._id);
+        res.json({ message: 'User removed' });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }

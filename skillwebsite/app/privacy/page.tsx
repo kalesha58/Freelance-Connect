@@ -128,26 +128,26 @@ export default function PrivacyPage() {
                 
                 <h3 className="mt-6 text-xl font-semibold text-foreground">Right to Delete Data</h3>
                 <p className="mt-2">
-                  You have the right to request the deletion of your account and associated personal data at any time. This applies whether you use the App as a <strong>freelancer</strong> or as a <strong>hiring manager</strong> (or equivalent client role): you may request deletion of <strong>your own</strong> account using the same methods below.
+                  You have the right to delete your account and associated personal data at any time. This applies whether you use the App as a <strong>freelancer</strong> or as a <strong>hiring manager</strong> (or equivalent client role).
                 </p>
 
                 <div className="mt-6 space-y-4">
                   <div className="flex gap-4 rounded-xl border border-border p-4">
                     <div className="h-2 w-2 mt-2 shrink-0 rounded-full bg-primary" />
-                    <p className="text-sm"><strong>In-App Deletion</strong>: You can request account deletion through the &quot;Settings&quot; or &quot;Help & Support&quot; section of the App.</p>
+                    <p className="text-sm"><strong>In-App Deletion</strong>: Open <strong>Settings</strong>, tap <strong>Delete account</strong>, confirm, and enter your current password. Deletion is permanent and immediate.</p>
                   </div>
                   <div className="flex gap-4 rounded-xl border border-border p-4">
                     <div className="h-2 w-2 mt-2 shrink-0 rounded-full bg-primary" />
-                    <p className="text-sm"><strong>Web (Account Deletion Information)</strong>: Comprehensive instructions available at: <a href="https://skill-link-portfolio.vercel.app/account-deletion-info" className="text-primary hover:underline font-medium">https://skill-link-portfolio.vercel.app/account-deletion-info</a>.</p>
+                    <p className="text-sm"><strong>Web (Account Deletion Information)</strong>: Instructions at <a href="https://skill-link-portfolio.vercel.app/account-deletion-info" className="text-primary hover:underline font-medium">https://skill-link-portfolio.vercel.app/account-deletion-info</a>.</p>
                   </div>
                   <div className="flex gap-4 rounded-xl border border-border p-4">
                     <div className="h-2 w-2 mt-2 shrink-0 rounded-full bg-primary" />
-                    <p className="text-sm"><strong>Manual Request</strong>: Email us directly at <a href="mailto:kaleshabox8@gmail.com" className="text-primary hover:underline font-medium">kaleshabox8@gmail.com</a> with the subject <strong>&quot;Data Deletion Request&quot;</strong>.</p>
+                    <p className="text-sm"><strong>If you cannot access the app</strong>: Email <a href="mailto:kaleshabox8@gmail.com" className="text-primary hover:underline font-medium">kaleshabox8@gmail.com</a> for assistance.</p>
                   </div>
                 </div>
 
                 <p className="mt-6">
-                  Upon receiving a valid deletion request, we will delete your account and remove your personal information from our active databases within <strong>30 days</strong>, except where we are required by law to retain certain data (e.g., for tax or accounting purposes).
+                  We remove your account and personal information from our active systems right away, except where we are required by law to retain certain data (e.g., for tax or accounting purposes).
                 </p>
               </section>
 
