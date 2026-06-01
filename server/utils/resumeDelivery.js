@@ -75,10 +75,11 @@ function extractPublicIdFromCloudinaryUrl(url) {
 
 /** Remove resume asset from Cloudinary (image + raw for migration). */
 async function destroyResumeAsset(publicId) {
-  if (!publicId || typeof publicId !== 'string') return;
+  const id = normalizeResumePublicId(publicId);
+  if (!id) return;
   for (const resourceType of ['image', 'raw']) {
     try {
-      await cloudinary.uploader.destroy(publicId.trim(), { resource_type: resourceType });
+      await cloudinary.uploader.destroy(id, { resource_type: resourceType });
     } catch (err) {
       console.warn(
         `Could not delete resume from Cloudinary (${resourceType}):`,

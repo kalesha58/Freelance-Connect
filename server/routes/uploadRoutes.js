@@ -91,35 +91,47 @@ router.get('/resume/delivery-url', protect, async (req, res) => {
 
     publicId = normalizeResumePublicId(publicId);
 
-    if (!publicId) {
-      if (queryUrl) {
-        const urls = listResumeDeliveryCandidates('', queryUrl);
-        return res.status(200).json({ urls, url: urls[0] || queryUrl });
-      }
+    if (!publicId && !queryUrl) {
       return res.status(400).json({ message: 'public_id or url is required' });
     }
 
-    let storedUrl = queryUrl;
     const userPublicId = normalizeResumePublicId(req.user.resumePublicId);
-    if (userPublicId === publicId) {
-      if (!storedUrl) {
-        storedUrl = typeof req.user.resumeUrl === 'string' ? req.user.resumeUrl.trim() : '';
+    const ownResumeUrl =
+      typeof req.user.resumeUrl === 'string' ? req.user.resumeUrl.trim() : '';
+
+    const isOwnResume =
+      (publicId && userPublicId && userPublicId === publicId) ||
+      (queryUrl && ownResumeUrl && queryUrl === ownResumeUrl);
+
+    let storedUrl = queryUrl || '';
+
+    if (isOwnResume) {
+      if (!storedUrl && ownResumeUrl) {
+        storedUrl = ownResumeUrl;
       }
-    } else {
-      const owner = await User.findOne({
-        $or: [{ resumePublicId: publicId }, { resumePublicId: `${publicId}.pdf` }],
-      })
-        .select('resumeUrl')
-        .lean();
-      if (!owner) {
+    } else if (publicId) {
+      const ownerQuery = {
+        $or: [
+          { resumePublicId: publicId },
+          { resumePublicId: `${publicId}.pdf` },
+        ],
+      };
+      if (queryUrl) {
+        ownerQuery.$or.push({ resumeUrl: queryUrl });
+      }
+
+      const owner = await User.findOne(ownerQuery).select('resumeUrl').lean();
+      if (owner?.resumeUrl && !storedUrl) {
+        storedUrl = owner.resumeUrl.trim();
+      }
+
+      // Profile setup may have upload + public_id before DB save — still resolve from URL.
+      if (!owner && !queryUrl) {
         return res.status(404).json({ message: 'Resume not found' });
-      }
-      if (!storedUrl) {
-        storedUrl = typeof owner.resumeUrl === 'string' ? owner.resumeUrl.trim() : '';
       }
     }
 
-    const urls = listResumeDeliveryCandidates(publicId, storedUrl);
+    const urls = listResumeDeliveryCandidates(publicId, storedUrl || queryUrl);
     if (urls.length === 0) {
       return res.status(404).json({ message: 'No delivery URL available for this resume' });
     }
