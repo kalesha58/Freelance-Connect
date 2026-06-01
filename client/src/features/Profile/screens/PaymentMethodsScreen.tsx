@@ -4,12 +4,14 @@ import {
     Alert,
     FlatList,
     Modal,
+    Platform,
     StyleSheet,
     Text,
     TextInput,
     TouchableOpacity,
     View,
 } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 
@@ -320,116 +322,124 @@ export default function PaymentMethodsScreen() {
 
             <Modal visible={showAddModal} transparent animationType="slide" onRequestClose={() => setShowAddModal(false)}>
                 <View style={styles.modalBackdrop}>
-                    <View style={[styles.modalSheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                        <View style={styles.modalHeader}>
-                            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Add a card</Text>
-                            <TouchableOpacity onPress={() => setShowAddModal(false)}>
-                                <Feather name="x" size={22} color={colors.mutedForeground} />
-                            </TouchableOpacity>
-                        </View>
-
-                        <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Card number</Text>
-                        <View style={[styles.inputWithIcon, { backgroundColor: colors.muted + "10", borderColor: colors.border }]}>
-                            <TextInput
-                                style={[styles.input, { color: colors.foreground }]}
-                                placeholder="1234 5678 9012 3456"
-                                placeholderTextColor={colors.mutedForeground}
-                                keyboardType="number-pad"
-                                value={cardNumber}
-                                onChangeText={(v) => setCardNumber(formatCardInput(v))}
-                                maxLength={23}
-                            />
-                            <Text style={[styles.brandHint, { color: colors.mutedForeground }]}>
-                                {digitsOnly.length >= 2 ? BRAND_LABEL[detectedBrand] : ""}
-                            </Text>
-                        </View>
-                        {digitsOnly.length >= 12 && !cardLooksValid ? (
-                            <Text style={[styles.errorText, { color: colors.destructive }]}>That card number doesn't look right.</Text>
-                        ) : null}
-
-                        <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Cardholder name</Text>
-                        <TextInput
-                            style={[styles.standaloneInput, { backgroundColor: colors.muted + "10", borderColor: colors.border, color: colors.foreground }]}
-                            placeholder="Name on card"
-                            placeholderTextColor={colors.mutedForeground}
-                            value={holderName}
-                            onChangeText={setHolderName}
-                            autoCapitalize="words"
-                            maxLength={80}
-                        />
-
-                        <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Expiry (MM/YY)</Text>
-                        <TextInput
-                            style={[styles.standaloneInput, { backgroundColor: colors.muted + "10", borderColor: colors.border, color: colors.foreground }]}
-                            placeholder="08/29"
-                            placeholderTextColor={colors.mutedForeground}
-                            value={expiry}
-                            onChangeText={(v) => {
-                                const cleaned = v.replace(/[^0-9/]/g, "").slice(0, 7);
-                                if (cleaned.length === 2 && !cleaned.includes("/") && expiry.length === 1) {
-                                    setExpiry(cleaned + "/");
-                                } else {
-                                    setExpiry(cleaned);
-                                }
-                            }}
-                            keyboardType="number-pad"
-                            maxLength={7}
-                        />
-                        {expiry.length > 0 && expiryParts && !expiryValid ? (
-                            <Text style={[styles.errorText, { color: colors.destructive }]}>
-                                Use MM/YY in the future (e.g. 08/29).
-                            </Text>
-                        ) : null}
-
-                        <TouchableOpacity
-                            style={styles.toggleRow}
-                            onPress={() => setMakeDefault((v) => !v)}
-                            activeOpacity={0.85}
-                        >
-                            <View
-                                style={[
-                                    styles.checkbox,
-                                    {
-                                        backgroundColor: makeDefault ? colors.primary : "transparent",
-                                        borderColor: makeDefault ? colors.primary : colors.border,
-                                    },
-                                ]}
-                            >
-                                {makeDefault ? <Feather name="check" size={14} color="#fff" /> : null}
+                    <TouchableOpacity
+                        style={StyleSheet.absoluteFillObject}
+                        activeOpacity={1}
+                        onPress={() => setShowAddModal(false)}
+                    />
+                    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
+                        <View style={[styles.modalSheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                            <View style={styles.modalHeader}>
+                                <Text style={[styles.modalTitle, { color: colors.foreground }]}>Add a card</Text>
+                                <TouchableOpacity onPress={() => setShowAddModal(false)}>
+                                    <Feather name="x" size={22} color={colors.mutedForeground} />
+                                </TouchableOpacity>
                             </View>
-                            <Text style={[styles.toggleLabel, { color: colors.foreground }]}>Use as default payment method</Text>
-                        </TouchableOpacity>
 
-                        <Text style={[styles.privacyNote, { color: colors.mutedForeground }]}>
-                            We never send your full card number to our servers — only the last 4 digits, brand, and expiry are saved for display.
-                        </Text>
+                            <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Card number</Text>
+                            <View style={[styles.inputWithIcon, { backgroundColor: colors.muted + "10", borderColor: colors.border }]}>
+                                <TextInput
+                                    style={[styles.input, { color: colors.foreground }]}
+                                    placeholder="1234 5678 9012 3456"
+                                    placeholderTextColor={colors.mutedForeground}
+                                    keyboardType="number-pad"
+                                    value={cardNumber}
+                                    onChangeText={(v) => setCardNumber(formatCardInput(v))}
+                                    maxLength={23}
+                                />
+                                <Text style={[styles.brandHint, { color: colors.mutedForeground }]}>
+                                    {digitsOnly.length >= 2 ? BRAND_LABEL[detectedBrand] : ""}
+                                </Text>
+                            </View>
+                            {digitsOnly.length >= 12 && !cardLooksValid ? (
+                                <Text style={[styles.errorText, { color: colors.destructive }]}>That card number doesn't look right.</Text>
+                            ) : null}
 
-                        <View style={styles.modalActions}>
+                            <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Cardholder name</Text>
+                            <TextInput
+                                style={[styles.standaloneInput, { backgroundColor: colors.muted + "10", borderColor: colors.border, color: colors.foreground }]}
+                                placeholder="Name on card"
+                                placeholderTextColor={colors.mutedForeground}
+                                value={holderName}
+                                onChangeText={setHolderName}
+                                autoCapitalize="words"
+                                maxLength={80}
+                            />
+
+                            <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Expiry (MM/YY)</Text>
+                            <TextInput
+                                style={[styles.standaloneInput, { backgroundColor: colors.muted + "10", borderColor: colors.border, color: colors.foreground }]}
+                                color={colors.foreground}
+                                placeholder="08/29"
+                                placeholderTextColor={colors.mutedForeground}
+                                value={expiry}
+                                onChangeText={(v) => {
+                                    const cleaned = v.replace(/[^0-9/]/g, "").slice(0, 7);
+                                    if (cleaned.length === 2 && !cleaned.includes("/") && expiry.length === 1) {
+                                        setExpiry(cleaned + "/");
+                                    } else {
+                                        setExpiry(cleaned);
+                                    }
+                                }}
+                                keyboardType="number-pad"
+                                maxLength={7}
+                            />
+                            {expiry.length > 0 && expiryParts && !expiryValid ? (
+                                <Text style={[styles.errorText, { color: colors.destructive }]}>
+                                    Use MM/YY in the future (e.g. 08/29).
+                                </Text>
+                            ) : null}
+
                             <TouchableOpacity
-                                style={[styles.cancelBtn, { borderColor: colors.border }]}
-                                onPress={() => setShowAddModal(false)}
-                                disabled={submitting}
+                                style={styles.toggleRow}
+                                onPress={() => setMakeDefault((v) => !v)}
+                                activeOpacity={0.85}
                             >
-                                <Text style={[styles.cancelBtnText, { color: colors.foreground }]}>Cancel</Text>
+                                <View
+                                    style={[
+                                        styles.checkbox,
+                                        {
+                                            backgroundColor: makeDefault ? colors.primary : "transparent",
+                                            borderColor: makeDefault ? colors.primary : colors.border,
+                                        },
+                                    ]}
+                                >
+                                    {makeDefault ? <Feather name="check" size={14} color="#fff" /> : null}
+                                </View>
+                                <Text style={[styles.toggleLabel, { color: colors.foreground }]}>Use as default payment method</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity
-                                style={[
-                                    styles.saveBtn,
-                                    { backgroundColor: canSubmit ? colors.buttonPrimary : colors.muted + "60" },
-                                ]}
-                                onPress={handleAddCard}
-                                disabled={!canSubmit}
-                            >
-                                {submitting ? (
-                                    <ActivityIndicator color={colors.onButtonPrimary} />
-                                ) : (
-                                    <Text style={[styles.saveBtnText, { color: canSubmit ? colors.onButtonPrimary : colors.mutedForeground }]}>
-                                        Save card
-                                    </Text>
-                                )}
-                            </TouchableOpacity>
+
+                            <Text style={[styles.privacyNote, { color: colors.mutedForeground }]}>
+                                We never send your full card number to our servers — only the last 4 digits, brand, and expiry are saved for display.
+                            </Text>
+
+                            <View style={styles.modalActions}>
+                                <TouchableOpacity
+                                    style={[styles.cancelBtn, { borderColor: colors.border }]}
+                                    onPress={() => setShowAddModal(false)}
+                                    disabled={submitting}
+                                >
+                                    <Text style={[styles.cancelBtnText, { color: colors.foreground }]}>Cancel</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    style={[
+                                        styles.saveBtn,
+                                        { backgroundColor: canSubmit ? colors.buttonPrimary : colors.muted + "60" },
+                                    ]}
+                                    onPress={handleAddCard}
+                                    disabled={!canSubmit}
+                                >
+                                    {submitting ? (
+                                        <ActivityIndicator color={colors.onButtonPrimary} />
+                                    ) : (
+                                        <Text style={[styles.saveBtnText, { color: canSubmit ? colors.onButtonPrimary : colors.mutedForeground }]}>
+                                            Save card
+                                        </Text>
+                                    )}
+                                </TouchableOpacity>
+                            </View>
                         </View>
-                    </View>
+                    </KeyboardAvoidingView>
                 </View>
             </Modal>
         </View>

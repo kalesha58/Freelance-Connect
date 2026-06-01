@@ -18,6 +18,7 @@ import {
     buildEmbedPdfWebViewSource,
     buildGooglePdfViewerUri,
     getInitialPdfLoadMode,
+    isLocalPdfUrl,
     normalizePdfUrl,
     pdfWebViewSourceToProps,
     type PdfLoadMode,
@@ -90,6 +91,7 @@ export function PdfViewer({
         } catch {
             return null;
         }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activeRemoteUrl, loadMode, reloadKey, localFileUri]);
 
     const clearLoadTimeout = useCallback(() => {
@@ -110,6 +112,14 @@ export function PdfViewer({
 
     useEffect(() => {
         if (resolving || !activeRemoteUrl) return;
+
+        if (isLocalPdfUrl(activeRemoteUrl)) {
+            setLocalFileUri(activeRemoteUrl);
+            setLoadMode("direct");
+            setLoading(false);
+            setFailed(false);
+            return;
+        }
 
         if (Platform.OS !== "ios") {
             setLoading(true);
@@ -332,6 +342,11 @@ export function PdfViewer({
                             loadMode === "google" ? GOOGLE_PREVIEW_DETECT_JS : undefined
                         }
                         startInLoadingState={false}
+                        allowingReadAccessToURL={
+                            localFileUri
+                                ? localFileUri.substring(0, localFileUri.lastIndexOf("/"))
+                                : undefined
+                        }
                         {...WEBVIEW_COMMON_PROPS}
                     />
                     {loading ? (

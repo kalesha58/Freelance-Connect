@@ -22,6 +22,7 @@ import { useColors } from "@/hooks/useColors";
 import { BrowseHeaderIconButton, JobsBrowseChrome, JobsBrowseHeader } from "@/features/Jobs/components";
 import { apiClient } from "@/utils/apiClient";
 import { signOutFirebase } from "@/services/firebaseAuthBridge";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
 /**
  * SettingsScreen provides account configuration and application preferences.
@@ -67,6 +68,7 @@ export default function SettingsScreen() {
             setNotifActivity(prefs.activity);
             persistedRef.current.activity = prefs.activity;
         }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user?.notificationPrefs?.jobAlerts, user?.notificationPrefs?.messages, user?.notificationPrefs?.activity]);
 
     useEffect(() => {
@@ -267,62 +269,69 @@ export default function SettingsScreen() {
 
             {showDeleteAccountModal && (
                 <View style={styles.modalBackdropOverlay}>
-                    <View style={[styles.confirmationDialogBox, styles.deleteAccountDialog, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                        <View style={[styles.dangerIconSurface, { backgroundColor: colors.destructive + "18" }]}>
-                            <Feather name="trash-2" size={28} color={colors.destructive} />
-                        </View>
-                        <Text style={[styles.dialogTitleHeading, { color: colors.foreground }]}>Delete account?</Text>
-                        <Text style={[styles.dialogContextCopy, { color: colors.mutedForeground }]}>
-                            This permanently deletes your account, profile, posts, messages, and other personal data. This cannot be undone.
-                        </Text>
-                        <Text style={[styles.deletePasswordLabel, { color: colors.foreground }]}>Current password</Text>
-                        <View style={[styles.deletePasswordRow, { borderColor: colors.border, backgroundColor: colors.muted }]}>
-                            <TextInput
-                                style={[styles.deletePasswordInput, { color: colors.foreground }]}
-                                value={deletePassword}
-                                onChangeText={setDeletePassword}
-                                placeholder="Enter your password"
-                                placeholderTextColor={colors.mutedForeground}
-                                secureTextEntry={!showDeletePassword}
-                                autoCapitalize="none"
-                                autoCorrect={false}
-                                editable={!isDeletingAccount}
-                            />
-                            <TouchableOpacity
-                                onPress={() => setShowDeletePassword((v) => !v)}
-                                accessibilityLabel={showDeletePassword ? "Hide password" : "Show password"}
-                            >
-                                <Feather
-                                    name={showDeletePassword ? "eye-off" : "eye"}
-                                    size={18}
-                                    color={colors.mutedForeground}
+                    <TouchableOpacity
+                        style={StyleSheet.absoluteFillObject}
+                        activeOpacity={1}
+                        onPress={closeDeleteAccountModal}
+                    />
+                    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
+                        <View style={[styles.confirmationDialogBox, styles.deleteAccountDialog, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                            <View style={[styles.dangerIconSurface, { backgroundColor: colors.destructive + "18" }]}>
+                                <Feather name="trash-2" size={28} color={colors.destructive} />
+                            </View>
+                            <Text style={[styles.dialogTitleHeading, { color: colors.foreground }]}>Delete account?</Text>
+                            <Text style={[styles.dialogContextCopy, { color: colors.mutedForeground }]}>
+                                This permanently deletes your account, profile, posts, messages, and other personal data. This cannot be undone.
+                            </Text>
+                            <Text style={[styles.deletePasswordLabel, { color: colors.foreground }]}>Current password</Text>
+                            <View style={[styles.deletePasswordRow, { borderColor: colors.border, backgroundColor: colors.muted }]}>
+                                <TextInput
+                                    style={[styles.deletePasswordInput, { color: colors.foreground }]}
+                                    value={deletePassword}
+                                    onChangeText={setDeletePassword}
+                                    placeholder="Enter your password"
+                                    placeholderTextColor={colors.mutedForeground}
+                                    secureTextEntry={!showDeletePassword}
+                                    autoCapitalize="none"
+                                    autoCorrect={false}
+                                    editable={!isDeletingAccount}
                                 />
-                            </TouchableOpacity>
+                                <TouchableOpacity
+                                    onPress={() => setShowDeletePassword((v) => !v)}
+                                    accessibilityLabel={showDeletePassword ? "Hide password" : "Show password"}
+                                >
+                                    <Feather
+                                        name={showDeletePassword ? "eye-off" : "eye"}
+                                        size={18}
+                                        color={colors.mutedForeground}
+                                    />
+                                </TouchableOpacity>
+                            </View>
+                            <View style={styles.dialogActionsRow}>
+                                <TouchableOpacity
+                                    style={[styles.dismissActionBtn, { borderColor: colors.border }]}
+                                    onPress={closeDeleteAccountModal}
+                                    disabled={isDeletingAccount}
+                                >
+                                    <Text style={[styles.dismissActionLabel, { color: colors.foreground }]}>Cancel</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    style={[
+                                        styles.primaryLogoutActionBtn,
+                                        { backgroundColor: colors.destructive, opacity: isDeletingAccount || !deletePassword.trim() ? 0.6 : 1 },
+                                    ]}
+                                    onPress={() => void handleDeleteAccount()}
+                                    disabled={isDeletingAccount || !deletePassword.trim()}
+                                >
+                                    {isDeletingAccount ? (
+                                        <ActivityIndicator color="#fff" />
+                                    ) : (
+                                        <Text style={styles.primaryLogoutActionLabel}>Delete my account</Text>
+                                    )}
+                                </TouchableOpacity>
+                            </View>
                         </View>
-                        <View style={styles.dialogActionsRow}>
-                            <TouchableOpacity
-                                style={[styles.dismissActionBtn, { borderColor: colors.border }]}
-                                onPress={closeDeleteAccountModal}
-                                disabled={isDeletingAccount}
-                            >
-                                <Text style={[styles.dismissActionLabel, { color: colors.foreground }]}>Cancel</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={[
-                                    styles.primaryLogoutActionBtn,
-                                    { backgroundColor: colors.destructive, opacity: isDeletingAccount || !deletePassword.trim() ? 0.6 : 1 },
-                                ]}
-                                onPress={() => void handleDeleteAccount()}
-                                disabled={isDeletingAccount || !deletePassword.trim()}
-                            >
-                                {isDeletingAccount ? (
-                                    <ActivityIndicator color="#fff" />
-                                ) : (
-                                    <Text style={styles.primaryLogoutActionLabel}>Delete my account</Text>
-                                )}
-                            </TouchableOpacity>
-                        </View>
-                    </View>
+                    </KeyboardAvoidingView>
                 </View>
             )}
 

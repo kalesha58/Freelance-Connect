@@ -9,11 +9,17 @@ export function isLikelyPdfUrl(url: string): boolean {
     return /\.pdf(\?|#|$)/i.test(trimmed) || /\/raw\/upload\//i.test(trimmed);
 }
 
-/** Normalize and validate a remote PDF URL before opening the viewer. */
+export function isLocalPdfUrl(url: string | undefined | null): boolean {
+    const trimmed = (url ?? "").trim();
+    return /^file:\/\//i.test(trimmed) || /^content:\/\//i.test(trimmed) || /^\//.test(trimmed);
+}
+
+/** Normalize and validate a PDF URL before opening the viewer (accepts remote HTTP/S and local file paths). */
 export function normalizePdfUrl(raw: string | undefined | null): string | null {
     const trimmed = (raw ?? "").trim();
     if (!trimmed) return null;
     if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    if (isLocalPdfUrl(trimmed)) return trimmed;
     return null;
 }
 
@@ -112,7 +118,7 @@ export function normalizeResumePublicId(publicId?: string | null): string | null
  */
 export function buildLocalResumeDeliveryCandidates(
     storedUrl?: string | null,
-    publicId?: string | null,
+    _publicId?: string | null,
 ): string[] {
     const seen = new Set<string>();
     const out: string[] = [];

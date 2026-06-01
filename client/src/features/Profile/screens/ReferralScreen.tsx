@@ -4,6 +4,7 @@ import {
     Alert,
     Clipboard,
     Modal,
+    Platform,
     RefreshControl,
     ScrollView,
     Share,
@@ -13,6 +14,7 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '@/navigation/types';
 import { BrowseScreenHeader } from '@/components/BrowseScreenHeader';
@@ -273,44 +275,51 @@ const ReferralScreen: React.FC<Props> = ({ navigation }) => {
                 onRequestClose={() => setApplyModalVisible(false)}
             >
                 <View style={styles.modalBackdrop}>
-                    <View style={[styles.modalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                        <Text style={[styles.modalTitle, { color: colors.text }]}>Apply referral code</Text>
-                        <Text style={[styles.modalSub, { color: colors.textSecondary }]}>
-                            Enter the code your friend shared. This can only be done once.
-                        </Text>
-                        <TextInput
-                            value={applyCode}
-                            onChangeText={setApplyCode}
-                            autoCapitalize="none"
-                            autoCorrect={false}
-                            placeholder="e.g. johnsmith1234"
-                            placeholderTextColor={colors.textSecondary}
-                            style={[
-                                styles.modalInput,
-                                { color: colors.text, borderColor: colors.border, backgroundColor: colors.background },
-                            ]}
-                        />
-                        <View style={styles.modalActions}>
-                            <TouchableOpacity
-                                onPress={() => setApplyModalVisible(false)}
-                                style={[styles.modalBtn, { borderColor: colors.border }]}
-                                disabled={applying}
-                            >
-                                <Text style={[styles.modalBtnText, { color: colors.text }]}>Cancel</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                onPress={handleApply}
-                                style={[styles.modalBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
-                                disabled={applying}
-                            >
-                                {applying ? (
-                                    <ActivityIndicator size="small" color={colors.white} />
-                                ) : (
-                                    <Text style={[styles.modalBtnText, { color: colors.white }]}>Apply</Text>
-                                )}
-                            </TouchableOpacity>
+                    <TouchableOpacity
+                        style={StyleSheet.absoluteFillObject}
+                        activeOpacity={1}
+                        onPress={() => setApplyModalVisible(false)}
+                    />
+                    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
+                        <View style={[styles.modalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                            <Text style={[styles.modalTitle, { color: colors.text }]}>Apply referral code</Text>
+                            <Text style={[styles.modalSub, { color: colors.textSecondary }]}>
+                                Enter the code your friend shared. This can only be done once.
+                            </Text>
+                            <TextInput
+                                value={applyCode}
+                                onChangeText={setApplyCode}
+                                autoCapitalize="none"
+                                autoCorrect={false}
+                                placeholder="e.g. johnsmith1234"
+                                placeholderTextColor={colors.textSecondary}
+                                style={[
+                                    styles.modalInput,
+                                    { color: colors.text, borderColor: colors.border, backgroundColor: colors.background },
+                                ]}
+                            />
+                            <View style={styles.modalActions}>
+                                <TouchableOpacity
+                                    onPress={() => setApplyModalVisible(false)}
+                                    style={[styles.modalBtn, { borderColor: colors.border }]}
+                                    disabled={applying}
+                                >
+                                    <Text style={[styles.modalBtnText, { color: colors.text }]}>Cancel</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    onPress={handleApply}
+                                    style={[styles.modalBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                                    disabled={applying}
+                                >
+                                    {applying ? (
+                                        <ActivityIndicator size="small" color={colors.white} />
+                                    ) : (
+                                        <Text style={[styles.modalBtnText, { color: colors.white }]}>Apply</Text>
+                                    )}
+                                </TouchableOpacity>
+                            </View>
                         </View>
-                    </View>
+                    </KeyboardAvoidingView>
                 </View>
             </Modal>
         </View>

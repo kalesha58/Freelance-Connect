@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
 import { useColors } from "@/hooks/useColors";
 import { useApp, Job } from "@/context/AppContext";
@@ -225,37 +226,40 @@ export default function JobDetailScreen() {
 
             <Modal visible={showCoverModal} animationType="slide" transparent onRequestClose={() => setShowCoverModal(false)}>
                 <View style={styles.modalOverlay}>
-                    <View style={[styles.modalSheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                        <Text style={[styles.modalTitle, { color: colors.foreground }]}>Cover Letter</Text>
-                        <Text style={[styles.modalHint, { color: colors.mutedForeground }]}>Tell the client why you're a great fit (min 10 characters)</Text>
-                        <TextInput
-                            style={[styles.coverInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]}
-                            placeholder="I'm interested because..."
-                            placeholderTextColor={colors.mutedForeground}
-                            multiline
-                            maxLength={500}
-                            value={coverLetter}
-                            onChangeText={setCoverLetter}
-                            textAlignVertical="top"
-                        />
-                        <Text style={[styles.coverCount, { color: colors.mutedForeground }]}>{coverLetter.length}/500</Text>
-                        <View style={styles.modalActions}>
-                            <TouchableOpacity style={[styles.modalCancel, { borderColor: colors.border }]} onPress={() => setShowCoverModal(false)}>
-                                <Text style={{ color: colors.foreground, fontWeight: "600" }}>Cancel</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={[styles.modalSubmit, { backgroundColor: coverLetter.trim().length >= 10 ? colors.buttonPrimary : colors.muted }]}
-                                onPress={handleApply}
-                                disabled={coverLetter.trim().length < 10 || isApplying}
-                            >
-                                {isApplying ? (
-                                    <ActivityIndicator color={colors.onButtonPrimary} size="small" />
-                                ) : (
-                                    <Text style={{ color: colors.onButtonPrimary, fontWeight: "700" }}>Submit Application</Text>
-                                )}
-                            </TouchableOpacity>
+                    <TouchableOpacity style={StyleSheet.absoluteFillObject} onPress={() => setShowCoverModal(false)} />
+                    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
+                        <View style={[styles.modalSheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Cover Letter</Text>
+                            <Text style={[styles.modalHint, { color: colors.mutedForeground }]}>Tell the client why you're a great fit (min 10 characters)</Text>
+                            <TextInput
+                                style={[styles.coverInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]}
+                                placeholder="I'm interested because..."
+                                placeholderTextColor={colors.mutedForeground}
+                                multiline
+                                maxLength={500}
+                                value={coverLetter}
+                                onChangeText={setCoverLetter}
+                                textAlignVertical="top"
+                            />
+                            <Text style={[styles.coverCount, { color: colors.mutedForeground }]}>{coverLetter.length}/500</Text>
+                            <View style={styles.modalActions}>
+                                <TouchableOpacity style={[styles.modalCancel, { borderColor: colors.border }]} onPress={() => setShowCoverModal(false)}>
+                                    <Text style={{ color: colors.foreground, fontWeight: "600" }}>Cancel</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    style={[styles.modalSubmit, { backgroundColor: coverLetter.trim().length >= 10 ? colors.buttonPrimary : colors.muted }]}
+                                    onPress={handleApply}
+                                    disabled={coverLetter.trim().length < 10 || isApplying}
+                                >
+                                    {isApplying ? (
+                                        <ActivityIndicator color={colors.onButtonPrimary} size="small" />
+                                    ) : (
+                                        <Text style={{ color: colors.onButtonPrimary, fontWeight: "700" }}>Submit Application</Text>
+                                    )}
+                                </TouchableOpacity>
+                            </View>
                         </View>
-                    </View>
+                    </KeyboardAvoidingView>
                 </View>
             </Modal>
         </View>

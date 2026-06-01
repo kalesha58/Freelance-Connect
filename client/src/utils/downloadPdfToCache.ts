@@ -1,4 +1,3 @@
-import { Platform } from 'react-native';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 
 /**
@@ -29,7 +28,7 @@ export async function downloadPdfToCache(
         const localPath = res.path();
         if (!localPath) return null;
 
-        return Platform.OS === 'android' ? `file://${localPath}` : localPath;
+        return `file://${localPath}`;
     } catch {
         return null;
     }

@@ -579,6 +579,7 @@ export default function ProfileSetupScreen() {
         });
     };
 
+
     const phoneValid = !phone.trim() || PHONE_REGEX.test(phone.trim());
 
     const isOptionalRateValid = (value: string) => {

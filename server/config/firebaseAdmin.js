@@ -17,6 +17,13 @@ function parseServiceAccount() {
     }
     const credPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
     if (credPath) {
+        if (credPath.trim().startsWith('{')) {
+            try {
+                return JSON.parse(credPath);
+            } catch (err) {
+                // Ignore parsing error and fallback to treating it as a file path
+            }
+        }
         return credPath;
     }
     if (fs.existsSync(DEFAULT_CREDENTIALS_PATH)) {
@@ -38,10 +45,20 @@ function initFirebaseAdmin() {
         return null;
     }
 
-    const serviceAccount =
-        typeof credential === 'string'
-            ? require(require('path').resolve(credential))
-            : credential;
+    let serviceAccount;
+    if (typeof credential === 'string') {
+        if (credential.trim().startsWith('{')) {
+            try {
+                serviceAccount = JSON.parse(credential);
+            } catch (err) {
+                throw new Error('Credential string starting with { is not valid JSON');
+            }
+        } else {
+            serviceAccount = require(require('path').resolve(credential));
+        }
+    } else {
+        serviceAccount = credential;
+    }
 
     const options = {
         credential: admin.credential.cert(serviceAccount),
