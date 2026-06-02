@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     View,
     Text,
@@ -12,7 +12,6 @@ import {
     StatusBar,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '@/navigation/types';
 import Input from '@/components/Input';
@@ -44,16 +43,6 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
         Platform.OS === 'android'
             ? Math.max(insets.top, StatusBar.currentHeight ?? 0)
             : insets.top;
-
-    useFocusEffect(
-        useCallback(() => {
-            if (Platform.OS === 'android') {
-                StatusBar.setBarStyle('light-content');
-                StatusBar.setTranslucent(true);
-                StatusBar.setBackgroundColor('transparent');
-            }
-        }, []),
-    );
 
     useEffect(() => {
         let mounted = true;
@@ -136,7 +125,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 <View style={styles.headerContent}>
                     <Text style={styles.headerTitle}>Welcome back</Text>
                     <Text style={styles.headerSubtitle}>
-                        Sign in to your Skil Lynk account
+                        Sign in to your Kaam Hub Connect account
                     </Text>
                 </View>
             </View>

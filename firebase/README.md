@@ -1,4 +1,4 @@
-# Firebase (Skill Link — `skill-link-281a0`)
+# Firebase (Kaam Hub Connect / Skill Link project — `skill-link-281a0`)
 
 Chat uses **Firestore** (conversations/messages) and **Realtime Database** (presence, typing). **FCM device tokens** are stored in Firestore at `users/{userId}/fcmTokens/{deviceId}` (one doc per install). Mobile auth is bridged from JWT via custom tokens issued by the API.
 

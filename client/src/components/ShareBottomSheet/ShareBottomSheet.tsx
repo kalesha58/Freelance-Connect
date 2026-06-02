@@ -21,6 +21,7 @@ import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";
+import { BRAND_NAME, postDeepLink } from "@/constants/brand";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import { showAlert, toast } from "@/components/AppFeedback";
@@ -137,15 +138,16 @@ export function ShareBottomSheet({
     };
 
     const handleCopyLink = () => {
-        const link = `skilllink://post/${postId}`;
+        const link = postDeepLink(postId);
         Clipboard.setString(link);
         toast.success("Post link copied to clipboard.");
     };
 
     const handleNativeShare = async () => {
         try {
+            const link = postDeepLink(postId);
             await Share.share({
-                message: `Check out this post by ${postUserName} on Skil Lynk!\n\n"${postCaption}"\n\nskilllink://post/${postId}`,
+                message: `Check out this post by ${postUserName} on ${BRAND_NAME}!\n\n"${postCaption}"\n\n${link}`,
                 title: `${postUserName}'s Post`,
             });
         } catch (e) {

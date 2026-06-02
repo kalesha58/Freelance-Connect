@@ -33,6 +33,7 @@ export const MainTabNavigator = () => {
             initialRouteName="Feed"
             screenOptions={{
                 headerShown: false,
+                statusBarStyle: 'light',
                 tabBarActiveTintColor: colors.primary,
                 tabBarInactiveTintColor: colors.mutedForeground,
                 tabBarStyle: {

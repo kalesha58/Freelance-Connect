@@ -14,8 +14,8 @@ export function MobileAppSection() {
               align="left"
               headingId="mobile-heading"
               eyebrow="On the go"
-              title="The Skil Lynk mobile app"
-              description="Everything you love about Skil Lynk — optimized for your phone. Post jobs on your commute, reply to clients in seconds, and keep your portfolio in your pocket."
+              title="The Kaam Hub Connect mobile app"
+              description="Everything you love about Kaam Hub Connect — optimized for your phone. Post jobs on your commute, reply to clients in seconds, and keep your portfolio in your pocket."
             />
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center rounded-full bg-accent/15 px-4 py-1.5 text-sm font-semibold text-accent">
@@ -27,7 +27,7 @@ export function MobileAppSection() {
             </div>
             <p className="mt-6 text-muted-foreground leading-relaxed">
               We&apos;re putting the finishing touches on native apps so you get
-              the same secure, real-time experience you expect from Skil Lynk —
+              the same secure, real-time experience you expect from Kaam Hub Connect —
               notifications, chat, and job flows included.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">

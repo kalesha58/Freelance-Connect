@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
     FlatList,
     Platform,
@@ -41,27 +41,39 @@ export default function SearchScreen() {
     const [freelancers, setFreelancers] = useState<any[]>([]);
     const [isSearching, setIsSearching] = useState(false);
 
+    const skipNextDebounceRef = useRef(false);
+    const searchRequestSeqRef = useRef(0);
+
     React.useEffect(() => {
+        if (skipNextDebounceRef.current) {
+            skipNextDebounceRef.current = false;
+            return;
+        }
+
         if (!searchQuery.trim()) {
             setFilteredJobs([]);
             setFreelancers([]);
+            setIsSearching(false);
             return;
         }
 
         // Debounced search for both jobs and freelancers
+        const seq = ++searchRequestSeqRef.current;
+        setIsSearching(true);
+
         const timeout = setTimeout(async () => {
-            setIsSearching(true);
             try {
                 const [jobResults, freelancerResults] = await Promise.all([
                     searchJobs(searchQuery),
                     searchFreelancers(searchQuery)
                 ]);
+                if (searchRequestSeqRef.current !== seq) return;
                 setFilteredJobs(jobResults || []);
                 setFreelancers(freelancerResults || []);
             } catch (err) {
                 console.error("Search error:", err);
             } finally {
-                setIsSearching(false);
+                if (searchRequestSeqRef.current === seq) setIsSearching(false);
             }
         }, 500);
 
@@ -69,6 +81,9 @@ export default function SearchScreen() {
     }, [searchQuery, searchFreelancers, searchJobs]);
 
     const handleCategoryPress = async (category: string) => {
+        // Avoid running the debounced effect for this exact query since we do
+        // an immediate category search here.
+        skipNextDebounceRef.current = true;
         setSearchQuery(category);
         setIsSearching(true);
         try {

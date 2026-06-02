@@ -3,8 +3,8 @@ import { Footer } from "../../components/site/Footer";
 import { Header } from "../../components/site/Header";
 
 export const metadata = {
-  title: "Privacy Policy | Skil Lynk",
-  description: "Skil Lynk privacy policy — details on how we collect, use, and protect your data.",
+  title: "Privacy Policy | Kaam Hub Connect",
+  description: "Kaam Hub Connect privacy policy — details on how we collect, use, and protect your data.",
 };
 
 export default function PrivacyPage() {
@@ -31,14 +31,14 @@ export default function PrivacyPage() {
             </Link>
 
             <h1 className="mt-8 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              Privacy Policy for Skil Lynk
+              Privacy Policy for Kaam Hub Connect
             </h1>
             <p className="mt-2 text-sm text-muted-foreground"><strong>Effective Date:</strong> April 12, 2026</p>
 
             <div className="mt-12 prose prose-slate dark:prose-invert max-w-none space-y-8 text-foreground/90">
               <section>
                 <p className="text-lg leading-relaxed">
-                  This Privacy Policy describes how <strong>Skil Lynk</strong> (&quot;we&quot;, &quot;us&quot;, or &quot;our&quot;) collects, uses, and shares information about you when you use the <strong>Skil Lynk</strong> mobile application (the &quot;App&quot;).
+                  This Privacy Policy describes how <strong>Kaam Hub Connect</strong> (&quot;we&quot;, &quot;us&quot;, or &quot;our&quot;) collects, uses, and shares information about you when you use the <strong>Kaam Hub Connect</strong> mobile application (the &quot;App&quot;).
                 </p>
                 <p className="mt-4">
                   Please read this policy carefully to understand our practices regarding your data. By using the App, you agree to the collection and use of information in accordance with this policy.
@@ -197,7 +197,7 @@ export default function PrivacyPage() {
                 <div className="mt-6 space-y-2 text-sm">
                   <p><strong>Account deletion (web):</strong> <a href="https://skill-link-portfolio.vercel.app/account-deletion-info" className="text-primary hover:underline">https://skill-link-portfolio.vercel.app/account-deletion-info</a></p>
                   <p><strong>Email:</strong> <a href="mailto:kaleshabox8@gmail.com" className="text-primary hover:underline">kaleshabox8@gmail.com</a></p>
-                  <p><strong>Developer:</strong> Skil Lynk</p>
+                  <p><strong>Developer:</strong> Kaam Hub Connect</p>
                   <p><strong>Address:</strong> 171 Mahindra Luxuria, Pocharam, Sagareddy, Telangana, India - 502293</p>
                 </div>
               </section>

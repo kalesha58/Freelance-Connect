@@ -24,7 +24,7 @@ export function Hero() {
             , in real time
           </h1>
           <p className="mt-6 text-lg leading-relaxed text-muted-foreground sm:text-xl">
-            Skil Lynk connects professionals and hiring partners with jobs,
+            Kaam Hub Connect connects professionals and hiring partners with jobs,
             portfolios, messaging, and tools built for how freelancers and teams
             actually work.
           </p>

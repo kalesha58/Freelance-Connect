@@ -321,7 +321,7 @@
 				DEVELOPMENT_TEAM = G9PQL69SX5;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = freelance/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Skil Lynk";
+				INFOPLIST_KEY_CFBundleDisplayName = "Kaam Hub Connect";
 				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -357,7 +357,7 @@
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = G9PQL69SX5;
 				INFOPLIST_FILE = freelance/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Skil Lynk";
+				INFOPLIST_KEY_CFBundleDisplayName = "Kaam Hub Connect";
 				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

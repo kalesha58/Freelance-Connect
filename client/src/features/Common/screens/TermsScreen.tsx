@@ -27,7 +27,7 @@ export default function TermsScreen() {
     const LEGAL_SECTIONS = [
         {
             title: "1. Acceptance of Terms",
-            body: "By accessing or using the Skil Lynk platform, you agree to be bound by these Terms of Service. If you disagree with any part of these terms, you may not access the service.",
+            body: "By accessing or using the Kaam Hub Connect platform, you agree to be bound by these Terms of Service. If you disagree with any part of these terms, you may not access the service.",
         },
         {
             title: "2. User Accounts",
@@ -35,11 +35,11 @@ export default function TermsScreen() {
         },
         {
             title: "3. Payments & Fees",
-            body: "Skil Lynk charges a platform fee of 10% on all completed transactions. Payments are processed through our secure escrow system.",
+            body: "Kaam Hub Connect charges a platform fee of 10% on all completed transactions. Payments are processed through our secure escrow system.",
         },
         {
             title: "4. Intellectual Property",
-            body: "All work product created through Skil Lynk projects remains the intellectual property of the hiring client upon full payment.",
+            body: "All work product created through Kaam Hub Connect projects remains the intellectual property of the hiring client upon full payment.",
         },
         {
             title: "5. Privacy Policy",
@@ -48,11 +48,11 @@ export default function TermsScreen() {
         {
             title: "6. Your data and account deletion",
             body:
-                "You may delete your account and associated personal data at any time, whether you use Skil Lynk as a freelancer or as a hiring partner. In the app, open Settings, tap Delete account, confirm, and enter your current password. Deletion takes effect immediately. More information is available at https://skill-link-portfolio.vercel.app/account-deletion-info. If you cannot access the app, you may email kaleshabox8@gmail.com for assistance. We may retain certain records only where required by law (for example, tax or accounting).",
+                "You may delete your account and associated personal data at any time, whether you use Kaam Hub Connect as a freelancer or as a hiring partner. In the app, open Settings, tap Delete account, confirm, and enter your current password. Deletion takes effect immediately. More information is available at https://skill-link-portfolio.vercel.app/account-deletion-info. If you cannot access the app, you may email kaleshabox8@gmail.com for assistance. We may retain certain records only where required by law (for example, tax or accounting).",
         },
         {
             title: "7. Limitation of Liability",
-            body: "Skil Lynk is not liable for any indirect, incidental, or consequential damages resulting from your use of the service.",
+            body: "Kaam Hub Connect is not liable for any indirect, incidental, or consequential damages resulting from your use of the service.",
         },
     ];
 

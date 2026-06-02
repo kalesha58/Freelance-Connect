@@ -41,7 +41,7 @@ async function sendChatPush({ recipientId, title, body, data }) {
 
     const messaging = getMessaging();
     const payload = {
-        notification: { title: title || 'Skil Lynk', body: body || 'New message' },
+        notification: { title: title || 'Kaam Hub Connect', body: body || 'New message' },
         data: {
             type: 'chat',
             ...Object.fromEntries(

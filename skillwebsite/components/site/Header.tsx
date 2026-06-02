@@ -27,7 +27,7 @@ export function Header() {
           >
             S
           </span>
-          Skil Lynk
+          Kaam Hub Connect
         </Link>
 
         <nav className="hidden items-center gap-1 md:flex" aria-label="Main">

@@ -71,7 +71,7 @@ function pickMarketingFields(body) {
             ctaWhatsAppLabel: String(ctaWhatsAppLabel || 'Contact on WhatsApp').trim() || 'Contact on WhatsApp',
             ctaLinkLabel: String(ctaLinkLabel || 'Learn more').trim() || 'Learn more',
             isActive: isActive !== false,
-            userName: String(userName || 'Skill Lynk').trim() || 'Skill Lynk',
+            userName: String(userName || 'Kaam Hub Connect').trim() || 'Kaam Hub Connect',
         },
     };
 }

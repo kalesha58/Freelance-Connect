@@ -1,5 +1,7 @@
 # App Store resubmission (2.1.1 build 4)
 
+**Display name:** Kaam Hub Connect (update App Store Connect app name to match on-device label).
+
 ## App Review notes (paste into App Store Connect)
 
 **2.1(a) — Resume upload:** We fixed a crash when tapping "Upload resume (PDF)" by copying the picked file to app cache before upload (`pickResumePdf`). Tested on iPhone and iPad release builds: Profile setup and Edit Profile → Upload resume (PDF) → select PDF → upload completes without crashing.
@@ -44,13 +46,18 @@
 
 ## Deploy backend and website
 
+Pushed to `main` (`d6fe75e`) — Vercel should redeploy `freelance-connect` if Git integration is enabled.
+
 ```bash
-# API (your host — e.g. Railway/Render): deploy server/ with latest main
-# Website:
+# Website (if not auto-deployed from monorepo):
 cd skillwebsite && vercel --prod
 ```
 
-Verify:
+### Production verification (2026-06-01)
 
-- `DELETE /api/auth/account` on production
-- https://skill-link-portfolio.vercel.app/account-deletion-info shows in-app steps first
+| Check | Result |
+|-------|--------|
+| https://skill-link-portfolio.vercel.app/account-deletion-info | 200, contains "Delete account" + Settings steps |
+| https://freelance-connect.vercel.app/account-deletion-info | 200, in-app steps (not email-only) |
+| `DELETE https://freelance-connect.vercel.app/api/auth/account` | 401 without token (endpoint live) |
+| App `BASE_URL` | `https://freelance-connect.vercel.app/api` |

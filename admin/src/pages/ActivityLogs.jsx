@@ -99,7 +99,7 @@ const ActivityLogs = () => {
                     </div>
                     <h1 style={{ fontSize: '1.75rem', fontWeight: '800', letterSpacing: '-0.02em' }}>Platform Activity Logs</h1>
                 </div>
-                <p style={{ color: 'var(--text-muted)' }}>A comprehensive audit trail of all actions performed on SkilLynk.</p>
+                <p style={{ color: 'var(--text-muted)' }}>A comprehensive audit trail of all actions performed on Kaam Hub Connect.</p>
             </header>
 
             {/* Filters Bar */}

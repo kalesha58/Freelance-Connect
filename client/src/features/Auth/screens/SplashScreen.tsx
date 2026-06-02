@@ -100,7 +100,7 @@ const SplashScreen: React.FC<Props> = ({ navigation }) => {
             </Animated.View>
 
             <Animated.Text style={[styles.appName, { opacity: textOpacity, color: colors.white }]}>
-                Skil Lynk
+                Kaam Hub Connect
             </Animated.Text>
 
             <Animated.Text style={[styles.tagline, { opacity: taglineOpacity }]}>

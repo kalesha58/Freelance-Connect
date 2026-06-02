@@ -20,7 +20,7 @@ const defaultForm = {
     ctaWhatsAppLabel: 'Contact on WhatsApp',
     ctaLinkLabel: 'Learn more',
     isActive: true,
-    userName: 'Skill Lynk',
+    userName: 'Kaam Hub Connect',
 };
 
 const FILE_INPUT_ID = 'marketing-post-image-upload';
@@ -44,7 +44,7 @@ const MarketingPostModal = ({ open, onClose, onSave, saving, initial }) => {
                 ctaWhatsAppLabel: initial?.ctaWhatsAppLabel || 'Contact on WhatsApp',
                 ctaLinkLabel: initial?.ctaLinkLabel || 'Learn more',
                 isActive: initial?.isActive !== false,
-                userName: initial?.userName || 'Skill Lynk',
+                userName: initial?.userName || 'Kaam Hub Connect',
             });
             setImagePreview(initial?.imageUrl || null);
             setUploadError('');
@@ -117,7 +117,7 @@ const MarketingPostModal = ({ open, onClose, onSave, saving, initial }) => {
                         className="input"
                         value={form.userName}
                         onChange={(e) => setField('userName', e.target.value)}
-                        placeholder="Skill Lynk"
+                        placeholder="Kaam Hub Connect"
                         style={{ marginTop: '0.35rem', width: '100%' }}
                     />
                 </label>
@@ -261,7 +261,7 @@ const MarketingPostModal = ({ open, onClose, onSave, saving, initial }) => {
                         className="input"
                         value={form.whatsappMessage}
                         onChange={(e) => setField('whatsappMessage', e.target.value)}
-                        placeholder="Hi, I saw your post on Skill Lynk…"
+                        placeholder="Hi, I saw your post on Kaam Hub Connect…"
                         style={{ marginTop: '0.35rem', width: '100%' }}
                     />
                 </label>

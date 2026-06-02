@@ -11,9 +11,7 @@ import {
     ActivityIndicator,
     Alert,
     Keyboard,
-    StatusBar,
 } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";
@@ -155,16 +153,6 @@ export default function ProfileSetupScreen() {
             fetchOptions(key);
         },
         [fetchOptions],
-    );
-
-    useFocusEffect(
-        useCallback(() => {
-            if (Platform.OS === "android") {
-                StatusBar.setBarStyle("light-content");
-                StatusBar.setTranslucent(true);
-                StatusBar.setBackgroundColor("transparent");
-            }
-        }, []),
     );
 
     const isHiring = user?.role === "hiring" || user?.role === "requester";

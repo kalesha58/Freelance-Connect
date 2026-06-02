@@ -13,13 +13,15 @@ export const REFERRAL_STATUS_META: Record<
     rejected: { label: 'Rejected', tone: 'danger' },
 };
 
+import { BRAND_NAME } from '@/constants/brand';
+
 /**
  * Build the share message used when the user taps "Share Code". No deep linking —
  * we expose a public web URL where the recipient can manually copy the code.
  */
 export const buildShareMessage = (code: string) => {
     const url = `https://freelance-connect.vercel.app/invite/${encodeURIComponent(code)}`;
-    return `Join Skil Lynk with my code ${code} — ${url}`;
+    return `Join ${BRAND_NAME} with my code ${code} — ${url}`;
 };
 
 export const inviteUrlForCode = (code: string) =>

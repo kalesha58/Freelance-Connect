@@ -77,7 +77,7 @@ const Login = ({ setAuth }) => {
                         justifyContent: 'space-between',
                     }}>
                         <div style={{ fontSize: '24px', fontWeight: '600', trackingTight: '-0.025em' }}>
-                            SkilLynk
+                            KaamHubConnect
                         </div>
                         
                         <nav className="hidden md:flex" style={{ gap: '32px', fontSize: '14px' }}>
@@ -195,7 +195,7 @@ const Login = ({ setAuth }) => {
                                             onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-2px)'}
                                             onMouseLeave={e => e.currentTarget.style.transform = 'translateY(0)'}
                                         >
-                                            {loading ? <Loader2 size={20} className="animate-spin" /> : <><span>Sign In to SkilLynk</span> <ArrowRight size={20} /></>}
+                                            {loading ? <Loader2 size={20} className="animate-spin" /> : <><span>Sign In to Kaam Hub Connect</span> <ArrowRight size={20} /></>}
                                         </button>
                                     </form>
                                 </div>

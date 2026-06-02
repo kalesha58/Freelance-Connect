@@ -106,7 +106,7 @@ export default function SettingsScreen() {
             await signOut();
             Alert.alert(
                 "Account deleted",
-                "Your account and personal data have been permanently removed from Skil Lynk."
+                "Your account and personal data have been permanently removed from Kaam Hub Connect."
             );
         } catch (err: unknown) {
             const message =

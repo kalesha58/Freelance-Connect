@@ -13,13 +13,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 
+import { BRAND_NAME, BRAND_PLUS } from "@/constants/brand";
 import { useColors } from "@/hooks/useColors";
 
 const FAQS = [
     { q: "How do I delete my account or data?", a: "Open Settings, tap Delete account, confirm, and enter your current password. Your account and personal data are removed immediately. Some records may be retained only where required by law (for example tax or accounting). This applies to freelancers and hiring partners alike." },
     { q: "How do I apply to a job?", a: "Browse the job feed, tap on any job listing, and press 'Apply Now'. You can include a cover letter and your portfolio link." },
-    { q: "How does the payment process work?", a: "Payments are held in escrow when a job starts. Funds are released to you once the client approves your work. Skil Lynk charges a 10% platform fee." },
-    { q: "How do I unlock more client chats?", a: "Free accounts can message up to 3 clients. Upgrade to Skil Lynk Plus for unlimited messaging, plus priority job placement and advanced analytics." },
+    { q: "How does the payment process work?", a: `Payments are held in escrow when a job starts. Funds are released to you once the client approves your work. ${BRAND_NAME} charges a 10% platform fee.` },
+    { q: "How do I unlock more client chats?", a: `Free accounts can message up to 3 clients. Upgrade to ${BRAND_PLUS} for unlimited messaging, plus priority job placement and advanced analytics.` },
     { q: "Can I work as both a Freelancer and Requester?", a: "Yes! You can switch roles from your profile settings at any time. Your work history and profile are maintained for each role." },
     { q: "How are freelancers verified?", a: "We verify identity via government ID and conduct skill assessments. Verified badges appear on profiles for added trust." },
 ];
@@ -98,14 +99,14 @@ export default function HelpScreen() {
                             label: "Email Us",
                             sub: SUPPORT_EMAIL,
                             color: colors.purpleAccent,
-                            onPress: () => openMail("Skil Lynk — Support Request"),
+                            onPress: () => openMail("Kaam Hub Connect — Support Request"),
                         },
                         {
                             icon: "alert-octagon" as const,
                             label: "Report a Bug",
                             sub: "We'll triage within 24h",
                             color: colors.primary,
-                            onPress: () => openMail("Skil Lynk — Bug Report"),
+                            onPress: () => openMail("Kaam Hub Connect — Bug Report"),
                         },
                     ].map(item => (
                         <TouchableOpacity

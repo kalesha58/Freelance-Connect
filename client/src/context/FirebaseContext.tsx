@@ -7,7 +7,7 @@ import React, {
     useState,
 } from 'react';
 import { getApps } from '@react-native-firebase/app';
-import auth, { FirebaseAuthTypes } from '@react-native-firebase/auth';
+import { FirebaseAuthTypes, getAuth, onAuthStateChanged } from '@react-native-firebase/auth';
 import { 
     getFirestore, 
     collection, 
@@ -244,7 +244,7 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
     }, []);
 
     useEffect(() => {
-        const unsub = auth().onAuthStateChanged((user: FirebaseAuthTypes.User | null) => {
+        const unsub = onAuthStateChanged(getAuth(), (user: FirebaseAuthTypes.User | null) => {
             setFirebaseAuthUid(user?.uid ?? null);
         });
         return unsub;
@@ -284,7 +284,7 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
             setRtdb(instances.rtdb);
             setNativeReady(true);
 
-            let uid = auth().currentUser?.uid ?? null;
+            let uid = getAuth().currentUser?.uid ?? null;
             if (uid !== currentUserId) {
                 await syncFirebaseAuthWithBackend();
                 const user = await waitForFirebaseAuth(currentUserId);

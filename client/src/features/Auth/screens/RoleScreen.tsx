@@ -66,10 +66,10 @@ export default function RoleScreen({ navigation }: { navigation: any }) {
                     <View style={styles.brandIcon}>
                         <Text style={styles.brandT}>S</Text>
                     </View>
-                    <Text style={styles.brandName}>Skil Lynk</Text>
+                    <Text style={styles.brandName}>Kaam Hub Connect</Text>
                 </View>
                 <Text style={styles.heroText}>Choose your role</Text>
-                <Text style={styles.heroSub}>How do you want to use Skil Lynk?</Text>
+                <Text style={styles.heroSub}>How do you want to use Kaam Hub Connect?</Text>
             </LinearGradient>
 
             <ScrollView contentContainerStyle={[styles.formContent, { paddingBottom: insets.bottom + 20 }]} showsVerticalScrollIndicator={false}>

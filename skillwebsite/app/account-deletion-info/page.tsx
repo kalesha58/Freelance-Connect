@@ -4,7 +4,7 @@ import { Header } from "../../components/site/Header";
 
 export const metadata = {
   title: "Account Deletion Information",
-  description: "How to delete your Skil Lynk account and associated data in the app.",
+  description: "How to delete your Kaam Hub Connect account and associated data in the app.",
 };
 
 const SUPPORT_EMAIL = "kaleshabox8@gmail.com";
@@ -55,7 +55,7 @@ export default function AccountDeletionInfoPage() {
 
             <div className="mt-8 space-y-6 text-foreground/90">
               <p className="text-lg leading-relaxed">
-                At Skil Lynk, we value your privacy and provide you with full control over your personal data.
+                At Kaam Hub Connect, we value your privacy and provide you with full control over your personal data.
                 Whether you use the platform as a <strong>Freelancer</strong> or <strong>Hiring Partner</strong>,
                 you can delete your account and associated data at any time.
               </p>
@@ -68,7 +68,7 @@ export default function AccountDeletionInfoPage() {
                       1
                     </div>
                     <div>
-                      <h3 className="font-medium">In the Skil Lynk app</h3>
+                      <h3 className="font-medium">In the Kaam Hub Connect app</h3>
                       <p className="mt-1 text-sm text-muted-foreground">
                         Open <strong>Settings</strong>, tap <strong>Delete account</strong>, read the confirmation,
                         enter your current password, and tap <strong>Delete my account</strong>. Deletion is

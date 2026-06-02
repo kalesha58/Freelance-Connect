@@ -11,6 +11,10 @@ interface JobsSearchRowProps {
     showBookmark?: boolean;
     bookmarkActive?: boolean;
     onBookmarkPress?: () => void;
+    showFilter?: boolean;
+    filterActive?: boolean;
+    filterBadgeCount?: number;
+    onFilterPress?: () => void;
     /** When true, renders a translucent bar suited for the branded header. */
     embedded?: boolean;
 }
@@ -22,6 +26,10 @@ export function JobsSearchRow({
     showBookmark = true,
     bookmarkActive = false,
     onBookmarkPress,
+    showFilter = false,
+    filterActive = false,
+    filterBadgeCount = 0,
+    onFilterPress,
     embedded = false,
 }: JobsSearchRowProps) {
     const colors = useColors();
@@ -60,6 +68,21 @@ export function JobsSearchRow({
                         />
                     </TouchableOpacity>
                 ) : null}
+                {showFilter && onFilterPress ? (
+                    <TouchableOpacity
+                        style={[styles.embeddedBookmarkBtn, filterActive && styles.embeddedBookmarkActive]}
+                        onPress={onFilterPress}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityLabel="Open filters"
+                    >
+                        <Feather name="sliders" size={20} color="#fff" />
+                        {filterBadgeCount > 0 ? (
+                            <View style={styles.embeddedBadge}>
+                                <Ionicons name="ellipse" size={10} color="#F87171" />
+                            </View>
+                        ) : null}
+                    </TouchableOpacity>
+                ) : null}
             </View>
         );
     }
@@ -93,6 +116,15 @@ export function JobsSearchRow({
                         size={22}
                         color={bookmarkActive ? colors.primary : colors.foreground}
                     />
+                </TouchableOpacity>
+            ) : null}
+            {showFilter && onFilterPress ? (
+                <TouchableOpacity
+                    style={[styles.bookmarkBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
+                    onPress={onFilterPress}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                    <Feather name="sliders" size={20} color={filterActive ? colors.primary : colors.foreground} />
                 </TouchableOpacity>
             ) : null}
         </View>
@@ -135,6 +167,11 @@ const styles = StyleSheet.create({
     },
     embeddedBookmarkActive: {
         backgroundColor: "rgba(255,255,255,0.28)",
+    },
+    embeddedBadge: {
+        position: "absolute",
+        top: 6,
+        right: 6,
     },
     wrapper: {
         flexDirection: "row",

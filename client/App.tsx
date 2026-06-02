@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { Platform, StatusBar } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
@@ -8,6 +9,19 @@ import { AppProvider, useApp, userHasCompletedProfile } from '@/context/AppConte
 import { FirebaseProvider } from '@/context/FirebaseContext';
 import { RootNavigator } from '@/navigation/RootNavigator';
 import { navigationRef, resetToCommunityFeed } from '@/navigation/navigationRef';
+
+if (Platform.OS === 'ios') {
+    const noop = () => {};
+    const statusBar = StatusBar as any;
+    statusBar.setBarStyle = noop;
+    statusBar.setHidden = noop;
+    statusBar.setBackgroundColor = noop;
+    statusBar.setTranslucent = noop;
+    statusBar.setNetworkActivityIndicatorVisible = noop;
+    statusBar.replaceStackEntry = noop;
+    statusBar.popStackEntry = noop;
+    statusBar.pushStackEntry = (props: any) => props;
+}
 
 /**
  * When profile setup completes, ensure the main stack shows Community (Feed).

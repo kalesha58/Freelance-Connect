@@ -1,4 +1,4 @@
-import auth, { FirebaseAuthTypes } from '@react-native-firebase/auth';
+import { FirebaseAuthTypes, getAuth, onAuthStateChanged, signInWithCustomToken } from '@react-native-firebase/auth';
 import { apiClient } from '@/utils/apiClient';
 import {
     registerFcmToken,
@@ -32,7 +32,7 @@ export async function syncFirebaseAuthWithBackend(
                 return null;
             }
 
-            const credential = await auth().signInWithCustomToken(token);
+            const credential = await signInWithCustomToken(getAuth(), token);
             const user = credential.user;
             if (user?.uid) {
                 await registerFcmToken(user.uid);
@@ -53,14 +53,15 @@ export async function syncFirebaseAuthWithBackend(
 
 export async function signOutFirebase(): Promise<void> {
     try {
-        const uid = auth().currentUser?.uid;
+        const authInstance = getAuth();
+        const uid = authInstance.currentUser?.uid;
         if (uid) {
             await unregisterFcmToken(uid);
         } else {
             teardownFcmTokenRefresh();
         }
-        if (auth().currentUser) {
-            await auth().signOut();
+        if (authInstance.currentUser) {
+            await authInstance.signOut();
         }
     } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
@@ -69,7 +70,7 @@ export async function signOutFirebase(): Promise<void> {
 }
 
 export function getFirebaseAuthUid(): string | null {
-    return auth().currentUser?.uid ?? null;
+    return getAuth().currentUser?.uid ?? null;
 }
 
 /**
@@ -77,13 +78,14 @@ export function getFirebaseAuthUid(): string | null {
  */
 export function waitForFirebaseAuth(expectedUid: string): Promise<FirebaseAuthTypes.User | null> {
     return new Promise((resolve) => {
-        const current = auth().currentUser;
+        const authInstance = getAuth();
+        const current = authInstance.currentUser;
         if (current?.uid === expectedUid) {
             resolve(current);
             return;
         }
 
-        const unsub = auth().onAuthStateChanged((user) => {
+        const unsub = onAuthStateChanged(authInstance, (user) => {
             if (user?.uid === expectedUid) {
                 unsub();
                 resolve(user);
@@ -95,7 +97,7 @@ export function waitForFirebaseAuth(expectedUid: string): Promise<FirebaseAuthTy
 
         setTimeout(() => {
             unsub();
-            resolve(auth().currentUser?.uid === expectedUid ? auth().currentUser : null);
+            resolve(authInstance.currentUser?.uid === expectedUid ? authInstance.currentUser : null);
         }, 10000);
     });
 }

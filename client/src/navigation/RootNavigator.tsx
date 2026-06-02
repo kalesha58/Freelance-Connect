@@ -82,6 +82,7 @@ export const RootNavigator = () => {
             screenOptions={{
                 headerShown: false,
                 animation: 'fade_from_bottom',
+                statusBarStyle: 'light',
                 contentStyle: { backgroundColor: colors.background }
             }}
         >
@@ -159,7 +160,12 @@ export const RootNavigator = () => {
                     <Stack.Screen
                         name="StatusViewer"
                         component={StatusViewerScreen}
-                        options={{ headerShown: false, presentation: "fullScreenModal", animation: "fade" }}
+                        options={{
+                            headerShown: false,
+                            presentation: 'fullScreenModal',
+                            animation: 'fade',
+                            statusBarHidden: true,
+                        }}
                     />
                     <Stack.Screen
                         name="CreateStatus"

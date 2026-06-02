@@ -48,7 +48,7 @@ const AccountDeletionInfo = () => {
                 </div>
 
                 <p style={{ color: 'var(--text-main)', fontSize: '0.9rem', lineHeight: 1.65, marginBottom: '0.75rem' }}>
-                    <strong>In the Skil Lynk app:</strong>
+                    <strong>In the Kaam Hub Connect app:</strong>
                 </p>
                 <ol style={{ color: 'var(--text-main)', fontSize: '0.9rem', lineHeight: 1.65, paddingLeft: '1.25rem', marginBottom: '1rem' }}>
                     <li>Open <strong>Settings</strong>.</li>

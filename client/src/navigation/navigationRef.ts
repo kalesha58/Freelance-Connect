@@ -8,6 +8,11 @@ export function resetToCommunityFeed(): void {
     if (!navigationRef.isReady()) {
         return;
     }
+    const state = navigationRef.getRootState();
+    const hasMainRoute = state?.routeNames?.includes('Main');
+    if (!hasMainRoute) {
+        return;
+    }
     navigationRef.dispatch(
         CommonActions.reset({
             index: 0,

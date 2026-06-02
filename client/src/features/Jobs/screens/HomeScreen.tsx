@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-    FlatList,
+    Modal,
+    Pressable,
     Platform,
+    ScrollView,
     StatusBar,
     StyleSheet,
     Text,
@@ -11,6 +13,13 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
+import Animated, {
+    Extrapolate,
+    interpolate,
+    useAnimatedScrollHandler,
+    useAnimatedStyle,
+    useSharedValue,
+} from "react-native-reanimated";
 
 import { FreelancerCard, IFreelancerProfile, JobCard, IJob } from "@/components";
 import { JobCardSkeleton, FreelancerCardSkeleton } from "@/components/SkeletonLoader.tsx";
@@ -18,9 +27,6 @@ import {
     JobsBrowseHeader,
     JobsBrowseChrome,
     JobsSearchRow,
-    JobsFilterChips,
-    JobsResultsBar,
-    type JobsFilterChip,
 } from "@/features/Jobs/components";
 import { formatFreelancerRates } from "@/utils/formatFreelancerRates";
 import {
@@ -28,9 +34,11 @@ import {
 } from "@/features/Jobs/jobsListLayout";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
+import { toast } from "@/components/AppFeedback";
 
 const CATEGORIES_HIRING = ["Mobile Dev", "Web Dev", "Design", "Data Science"];
 const SKILL_CHIPS = ["React Native", "UI/UX Design", "Python", "Swift", "Branding"];
+const BUDGET_FILTER_STEPS = [0, 25000, 50000, 100000, 150000, 250000];
 
 function parseJobBudget(budget?: string): number {
     const n = Number(String(budget || "").replace(/[,₹\s]/g, ""));
@@ -66,7 +74,15 @@ export default function HomeScreen() {
     const [budgetMaxFilter, setBudgetMaxFilter] = useState<number | null>(null);
     const [freelancers, setFreelancers] = useState<IFreelancerProfile[]>([]);
     const [isLoadingFreelancers, setIsLoadingFreelancers] = useState(false);
-    const [isLoadingJobs, setIsLoadingJobs] = useState(false);
+    const [filtersVisible, setFiltersVisible] = useState(false);
+    // Show skeleton on first visit until the first fetch/search completes.
+    const [isLoadingJobs, setIsLoadingJobs] = useState(jobs.length === 0);
+    const [draftActiveFilter, setDraftActiveFilter] = useState("All");
+    const [draftRemoteOnly, setDraftRemoteOnly] = useState(false);
+    const [draftHourlyOnly, setDraftHourlyOnly] = useState(false);
+    const [draftBudgetMinFilter, setDraftBudgetMinFilter] = useState(0);
+    const [draftBudgetMaxFilter, setDraftBudgetMaxFilter] = useState<number | null>(null);
+    const jobsLoadRequestIdRef = useRef(0);
 
     const isHiringRole = user?.role === "hiring" || user?.role === "requester";
 
@@ -74,6 +90,38 @@ export default function HomeScreen() {
         Platform.OS === "android"
             ? Math.max(insets.top, StatusBar.currentHeight ?? 0)
             : insets.top;
+
+    // Scroll-linked header compaction:
+    // As the list scrolls, collapse the Jobs title/subtitle block so the
+    // search row + filters stay neatly positioned under the status bar.
+    const scrollY = useSharedValue(0);
+    const scrollHandler = useAnimatedScrollHandler((event) => {
+        scrollY.value = event.contentOffset.y;
+    });
+    const [titleMeasuredHeight, setTitleMeasuredHeight] = useState(0);
+
+    const animatedTitleCollapseStyle = useAnimatedStyle(() => {
+        const expandedHeight = titleMeasuredHeight > 0 ? titleMeasuredHeight : 120;
+        // Fully collapse the title + notification row while scrolling so it
+        // does not overlap the search/filter area.
+        const collapsedHeight = 0;
+        const collapseDistance = 90;
+
+        const height = interpolate(
+            scrollY.value,
+            [0, collapseDistance],
+            [expandedHeight, collapsedHeight],
+            Extrapolate.CLAMP
+        );
+        const translateY = interpolate(scrollY.value, [0, collapseDistance], [0, -10], Extrapolate.CLAMP);
+        const opacity = interpolate(scrollY.value, [0, 50], [1, 0], Extrapolate.CLAMP);
+
+        return {
+            height,
+            opacity,
+            transform: [{ translateY }],
+        };
+    }, [titleMeasuredHeight]);
 
     const loadFreelancers = useCallback(async () => {
         setIsLoadingFreelancers(true);
@@ -105,6 +153,36 @@ export default function HomeScreen() {
     const loadFreelancersRef = useRef(loadFreelancers);
     loadFreelancersRef.current = loadFreelancers;
 
+    const fetchJobsWithLoading = useCallback(
+        async (options?: { refresh?: boolean }) => {
+            const requestId = ++jobsLoadRequestIdRef.current;
+            setIsLoadingJobs(true);
+            try {
+                await fetchJobs(options);
+            } finally {
+                if (jobsLoadRequestIdRef.current === requestId) {
+                    setIsLoadingJobs(false);
+                }
+            }
+        },
+        [fetchJobs]
+    );
+
+    const searchJobsWithLoading = useCallback(
+        async (query?: string, category?: string) => {
+            const requestId = ++jobsLoadRequestIdRef.current;
+            setIsLoadingJobs(true);
+            try {
+                await searchJobs(query, category);
+            } finally {
+                if (jobsLoadRequestIdRef.current === requestId) {
+                    setIsLoadingJobs(false);
+                }
+            }
+        },
+        [searchJobs]
+    );
+
     useEffect(() => {
         const p = route.params;
         if (p?.filterRemote != null) setRemoteOnly(!!p.filterRemote);
@@ -114,31 +192,25 @@ export default function HomeScreen() {
 
     useFocusEffect(
         useCallback(() => {
-            if (Platform.OS === "android") {
-                StatusBar.setBarStyle("light-content");
-                StatusBar.setTranslucent(true);
-                StatusBar.setBackgroundColor("transparent");
-            }
-            fetchJobs({ refresh: true });
             if (isHiringRole) {
                 loadFreelancersRef.current();
+                return;
             }
-        }, [fetchJobs, isHiringRole])
+            void fetchJobsWithLoading({ refresh: true });
+        }, [fetchJobsWithLoading, isHiringRole])
     );
 
     useEffect(() => {
         const delayDebounceFn = setTimeout(() => {
             if (isHiringRole) {
                 loadFreelancers();
-            } else if (search || activeFilter !== "All") {
-                searchJobs(search, activeFilter === "All" ? undefined : activeFilter);
-            } else {
-                fetchJobs();
+            } else if (search.trim()) {
+                void searchJobsWithLoading(search, activeFilter === "All" ? undefined : activeFilter);
             }
         }, 500);
 
         return () => clearTimeout(delayDebounceFn);
-    }, [search, activeFilter, isHiringRole]);
+    }, [search, activeFilter, isHiringRole, loadFreelancers, searchJobsWithLoading]);
 
     const filteredJobs = useMemo(() => {
         return jobs.filter((j) => {
@@ -168,10 +240,78 @@ export default function HomeScreen() {
         });
     }, [jobs, search, activeFilter, showSavedOnly, remoteOnly, hourlyOnly, savedJobIds, budgetMinFilter, budgetMaxFilter]);
 
+    const countJobsForFilters = useCallback(
+        (opts: {
+            searchText: string;
+            selectedFilter: string;
+            savedOnly: boolean;
+            remote: boolean;
+            hourly: boolean;
+            minBudget: number;
+            maxBudget: number | null;
+        }) => {
+            return jobs.filter((j) => {
+                const jobId = String(j._id || j.id);
+                const query = opts.searchText.toLowerCase();
+                const isSearchMatch =
+                    opts.searchText === "" ||
+                    j.title?.toLowerCase().includes(query) ||
+                    j.description?.toLowerCase().includes(query) ||
+                    (Array.isArray(j.skills) && j.skills.some((s) => s.toLowerCase().includes(query)));
+
+                const isFilterMatch =
+                    opts.selectedFilter === "All" ||
+                    j.category?.toLowerCase().includes(opts.selectedFilter.toLowerCase()) ||
+                    (Array.isArray(j.skills) && j.skills.some((s) => s.toLowerCase() === opts.selectedFilter.toLowerCase()));
+
+                const isSavedMatch = !opts.savedOnly || savedJobIds.includes(jobId);
+                const isRemoteMatch = !opts.remote || j.isRemote;
+                const isHourlyMatch = !opts.hourly || j.budgetType === "hourly";
+                const jobBudget = parseJobBudget(j.budget);
+                const isBudgetMatch =
+                    opts.maxBudget == null ||
+                    (jobBudget >= opts.minBudget && jobBudget <= opts.maxBudget);
+                const isOpenMatch = j.status !== "closed";
+
+                return isSearchMatch && isFilterMatch && isSavedMatch && isRemoteMatch && isHourlyMatch && isBudgetMatch && isOpenMatch;
+            }).length;
+        },
+        [jobs, savedJobIds]
+    );
+
     const filteredFreelancers = useMemo(() => {
         if (!remoteOnly) return freelancers;
         return freelancers.filter((f) => f.location?.toLowerCase().includes("remote"));
     }, [freelancers, remoteOnly]);
+
+    const draftMatchCount = useMemo(() => {
+        if (isHiringRole) {
+            const source = draftRemoteOnly
+                ? freelancers.filter((f) => f.location?.toLowerCase().includes("remote"))
+                : freelancers;
+            return source.length;
+        }
+        return countJobsForFilters({
+            searchText: search,
+            selectedFilter: draftActiveFilter,
+            savedOnly: showSavedOnly,
+            remote: draftRemoteOnly,
+            hourly: draftHourlyOnly,
+            minBudget: draftBudgetMinFilter,
+            maxBudget: draftBudgetMaxFilter,
+        });
+    }, [
+        isHiringRole,
+        draftRemoteOnly,
+        freelancers,
+        countJobsForFilters,
+        search,
+        draftActiveFilter,
+        showSavedOnly,
+        draftHourlyOnly,
+        draftBudgetMinFilter,
+        draftBudgetMaxFilter,
+    ]);
 
     const activeFilterCount = useMemo(() => {
         let count = 0;
@@ -197,51 +337,60 @@ export default function HomeScreen() {
         if (isHiringRole) {
             loadFreelancersRef.current();
         } else {
-            fetchJobs();
+            void fetchJobsWithLoading({ refresh: true });
         }
-    }, [isHiringRole, fetchJobs]);
+    }, [isHiringRole, fetchJobsWithLoading]);
 
-    const filterChips: JobsFilterChip[] = useMemo(() => {
-        if (isHiringRole) {
-            return CATEGORIES_HIRING.map((cat) => ({
-                id: cat,
-                label: cat,
-                icon: "chevron" as const,
-                active: activeFilter === cat,
-            }));
-        }
-        return [
-            { id: "rate", label: "Rate", icon: "chevron", active: hourlyOnly },
-            { id: "remote", label: "Remote", icon: "chevron", active: remoteOnly },
-            ...SKILL_CHIPS.slice(0, 2).map((skill) => ({
-                id: skill,
-                label: skill,
-                icon: "chevron" as const,
-                active: activeFilter === skill,
-            })),
-        ];
-    }, [isHiringRole, activeFilter, hourlyOnly, remoteOnly]);
+    const filterOptions = isHiringRole ? CATEGORIES_HIRING : SKILL_CHIPS;
 
-    const handleChipPress = (chip: JobsFilterChip) => {
-        if (chip.id === "rate") {
-            setHourlyOnly((v) => !v);
+    const openFilters = useCallback(() => {
+        setDraftActiveFilter(activeFilter);
+        setDraftRemoteOnly(remoteOnly);
+        setDraftHourlyOnly(hourlyOnly);
+        setDraftBudgetMinFilter(budgetMinFilter);
+        setDraftBudgetMaxFilter(budgetMaxFilter);
+        setFiltersVisible(true);
+    }, [activeFilter, remoteOnly, hourlyOnly, budgetMinFilter, budgetMaxFilter]);
+
+    const closeFilters = useCallback(() => setFiltersVisible(false), []);
+
+    const resetDraftFilters = useCallback(() => {
+        setDraftActiveFilter("All");
+        setDraftRemoteOnly(false);
+        setDraftHourlyOnly(false);
+        setDraftBudgetMinFilter(0);
+        setDraftBudgetMaxFilter(null);
+    }, []);
+
+    const applyDraftFilters = useCallback(() => {
+        if (draftMatchCount === 0) {
+            toast.error(isHiringRole ? "No freelancers for your filters." : "No jobs for your filters.");
             return;
         }
-        if (chip.id === "remote") {
-            setRemoteOnly((v) => !v);
-            return;
-        }
-        if (isHiringRole) {
-            setActiveFilter(activeFilter === chip.label ? "All" : chip.label);
-        } else {
-            setActiveFilter(activeFilter === chip.label ? "All" : chip.label);
-        }
-    };
+        setActiveFilter(draftActiveFilter);
+        setRemoteOnly(draftRemoteOnly);
+        setHourlyOnly(draftHourlyOnly);
+        setBudgetMinFilter(draftBudgetMinFilter);
+        setBudgetMaxFilter(draftBudgetMaxFilter);
+        setFiltersVisible(false);
+    }, [
+        draftMatchCount,
+        isHiringRole,
+        draftActiveFilter,
+        draftRemoteOnly,
+        draftHourlyOnly,
+        draftBudgetMinFilter,
+        draftBudgetMaxFilter,
+    ]);
 
     const listBg = jobsListContentBackground(colors);
 
     const listData = isHiringRole ? filteredFreelancers : filteredJobs;
     const isLoading = isHiringRole ? isLoadingFreelancers : isLoadingJobs;
+    const hasBaseDataLoaded = isHiringRole ? freelancers.length > 0 : jobs.length > 0;
+    const quickStatsText = isHiringRole
+        ? `${filteredFreelancers.length} freelancers`
+        : `${filteredJobs.length} open jobs`;
 
     const renderItem = useCallback(
         ({ item }: { item: any }) => {
@@ -272,7 +421,9 @@ export default function HomeScreen() {
     );
 
     const listEmptyComponent = useMemo(() => {
-        if (isLoading) {
+        // Show skeleton only while the base dataset is still loading for the
+        // first time. If filtering/search returns no matches, show empty state.
+        if (isLoading && !hasBaseDataLoaded) {
             return (
                 <View>
                     {isHiringRole ? (
@@ -322,7 +473,7 @@ export default function HomeScreen() {
                 ) : null}
             </View>
         );
-    }, [isLoading, isHiringRole, colors, hasActiveFilters, resetFilters]);
+    }, [isLoading, hasBaseDataLoaded, isHiringRole, colors, hasActiveFilters, resetFilters]);
 
     return (
         <View style={[styles.mainView, { backgroundColor: colors.background }]}>
@@ -346,18 +497,29 @@ export default function HomeScreen() {
             <JobsBrowseChrome
                 header={
                     <>
-                        <JobsBrowseHeader
-                            paddingTop={statusBarInset}
-                            title={isHiringRole ? "Find Talent" : "Job Search"}
-                            subtitle={
-                                isHiringRole
-                                    ? "Discover skilled freelancers"
-                                    : "Find your next opportunity"
-                            }
-                            isHiringRole={isHiringRole}
-                            onNotificationsPress={() => navigation.navigate("Notifications")}
-                            onCreateJobPress={() => navigation.navigate("CreateJob")}
-                        />
+                        <Animated.View
+                            style={[
+                                { overflow: "hidden" },
+                                animatedTitleCollapseStyle,
+                            ]}
+                            onLayout={(e) => {
+                                const nextHeight = e.nativeEvent.layout.height;
+                                setTitleMeasuredHeight((prev) => (nextHeight > prev ? nextHeight : prev));
+                            }}
+                        >
+                            <JobsBrowseHeader
+                                paddingTop={statusBarInset}
+                                title={isHiringRole ? "Find Talent" : "Job Search"}
+                                subtitle={
+                                    isHiringRole
+                                        ? "Discover skilled freelancers"
+                                        : "Find your next opportunity"
+                                }
+                                isHiringRole={isHiringRole}
+                                onNotificationsPress={() => navigation.navigate("Notifications")}
+                                onCreateJobPress={() => navigation.navigate("CreateJob")}
+                            />
+                        </Animated.View>
                         <JobsSearchRow
                             embedded
                             value={search}
@@ -370,28 +532,24 @@ export default function HomeScreen() {
                             showBookmark={!isHiringRole}
                             bookmarkActive={showSavedOnly}
                             onBookmarkPress={!isHiringRole ? () => setShowSavedOnly((v) => !v) : undefined}
-                        />
-                    </>
-                }
-                filters={
-                    <>
-                        <JobsFilterChips
-                            chips={filterChips}
+                            showFilter
+                            filterActive={hasActiveFilters}
                             filterBadgeCount={activeFilterCount}
-                            onFiltersPress={() => navigation.navigate("FilterModal")}
-                            onChipPress={handleChipPress}
-                        />
-                        <JobsResultsBar
-                            filteredCount={isHiringRole ? filteredFreelancers.length : filteredJobs.length}
-                            totalCount={isHiringRole ? freelancers.length : jobs.length}
-                            isHiringRole={isHiringRole}
-                            onResetPress={resetFilters}
-                            hasActiveFilters={hasActiveFilters}
+                            onFilterPress={openFilters}
                         />
                     </>
                 }
             />
-            <FlatList
+            <View style={[styles.resultsStrip, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
+                <Text style={[styles.resultsStripText, { color: colors.foreground }]}>{quickStatsText}</Text>
+                {hasActiveFilters ? (
+                    <TouchableOpacity onPress={resetFilters} style={[styles.resultsResetPill, { borderColor: colors.border }]}>
+                        <Feather name="rotate-ccw" size={13} color={colors.mutedForeground} />
+                        <Text style={[styles.resultsResetText, { color: colors.mutedForeground }]}>Reset</Text>
+                    </TouchableOpacity>
+                ) : null}
+            </View>
+            <Animated.FlatList
                 style={[styles.list, { backgroundColor: listBg }]}
                 data={listData as any[]}
                 keyExtractor={(item) => item._id || item.id}
@@ -400,6 +558,8 @@ export default function HomeScreen() {
                 keyboardDismissMode="on-drag"
                 contentContainerStyle={[styles.mainListContent, { paddingBottom: 80 + insets.bottom }]}
                 showsVerticalScrollIndicator={false}
+                onScroll={scrollHandler}
+                scrollEventThrottle={16}
                 onEndReached={() => {
                     if (!isHiringRole && jobsHasMore && !search && activeFilter === "All" && !showSavedOnly && !remoteOnly && !hourlyOnly) {
                         loadMoreJobs();
@@ -408,6 +568,179 @@ export default function HomeScreen() {
                 onEndReachedThreshold={0.4}
                 ListEmptyComponent={listEmptyComponent}
             />
+
+            <Modal visible={filtersVisible} transparent animationType="fade" onRequestClose={closeFilters}>
+                <Pressable style={styles.sheetBackdrop} onPress={closeFilters} />
+                <View style={[styles.sheetContainer, { backgroundColor: colors.card }]}>
+                    <View style={[styles.sheetHandle, { backgroundColor: colors.border }]} />
+                    <View style={styles.sheetHeader}>
+                        <Text style={[styles.sheetTitle, { color: colors.foreground }]}>Filters</Text>
+                        <TouchableOpacity onPress={resetDraftFilters} hitSlop={{ top: 8, left: 8, right: 8, bottom: 8 }}>
+                            <Text style={[styles.sheetReset, { color: colors.primary }]}>Reset</Text>
+                        </TouchableOpacity>
+                    </View>
+                    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetBody}>
+                        <Text style={[styles.sheetSectionLabel, { color: colors.foreground }]}>Category / Skill</Text>
+                        <View style={styles.sheetChipWrap}>
+                            <TouchableOpacity
+                                style={[
+                                    styles.sheetChip,
+                                    {
+                                        backgroundColor: draftActiveFilter === "All" ? colors.primary : colors.background,
+                                        borderColor: draftActiveFilter === "All" ? colors.primary : colors.border,
+                                    },
+                                ]}
+                                onPress={() => setDraftActiveFilter("All")}
+                            >
+                                <Text
+                                    style={[
+                                        styles.sheetChipText,
+                                        { color: draftActiveFilter === "All" ? colors.onButtonPrimary : colors.foreground },
+                                    ]}
+                                >
+                                    All
+                                </Text>
+                            </TouchableOpacity>
+                            {filterOptions.map((option) => (
+                                <TouchableOpacity
+                                    key={option}
+                                    style={[
+                                        styles.sheetChip,
+                                        {
+                                            backgroundColor: draftActiveFilter === option ? colors.primary : colors.background,
+                                            borderColor: draftActiveFilter === option ? colors.primary : colors.border,
+                                        },
+                                    ]}
+                                    onPress={() =>
+                                        setDraftActiveFilter((prev) => (prev === option ? "All" : option))
+                                    }
+                                >
+                                    <Text
+                                        style={[
+                                            styles.sheetChipText,
+                                            { color: draftActiveFilter === option ? colors.onButtonPrimary : colors.foreground },
+                                        ]}
+                                    >
+                                        {option}
+                                    </Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+
+                        <Text style={[styles.sheetSectionLabel, { color: colors.foreground }]}>Type</Text>
+                        <View style={styles.sheetToggleRow}>
+                            <TouchableOpacity
+                                style={[
+                                    styles.sheetToggle,
+                                    {
+                                        backgroundColor: draftRemoteOnly ? colors.primary + "22" : colors.background,
+                                        borderColor: draftRemoteOnly ? colors.primary : colors.border,
+                                    },
+                                ]}
+                                onPress={() => setDraftRemoteOnly((v) => !v)}
+                            >
+                                <Feather name="wifi" size={15} color={draftRemoteOnly ? colors.primary : colors.mutedForeground} />
+                                <Text style={[styles.sheetToggleText, { color: colors.foreground }]}>Remote only</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={[
+                                    styles.sheetToggle,
+                                    {
+                                        backgroundColor: draftHourlyOnly ? colors.primary + "22" : colors.background,
+                                        borderColor: draftHourlyOnly ? colors.primary : colors.border,
+                                    },
+                                ]}
+                                onPress={() => setDraftHourlyOnly((v) => !v)}
+                            >
+                                <Feather name="clock" size={15} color={draftHourlyOnly ? colors.primary : colors.mutedForeground} />
+                                <Text style={[styles.sheetToggleText, { color: colors.foreground }]}>Hourly only</Text>
+                            </TouchableOpacity>
+                        </View>
+
+                        <Text style={[styles.sheetSectionLabel, { color: colors.foreground }]}>Budget</Text>
+                        <Text style={[styles.budgetSummary, { color: colors.mutedForeground }]}>
+                            Min: ₹{draftBudgetMinFilter.toLocaleString()} · Max:{" "}
+                            {draftBudgetMaxFilter == null ? "Any" : `₹${draftBudgetMaxFilter.toLocaleString()}`}
+                        </Text>
+                        <View style={styles.sheetChipWrap}>
+                            {BUDGET_FILTER_STEPS.map((step) => (
+                                <TouchableOpacity
+                                    key={`min-${step}`}
+                                    style={[
+                                        styles.sheetChip,
+                                        {
+                                            backgroundColor: draftBudgetMinFilter === step ? colors.primary : colors.background,
+                                            borderColor: draftBudgetMinFilter === step ? colors.primary : colors.border,
+                                        },
+                                    ]}
+                                    onPress={() => setDraftBudgetMinFilter(step)}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.sheetChipText,
+                                            { color: draftBudgetMinFilter === step ? colors.onButtonPrimary : colors.foreground },
+                                        ]}
+                                    >
+                                        Min ₹{Math.round(step / 1000)}k
+                                    </Text>
+                                </TouchableOpacity>
+                            ))}
+                            <TouchableOpacity
+                                style={[
+                                    styles.sheetChip,
+                                    {
+                                        backgroundColor: draftBudgetMaxFilter == null ? colors.primary : colors.background,
+                                        borderColor: draftBudgetMaxFilter == null ? colors.primary : colors.border,
+                                    },
+                                ]}
+                                onPress={() => setDraftBudgetMaxFilter(null)}
+                            >
+                                <Text
+                                    style={[
+                                        styles.sheetChipText,
+                                        { color: draftBudgetMaxFilter == null ? colors.onButtonPrimary : colors.foreground },
+                                    ]}
+                                >
+                                    Max Any
+                                </Text>
+                            </TouchableOpacity>
+                            {BUDGET_FILTER_STEPS.filter((step) => step > 0).map((step) => (
+                                <TouchableOpacity
+                                    key={`max-${step}`}
+                                    style={[
+                                        styles.sheetChip,
+                                        {
+                                            backgroundColor: draftBudgetMaxFilter === step ? colors.primary : colors.background,
+                                            borderColor: draftBudgetMaxFilter === step ? colors.primary : colors.border,
+                                        },
+                                    ]}
+                                    onPress={() => setDraftBudgetMaxFilter(step)}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.sheetChipText,
+                                            { color: draftBudgetMaxFilter === step ? colors.onButtonPrimary : colors.foreground },
+                                        ]}
+                                    >
+                                        Max ₹{Math.round(step / 1000)}k
+                                    </Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+                    </ScrollView>
+                    <View style={[styles.sheetFooter, { borderTopColor: colors.border }]}>
+                        <TouchableOpacity
+                            style={[styles.sheetApplyBtn, { backgroundColor: colors.primary }]}
+                            activeOpacity={0.9}
+                            onPress={applyDraftFilters}
+                        >
+                            <Text style={[styles.sheetApplyText, { color: colors.onButtonPrimary }]}>
+                                Show {draftMatchCount} {isHiringRole ? "freelancers" : "jobs"}
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
         </View>
     );
 }
@@ -423,6 +756,114 @@ const styles = StyleSheet.create({
     },
     list: { flex: 1 },
     mainListContent: { flexGrow: 1 },
+    resultsStrip: {
+        minHeight: 44,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        paddingHorizontal: 16,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+    },
+    resultsStripText: {
+        fontSize: 14,
+        fontWeight: "700",
+    },
+    resultsResetPill: {
+        borderWidth: 1,
+        borderRadius: 999,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+    },
+    resultsResetText: {
+        fontSize: 12,
+        fontWeight: "700",
+    },
+    sheetBackdrop: {
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: "rgba(0,0,0,0.45)",
+    },
+    sheetContainer: {
+        position: "absolute",
+        left: 0,
+        right: 0,
+        bottom: 0,
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
+        maxHeight: "78%",
+        overflow: "hidden",
+    },
+    sheetHandle: {
+        width: 42,
+        height: 4,
+        borderRadius: 2,
+        alignSelf: "center",
+        marginTop: 10,
+    },
+    sheetHeader: {
+        paddingHorizontal: 16,
+        paddingTop: 12,
+        paddingBottom: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+    },
+    sheetTitle: { fontSize: 18, fontWeight: "800" },
+    sheetReset: { fontSize: 14, fontWeight: "700" },
+    sheetBody: { paddingHorizontal: 16, paddingBottom: 20 },
+    sheetSectionLabel: {
+        fontSize: 14,
+        fontWeight: "700",
+        marginTop: 12,
+        marginBottom: 10,
+    },
+    sheetChipWrap: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 8,
+    },
+    sheetChip: {
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 999,
+        borderWidth: 1,
+    },
+    sheetChipText: { fontSize: 13, fontWeight: "600" },
+    sheetToggleRow: {
+        flexDirection: "row",
+        gap: 10,
+    },
+    sheetToggle: {
+        flex: 1,
+        borderWidth: 1,
+        borderRadius: 12,
+        minHeight: 44,
+        paddingHorizontal: 12,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+    sheetToggleText: { fontSize: 13, fontWeight: "600" },
+    budgetSummary: {
+        fontSize: 12,
+        fontWeight: "500",
+        marginBottom: 10,
+    },
+    sheetFooter: {
+        borderTopWidth: 1,
+        paddingHorizontal: 16,
+        paddingTop: 12,
+        paddingBottom: 16,
+    },
+    sheetApplyBtn: {
+        minHeight: 48,
+        borderRadius: 14,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    sheetApplyText: { fontSize: 15, fontWeight: "800" },
     emptyResultsBox: { alignItems: "center", paddingTop: 64, gap: 10, paddingHorizontal: 40 },
     emptyIconCircle: {
         width: 72,

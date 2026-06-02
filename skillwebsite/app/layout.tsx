@@ -14,13 +14,13 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Skil Lynk — Freelance marketplace",
-    template: "%s | Skil Lynk",
+    default: "Kaam Hub Connect — Freelance marketplace",
+    template: "%s | Kaam Hub Connect",
   },
   description:
-    "Connect skilled professionals with hiring partners. Post jobs, showcase portfolios, message, and grow — the Skil Lynk freelance marketplace.",
+    "Connect skilled professionals with hiring partners. Post jobs, showcase portfolios, message, and grow — the Kaam Hub Connect freelance marketplace.",
   openGraph: {
-    title: "Skil Lynk — Freelance marketplace",
+    title: "Kaam Hub Connect — Freelance marketplace",
     description:
       "Hire skilled people. Earn as a freelancer. Jobs, portfolios, and real-time collaboration.",
     type: "website",
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Skil Lynk — Freelance marketplace",
+    title: "Kaam Hub Connect — Freelance marketplace",
     description:
       "Hire skilled people. Earn as a freelancer. Jobs, portfolios, and real-time collaboration.",
   },

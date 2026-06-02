@@ -10,7 +10,7 @@ const seedAdmin = async () => {
 
         const adminEmail = (process.env.ADMIN_EMAIL || 'admin@skilllink.app').trim();
         const adminPassword = (process.env.ADMIN_PASSWORD || 'admin1234').trim();
-        const adminName = (process.env.ADMIN_NAME || 'Skil lynk').trim();
+        const adminName = (process.env.ADMIN_NAME || 'Kaam Hub Connect').trim();
 
         const existingAdmin = await User.findOne({ email: adminEmail });
 

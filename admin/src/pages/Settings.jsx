@@ -83,7 +83,7 @@ const Settings = () => {
     const [saved, setSaved] = useState(false);
 
     const [settings, setSettings] = useState({
-        siteName: 'Skil Lynk',
+        siteName: 'Kaam Hub Connect',
         supportEmail: 'support@skilllink.app',
         maintenanceMode: false,
         openRegistration: true,

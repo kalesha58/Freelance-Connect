@@ -75,7 +75,7 @@ const ReferralScreen: React.FC<Props> = ({ navigation }) => {
         try {
             await Share.share({
                 message: buildShareMessage(referralCode),
-                title: 'Skil Lynk Referral',
+                title: 'Kaam Hub Connect Referral',
             });
         } catch (error) {
             console.error('Error sharing', error);

@@ -21,7 +21,7 @@ interface MarketingPostCardProps {
 export function MarketingPostCard({ post }: MarketingPostCardProps) {
     const colors = useColors();
     const imageUri = post.imageUrl;
-    const displayName = post.userName || "Skill Lynk";
+    const displayName = post.userName || "Kaam Hub Connect";
     const headline = post.title || displayName;
 
     const handleWhatsApp = () => {

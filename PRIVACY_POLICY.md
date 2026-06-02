@@ -1,8 +1,8 @@
-# Privacy Policy for Skil Lynk
+# Privacy Policy for Kaam Hub Connect
 
 **Effective Date:** April 12, 2026
 
-This Privacy Policy describes how **Skil Lynk** ("we", "us", or "our") collects, uses, and shares information about you when you use the **Skil Lynk** mobile application (the "App").
+This Privacy Policy describes how **Kaam Hub Connect** ("we", "us", or "our") collects, uses, and shares information about you when you use the **Kaam Hub Connect** mobile application (the "App").
 
 Please read this policy carefully to understand our practices regarding your data. By using the App, you agree to the collection and use of information in accordance with this policy.
 
@@ -96,5 +96,5 @@ If you have any questions or suggestions about our Privacy Policy, do not hesita
 **Account deletion (web):** [https://skill-link-portfolio.vercel.app/account-deletion-info](https://skill-link-portfolio.vercel.app/account-deletion-info)
 
 **Email:** kaleshabox8@gmail.com
-**Developer:** Skil Lynk
+**Developer:** Kaam Hub Connect
 **Address:** 171 Mahindra Luxuria, Pocharam, Sagareddy, Telangana, India - 502293
