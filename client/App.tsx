@@ -8,6 +8,7 @@ import { AppFeedbackProvider } from '@/components/AppFeedback';
 import { AppProvider, useApp, userHasCompletedProfile } from '@/context/AppContext';
 import { FirebaseProvider } from '@/context/FirebaseContext';
 import { RootNavigator } from '@/navigation/RootNavigator';
+import { webLinking } from '@/navigation/linking';
 import { navigationRef, resetToCommunityFeed } from '@/navigation/navigationRef';
 
 if (Platform.OS === 'ios') {
@@ -49,7 +50,10 @@ function AppWithFirebase(): React.JSX.Element {
     const { user } = useApp();
     return (
         <FirebaseProvider currentUserId={user?._id ?? null}>
-            <NavigationContainer ref={navigationRef}>
+            <NavigationContainer
+                ref={navigationRef}
+                linking={Platform.OS === 'web' ? webLinking : undefined}
+            >
                 <ProfileCompletionNavigation />
                 <RootNavigator />
             </NavigationContainer>

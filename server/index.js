@@ -32,6 +32,14 @@ const usersSearchLimiter = rateLimit({
     message: { message: 'Too many search requests, please try again later.' },
 });
 
+const publicStatsLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 120,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many requests, please try again later.' },
+});
+
 // Middleware
 app.use(helmet());
 app.use(cors({ origin: corsOrigins }));
@@ -66,6 +74,11 @@ app.use('/api/notifications', require('./routes/notificationRoutes'));
 app.use('/api/payment-methods', require('./routes/paymentMethodRoutes'));
 app.use('/api/reviews', require('./routes/reviewRoutes'));
 app.use('/api/profile-options', require('./routes/profileOptionRoutes'));
+app.use(
+    '/api/KaamhubConnectwebsite',
+    publicStatsLimiter,
+    require('./routes/kaamhubConnectWebsiteRoutes')
+);
 app.use('/api/admin', require('./routes/adminRoutes'));
 
 app.get('/api/routes', (req, res) => {

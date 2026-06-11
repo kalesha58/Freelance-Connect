@@ -81,3 +81,6 @@ server/.env
 server/skil-lynk-admin-sdk.json
 server/*-firebase-adminsdk*.json
 server/firebase-service-account.json
+
+# Webpack web build output
+client/dist/

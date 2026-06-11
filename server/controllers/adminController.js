@@ -11,6 +11,7 @@ const { rankFreelancersForJob } = require('../utils/skillMatch');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { deleteUserAccountById } = require('../services/deleteUserAccount');
+const { getPlatformStats } = require('../services/platformStatsService');
 
 // Admin login logic
 const adminLogin = async (req, res) => {
@@ -44,79 +45,10 @@ const adminLogin = async (req, res) => {
 };
 
 // Dashboard statistics
-// Dashboard statistics
 const getStats = async (req, res) => {
     try {
-        const userCount = await User.countDocuments();
-        const jobCount = await Job.countDocuments();
-        const postCount = await Post.countDocuments();
-        const applicationCount = await Application.countDocuments();
-
-        // 1. User Growth (Last 12 Months)
-        const twelveMonthsAgo = new Date();
-        twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 11);
-        twelveMonthsAgo.setDate(1);
-        twelveMonthsAgo.setHours(0, 0, 0, 0);
-
-        const growthData = await User.aggregate([
-            { $match: { createdAt: { $gte: twelveMonthsAgo } } },
-            {
-                $group: {
-                    _id: { month: { $month: "$createdAt" }, year: { $year: "$createdAt" } },
-                    count: { $sum: 1 }
-                }
-            },
-            { $sort: { "_id.year": 1, "_id.month": 1 } }
-        ]);
-
-        // Map to expected format { label: 'Jan', value: 10 }
-        const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-        const formattedGrowth = monthNames.map((name, i) => {
-            const data = growthData.find(d => d._id.month === (i + 1));
-            return { label: name, value: data ? data.count : 0 };
-        });
-
-        // 2. Weekly Jobs (Last 7 Days)
-        const sevenDaysAgo = new Date();
-        sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
-        sevenDaysAgo.setHours(0, 0, 0, 0);
-
-        const weeklyJobsData = await Job.aggregate([
-            { $match: { createdAt: { $gte: sevenDaysAgo } } },
-            {
-                $group: {
-                    _id: { $dayOfWeek: "$createdAt" },
-                    count: { $sum: 1 }
-                }
-            }
-        ]);
-
-        const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-        const formattedWeekly = days.map((name, i) => {
-            const data = weeklyJobsData.find(d => d._id === (i + 1));
-            return { label: name, value: data ? data.count : 0 };
-        });
-
-        // 3. Activity Feed (Recent Users, Jobs, Posts)
-        const recentUsers = await User.find({ role: { $ne: 'admin' } }).sort({ createdAt: -1 }).limit(3).lean();
-        const recentJobs = await Job.find({}).sort({ createdAt: -1 }).limit(3).lean();
-        const recentPosts = await Post.find({}).sort({ createdAt: -1 }).limit(3).lean();
-
-        const activityFeed = [
-            ...recentUsers.map(u => ({ action: 'User Registered', user: u.name, status: 'Success', time: u.createdAt, description: u.email })),
-            ...recentJobs.map(j => ({ action: 'New Job Posted', user: j.clientName || 'Client', status: 'Success', time: j.createdAt, description: j.title })),
-            ...recentPosts.map(p => ({ action: 'New Post', user: p.userName || 'User', status: 'Info', time: p.createdAt, description: p.caption.substring(0, 30) + '...' }))
-        ].sort((a, b) => new Date(b.time) - new Date(a.time)).slice(0, 6);
-
-        res.json({
-            users: userCount,
-            jobs: jobCount,
-            posts: postCount,
-            applications: applicationCount,
-            growthData: formattedGrowth,
-            weeklyJobs: formattedWeekly,
-            activityFeed
-        });
+        const stats = await getPlatformStats();
+        res.json(stats);
     } catch (error) {
         res.status(500).json({ message: error.message });
     }

@@ -37,6 +37,7 @@ export type PdfWebViewSource =
 
 /** Google gview often shows "No preview available" on iOS; direct/embed work better. */
 export function getInitialPdfLoadMode(): PdfLoadMode {
+    if (Platform.OS === "web") return "embed";
     return Platform.OS === "ios" ? "direct" : "google";
 }
 
@@ -97,6 +98,11 @@ export function buildAndroidPdfFallbackUri(pdfUrl: string): string {
 
 export function shouldTryAndroidFallback(): boolean {
     return Platform.OS === "android";
+}
+
+/** On web, open PDFs in a new browser tab when in-app preview is insufficient. */
+export function shouldOpenPdfExternallyOnWeb(): boolean {
+    return Platform.OS === "web";
 }
 
 export function getDefaultPdfViewerTitle(fileName?: string): string {

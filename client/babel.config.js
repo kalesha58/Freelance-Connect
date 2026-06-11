@@ -7,7 +7,17 @@ module.exports = {
         alias: {
           '@': './src',
         },
-        extensions: ['.js', '.jsx', '.ts', '.tsx', '.json'],
+        extensions: [
+          '.web.js',
+          '.web.jsx',
+          '.web.ts',
+          '.web.tsx',
+          '.js',
+          '.jsx',
+          '.ts',
+          '.tsx',
+          '.json',
+        ],
       },
     ],
     'react-native-reanimated/plugin',

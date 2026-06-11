@@ -74,4 +74,23 @@ Build `admin/` (`npm run build`) and serve `dist/` on Hostinger or keep on Verce
 
 ## Health check
 
-`GET /` returns `Skill Link API is running...`
+`GET /` returns `Kaam Hub Connect API is running...`
+
+## Public platform stats (external websites)
+
+Unauthenticated endpoint for live dashboard metrics (user/job/post/application counts, growth charts, activity feed). Callable from any website; route-level CORS allows all origins.
+
+| Endpoint | Auth |
+|----------|------|
+| `GET https://freelance-connect.vercel.app/api/KaamhubConnectwebsite/stats` | None |
+
+Example:
+
+```js
+const res = await fetch('https://freelance-connect.vercel.app/api/KaamhubConnectwebsite/stats');
+const stats = await res.json();
+// stats.users, stats.jobs, stats.posts, stats.applications,
+// stats.growthData, stats.weeklyJobs, stats.activityFeed
+```
+
+Admin dashboard uses the same payload via protected `GET /api/admin/stats` (admin JWT required). Rate limit: 120 requests per 15 minutes per IP on the public route.

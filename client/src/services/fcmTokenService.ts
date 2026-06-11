@@ -6,6 +6,11 @@ import { getDeviceId } from '@/utils/deviceId';
 
 let tokenRefreshUnsub: (() => void) | null = null;
 
+/** FCM is native-only; skip all token registration on web. */
+function isWebPlatform(): boolean {
+    return Platform.OS === 'web';
+}
+
 async function ensureNotificationPermission(): Promise<boolean> {
     if (Platform.OS === 'android' && Platform.Version >= 33) {
         const granted = await PermissionsAndroid.request(
@@ -50,6 +55,7 @@ async function writeTokenToFirestore(userId: string, token: string): Promise<voi
  * `users/{userId}/fcmTokens/{deviceId}`
  */
 export async function registerFcmToken(userId: string): Promise<void> {
+    if (isWebPlatform()) return;
     try {
         const permitted = await ensureNotificationPermission();
         if (!permitted) {
@@ -74,6 +80,7 @@ export async function registerFcmToken(userId: string): Promise<void> {
  * Listen for token rotation and keep Firestore in sync.
  */
 export function setupFcmTokenRefresh(userId: string): void {
+    if (isWebPlatform()) return;
     if (tokenRefreshUnsub) {
         tokenRefreshUnsub();
         tokenRefreshUnsub = null;
@@ -100,6 +107,7 @@ export function teardownFcmTokenRefresh(): void {
  * Remove this device's token doc on sign-out.
  */
 export async function unregisterFcmToken(userId: string): Promise<void> {
+    if (isWebPlatform()) return;
     teardownFcmTokenRefresh();
     try {
         const deviceId = await getDeviceId();
