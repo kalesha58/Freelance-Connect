@@ -211,8 +211,13 @@ router.post('/generate-image', protect, async (req, res) => {
   }
 
   try {
-    const styleSuffix = ', hand-drawn doodle illustration style, friendly cartoon character, flat color vector graphic, clean comic ink outlines, warm sketching, cute tech concept art';
-    const enhancedPrompt = `${prompt.trim()}${styleSuffix}`;
+    // Extract a clean core subject from the prompt to avoid feeding long paragraphs of text
+    const cleanSubject = prompt
+      .split(/[—\-:\n]/)[0]
+      .replace(/[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDC00-\uDFFF]/g, '')
+      .trim() || 'Software Development';
+
+    const enhancedPrompt = `A hand-drawn doodle cartoon character illustration conceptualizing: ${cleanSubject}. The drawing must show a friendly cartoon programmer character representing this idea, flat color vector graphic, clean comic outlines, cute tech doodle style, white background, solid colors, clean vector lines, no letters, no words`;
 
     let base64Image = '';
     let mimeType = 'image/jpeg';
