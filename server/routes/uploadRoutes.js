@@ -211,6 +211,9 @@ router.post('/generate-image', protect, async (req, res) => {
   }
 
   try {
+    const styleSuffix = ', hand-drawn doodle illustration style, friendly cartoon character, flat color vector graphic, clean comic ink outlines, warm sketching, cute tech concept art';
+    const enhancedPrompt = `${prompt.trim()}${styleSuffix}`;
+
     let base64Image = '';
     let mimeType = 'image/jpeg';
 
@@ -226,7 +229,7 @@ router.post('/generate-image', protect, async (req, res) => {
         body: JSON.stringify({
           instances: [
             {
-              prompt: prompt.trim()
+              prompt: enhancedPrompt
             }
           ],
           parameters: {
@@ -266,7 +269,7 @@ router.post('/generate-image', protect, async (req, res) => {
         },
         body: JSON.stringify({
           model: 'dall-e-3',
-          prompt: prompt.trim(),
+          prompt: enhancedPrompt,
           n: 1,
           size: '1024x1024',
           response_format: 'b64_json'
