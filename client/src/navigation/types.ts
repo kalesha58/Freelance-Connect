@@ -1,3 +1,10 @@
+export type MainTabParamList = {
+    Feed: undefined;
+    Jobs: undefined;
+    MyJobs: undefined;
+    Notifications: undefined;
+};
+
 export type RootStackParamList = {
     Splash: undefined;
     Onboarding: undefined;
@@ -56,6 +63,7 @@ export type RootStackParamList = {
     SearchMessages: undefined;
     Messages: undefined;
     UserProfile: { userId: string };
+    Profile: { userId?: string } | undefined;
     StatusViewer: { statuses: IStatus[]; initialIndex: number };
     CreateStatus: { imageUri: string };
     WebContent: { url: string; title?: string };

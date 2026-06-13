@@ -9,6 +9,9 @@ import {
     Modal,
     Alert,
     ActivityIndicator,
+    Image,
+    ImageBackground,
+    Dimensions,
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Feather from "react-native-vector-icons/Feather";
@@ -17,13 +20,28 @@ import { useNavigation } from "@react-navigation/native";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat/KeyboardAwareScrollViewCompat";
-import { uploadResume } from "@/utils/apiClient";
+import { uploadResume, uploadImage } from "@/utils/apiClient";
 import { normalizeHttpUrl } from "@/utils/urlHelpers";
 import { isResumePickCanceled, pickResumePdf } from "@/utils/pickResumePdf";
 import { showAlert, toast } from "@/components/AppFeedback";
 import { openPdfViewer } from "@/navigation/openPdfViewer";
 import { BrowseScreenHeader } from "@/components/BrowseScreenHeader";
 import { BrowseHeaderIconButton } from "@/features/Jobs/components";
+import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import CustomActionSheet from "@/components/CustomActionSheet";
+
+const COVER_HEIGHT = 160;
+
+const SOCIAL_PLATFORMS = [
+    { id: 'github', label: 'GitHub', icon: 'logo-github' },
+    { id: 'linkedin', label: 'LinkedIn', icon: 'logo-linkedin' },
+    { id: 'twitter', label: 'Twitter', icon: 'logo-twitter' },
+    { id: 'instagram', label: 'Instagram', icon: 'logo-instagram' },
+    { id: 'website', label: 'Website', icon: 'globe-outline' },
+    { id: 'youtube', label: 'YouTube', icon: 'logo-youtube' },
+    { id: 'dribbble', label: 'Dribbble', icon: 'color-palette-outline' },
+    { id: 'behance', label: 'Behance', icon: 'brush-outline' },
+];
 
 function formatFollowCount(n?: number) {
     if (typeof n === "number" && !Number.isNaN(n)) return String(n);
@@ -51,6 +69,17 @@ export default function EditProfileScreen() {
     const [services, setServices] = useState<string[]>(user?.services || []);
     const isFreelancer = user?.role === "freelancer";
     const [newService, setNewService] = useState("");
+
+    // Cover Photo State
+    const [coverPhoto, setCoverPhoto] = useState(user?.coverPhoto || "");
+    const [isCoverUploading, setIsCoverUploading] = useState(false);
+    const [isCoverSheetVisible, setIsCoverSheetVisible] = useState(false);
+
+    // Social Links State
+    const [socialLinks, setSocialLinks] = useState<{ platform: string; url: string }[]>(user?.socialLinks || []);
+    const [isSocialModalVisible, setIsSocialModalVisible] = useState(false);
+    const [socialPlatform, setSocialPlatform] = useState('website');
+    const [socialUrl, setSocialUrl] = useState('');
 
 
     // Item Edit Modal State
@@ -120,6 +149,59 @@ export default function EditProfileScreen() {
         });
     };
 
+    // --- Cover Photo Actions ---
+    const pickCoverImage = async (useCamera: boolean) => {
+        const options: any = {
+            mediaType: 'photo',
+            quality: 0.7,
+            maxWidth: 1600,
+            maxHeight: 600,
+        };
+        try {
+            const result = useCamera ? await launchCamera(options) : await launchImageLibrary(options);
+            if (result.didCancel) return;
+            if (result.errorCode) {
+                Alert.alert(
+                    useCamera ? 'Camera unavailable' : 'Photos unavailable',
+                    result.errorMessage || 'Please allow camera and photo access in Settings.',
+                );
+                return;
+            }
+            if (!result.assets || result.assets.length === 0) return;
+            const imageUri = result.assets[0].uri;
+            if (!imageUri) return;
+
+            setIsCoverUploading(true);
+            const uploadResult = await uploadImage(imageUri);
+            setCoverPhoto(uploadResult.url);
+            toast.success("Cover photo updated.");
+        } catch (error: any) {
+            Alert.alert("Error", error.message || "Failed to update cover photo");
+        } finally {
+            setIsCoverUploading(false);
+        }
+    };
+
+    // --- Social Links Actions ---
+    const addSocialLink = () => {
+        if (!socialUrl.trim()) {
+            toast.info("Please enter a URL.");
+            return;
+        }
+        if (socialLinks.length >= 5) {
+            toast.info("Maximum 5 social links allowed.");
+            return;
+        }
+        setSocialLinks([...socialLinks, { platform: socialPlatform, url: socialUrl.trim() }]);
+        setSocialUrl('');
+        setSocialPlatform('website');
+        setIsSocialModalVisible(false);
+    };
+
+    const removeSocialLink = (idx: number) => {
+        setSocialLinks(socialLinks.filter((_, i) => i !== idx));
+    };
+
     const handleSaveProfile = async () => {
         setIsSaving(true);
         try {
@@ -131,6 +213,8 @@ export default function EditProfileScreen() {
                 experience,
                 services,
                 portfolioUrl: portfolioUrl.trim(),
+                coverPhoto: coverPhoto.trim(),
+                socialLinks,
             };
             if (isFreelancer) {
                 if (resumeUrl.trim()) {
@@ -253,6 +337,54 @@ export default function EditProfileScreen() {
             />
 
             <KeyboardAwareScrollViewCompat contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+                {/* Cover Photo Section */}
+                <View style={styles.coverSection}>
+                    {coverPhoto ? (
+                        <ImageBackground source={{ uri: coverPhoto }} style={styles.coverImage} resizeMode="cover">
+                            <View style={styles.coverOverlay} />
+                            <TouchableOpacity
+                                style={styles.coverCameraBtn}
+                                onPress={() => setIsCoverSheetVisible(true)}
+                                disabled={isCoverUploading}
+                            >
+                                {isCoverUploading ? (
+                                    <ActivityIndicator size="small" color="#fff" />
+                                ) : (
+                                    <Feather name="camera" size={16} color="#fff" />
+                                )}
+                            </TouchableOpacity>
+                        </ImageBackground>
+                    ) : (
+                        <View style={[styles.coverPlaceholder, { backgroundColor: colors.primary + '20' }]}>
+                            <TouchableOpacity
+                                style={[styles.coverCameraBtn, { backgroundColor: 'rgba(0,0,0,0.3)' }]}
+                                onPress={() => setIsCoverSheetVisible(true)}
+                                disabled={isCoverUploading}
+                            >
+                                {isCoverUploading ? (
+                                    <ActivityIndicator size="small" color="#fff" />
+                                ) : (
+                                    <Feather name="camera" size={16} color="#fff" />
+                                )}
+                            </TouchableOpacity>
+                            <Feather name="image" size={28} color={colors.primary + '40'} />
+                            <Text style={[styles.coverPlaceholderText, { color: colors.mutedForeground }]}>Add cover photo</Text>
+                        </View>
+                    )}
+                    {/* Avatar preview overlapping cover */}
+                    <View style={styles.coverAvatarOverlap}>
+                        <View style={[styles.coverAvatarBorder, { borderColor: colors.card, backgroundColor: colors.card }]}>
+                            {user?.avatar || user?.profilePic ? (
+                                <Image source={{ uri: user.avatar || user.profilePic }} style={styles.coverAvatarImg} />
+                            ) : (
+                                <View style={[styles.coverAvatarFallback, { backgroundColor: colors.primary }]}>
+                                    <Text style={styles.coverAvatarInitial}>{user?.name?.charAt(0) || '?'}</Text>
+                                </View>
+                            )}
+                        </View>
+                    </View>
+                </View>
+
                 {/* Basic Info Section */}
                 <SectionHeader title="Basic Info" icon="user" colors={colors} />
                 <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -409,6 +541,43 @@ export default function EditProfileScreen() {
                                 </View>
                             ))}
                         </View>
+                    )}
+                </View>
+
+                {/* Social Links Section */}
+                <SectionHeader title="Social Links" icon="link" colors={colors} />
+                <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>Add up to 5 social links to your profile</Text>
+                    {socialLinks.map((link, idx) => (
+                        <View key={`sl-${idx}`} style={[styles.socialLinkRow, { borderBottomColor: colors.border }]}>
+                            <View style={[styles.socialLinkIconBox, { backgroundColor: colors.primary + '10' }]}>
+                                <Ionicons
+                                    name={(SOCIAL_PLATFORMS.find(p => p.id === link.platform)?.icon || 'globe-outline') as any}
+                                    size={18}
+                                    color={colors.primary}
+                                />
+                            </View>
+                            <View style={styles.socialLinkInfo}>
+                                <Text style={[styles.socialLinkPlatform, { color: colors.foreground }]}>
+                                    {SOCIAL_PLATFORMS.find(p => p.id === link.platform)?.label || link.platform}
+                                </Text>
+                                <Text style={[styles.socialLinkUrl, { color: colors.mutedForeground }]} numberOfLines={1}>
+                                    {link.url}
+                                </Text>
+                            </View>
+                            <TouchableOpacity onPress={() => removeSocialLink(idx)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                <Feather name="trash-2" size={16} color={colors.destructive} />
+                            </TouchableOpacity>
+                        </View>
+                    ))}
+                    {socialLinks.length < 5 && (
+                        <TouchableOpacity
+                            style={[styles.addSocialBtn, { borderColor: colors.primary }]}
+                            onPress={() => setIsSocialModalVisible(true)}
+                        >
+                            <Feather name="plus" size={16} color={colors.primary} />
+                            <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 14 }}>Add</Text>
+                        </TouchableOpacity>
                     )}
                 </View>
 
@@ -698,6 +867,85 @@ export default function EditProfileScreen() {
                     </KeyboardAvoidingView>
                 </View>
             </Modal>
+
+            {/* Modal: Add Social Link */}
+            <Modal visible={isSocialModalVisible} transparent animationType="fade">
+                <View style={styles.modalOverlay}>
+                    <TouchableOpacity style={{ flex: 1 }} onPress={() => setIsSocialModalVisible(false)} />
+                    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
+                        <View style={[styles.modalContent, { backgroundColor: colors.card }]}>
+                            <View style={styles.modalHeader}>
+                                <Text style={[styles.modalTitle, { color: colors.foreground }]}>Add Social Link</Text>
+                                <TouchableOpacity onPress={() => setIsSocialModalVisible(false)}>
+                                    <Feather name="x" size={20} color={colors.mutedForeground} />
+                                </TouchableOpacity>
+                            </View>
+
+                            <Text style={[styles.modalLabel, { color: colors.mutedForeground }]}>Platform</Text>
+                            <View style={styles.platformGrid}>
+                                {SOCIAL_PLATFORMS.map((p) => (
+                                    <TouchableOpacity
+                                        key={p.id}
+                                        style={[
+                                            styles.platformOption,
+                                            {
+                                                backgroundColor: socialPlatform === p.id ? colors.primary + '15' : colors.muted + '10',
+                                                borderColor: socialPlatform === p.id ? colors.primary : 'transparent',
+                                            }
+                                        ]}
+                                        onPress={() => setSocialPlatform(p.id)}
+                                    >
+                                        <Ionicons name={p.icon as any} size={18} color={socialPlatform === p.id ? colors.primary : colors.mutedForeground} />
+                                        <Text style={[
+                                            styles.platformOptionText,
+                                            { color: socialPlatform === p.id ? colors.primary : colors.foreground }
+                                        ]}>{p.label}</Text>
+                                    </TouchableOpacity>
+                                ))}
+                            </View>
+
+                            <Text style={[styles.modalLabel, { color: colors.mutedForeground }]}>URL</Text>
+                            <TextInput
+                                style={[styles.modalInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.muted + '05' }]}
+                                value={socialUrl}
+                                onChangeText={setSocialUrl}
+                                placeholder="https://github.com/username"
+                                placeholderTextColor={colors.mutedForeground}
+                                keyboardType="url"
+                                autoCapitalize="none"
+                                autoCorrect={false}
+                            />
+
+                            <View style={styles.modalActions}>
+                                <TouchableOpacity style={[styles.modalCancelBtn, { borderColor: colors.border }]} onPress={() => setIsSocialModalVisible(false)}>
+                                    <Text style={[styles.modalCancelText, { color: colors.foreground }]}>Cancel</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity style={[styles.modalSaveBtn, { backgroundColor: colors.buttonPrimary }]} onPress={addSocialLink}>
+                                    <Text style={[styles.modalSaveText, { color: colors.onButtonPrimary }]}>Add</Text>
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+                    </KeyboardAvoidingView>
+                </View>
+            </Modal>
+
+            {/* Cover Photo ActionSheet */}
+            <CustomActionSheet
+                visible={isCoverSheetVisible}
+                onClose={() => setIsCoverSheetVisible(false)}
+                title="Update Cover Photo"
+                description="Choose a banner image for your profile"
+                actions={[
+                    { label: "Take Photo", icon: "camera", onPress: () => pickCoverImage(true) },
+                    { label: "Choose from Library", icon: "image", onPress: () => pickCoverImage(false) },
+                    {
+                        label: "Remove Cover",
+                        icon: "trash-2",
+                        destructive: true,
+                        onPress: () => setCoverPhoto(''),
+                    }
+                ]}
+            />
         </View>
     );
 }
@@ -857,4 +1105,132 @@ const styles = StyleSheet.create({
         justifyContent: "center",
     },
     inputIconLeft: { position: "absolute", left: 14, zIndex: 1 },
+
+    // ===== COVER PHOTO =====
+    coverSection: {
+        position: 'relative',
+        marginBottom: 30,
+    },
+    coverImage: {
+        width: '100%',
+        height: COVER_HEIGHT,
+        borderRadius: 16,
+        overflow: 'hidden',
+    },
+    coverOverlay: {
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: 'rgba(0,0,0,0.1)',
+        borderRadius: 16,
+    },
+    coverPlaceholder: {
+        width: '100%',
+        height: COVER_HEIGHT,
+        borderRadius: 16,
+        justifyContent: 'center',
+        alignItems: 'center',
+        gap: 6,
+    },
+    coverPlaceholderText: {
+        fontSize: 12,
+        fontWeight: '600',
+    },
+    coverCameraBtn: {
+        position: 'absolute',
+        top: 10,
+        right: 10,
+        width: 34,
+        height: 34,
+        borderRadius: 17,
+        backgroundColor: 'rgba(0,0,0,0.45)',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 5,
+    },
+    coverAvatarOverlap: {
+        position: 'absolute',
+        bottom: -24,
+        left: 16,
+        zIndex: 10,
+    },
+    coverAvatarBorder: {
+        width: 64,
+        height: 64,
+        borderRadius: 32,
+        borderWidth: 3,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    coverAvatarImg: {
+        width: 54,
+        height: 54,
+        borderRadius: 27,
+    },
+    coverAvatarFallback: {
+        width: 54,
+        height: 54,
+        borderRadius: 27,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    coverAvatarInitial: {
+        color: '#fff',
+        fontSize: 22,
+        fontWeight: '700',
+    },
+
+    // ===== SOCIAL LINKS =====
+    socialLinkRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 10,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        gap: 10,
+    },
+    socialLinkIconBox: {
+        width: 36,
+        height: 36,
+        borderRadius: 10,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    socialLinkInfo: {
+        flex: 1,
+    },
+    socialLinkPlatform: {
+        fontSize: 14,
+        fontWeight: '600',
+    },
+    socialLinkUrl: {
+        fontSize: 12,
+        marginTop: 1,
+    },
+    addSocialBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        marginTop: 12,
+        paddingVertical: 10,
+        borderRadius: 10,
+        borderWidth: 1.5,
+    },
+    platformGrid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 8,
+        marginBottom: 8,
+    },
+    platformOption: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 10,
+        borderWidth: 1.5,
+    },
+    platformOptionText: {
+        fontSize: 12,
+        fontWeight: '600',
+    },
 });

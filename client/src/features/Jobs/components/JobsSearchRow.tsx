@@ -17,6 +17,8 @@ interface JobsSearchRowProps {
     onFilterPress?: () => void;
     /** When true, renders a translucent bar suited for the branded header. */
     embedded?: boolean;
+    /** When true, renders only bookmark/filter actions (search lives in global header). */
+    hideSearch?: boolean;
 }
 
 export function JobsSearchRow({
@@ -31,8 +33,61 @@ export function JobsSearchRow({
     filterBadgeCount = 0,
     onFilterPress,
     embedded = false,
+    hideSearch = false,
 }: JobsSearchRowProps) {
     const colors = useColors();
+
+    if (hideSearch) {
+        const hasActions = (showBookmark && onBookmarkPress) || (showFilter && onFilterPress);
+        if (!hasActions) return null;
+        return (
+            <View style={[styles.actionsOnlyRow, embedded && styles.embeddedActionsOnly]}>
+                {showBookmark && onBookmarkPress ? (
+                    <TouchableOpacity
+                        style={[
+                            embedded ? styles.embeddedBookmarkBtn : styles.bookmarkBtn,
+                            embedded
+                                ? bookmarkActive && styles.embeddedBookmarkActive
+                                : { borderColor: colors.border, backgroundColor: colors.card },
+                        ]}
+                        onPress={onBookmarkPress}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityLabel="Saved jobs"
+                    >
+                        <Ionicons
+                            name={bookmarkActive ? "bookmark" : "bookmark-outline"}
+                            size={22}
+                            color={embedded ? "#fff" : bookmarkActive ? colors.primary : colors.foreground}
+                        />
+                    </TouchableOpacity>
+                ) : null}
+                {showFilter && onFilterPress ? (
+                    <TouchableOpacity
+                        style={[
+                            embedded ? styles.embeddedBookmarkBtn : styles.bookmarkBtn,
+                            embedded
+                                ? filterActive && styles.embeddedBookmarkActive
+                                : { borderColor: colors.border, backgroundColor: colors.card },
+                        ]}
+                        onPress={onFilterPress}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityLabel="Open filters"
+                    >
+                        <Feather
+                            name="sliders"
+                            size={20}
+                            color={embedded ? "#fff" : filterActive ? colors.primary : colors.foreground}
+                        />
+                        {filterBadgeCount > 0 ? (
+                            <View style={styles.embeddedBadge}>
+                                <Ionicons name="ellipse" size={10} color="#F87171" />
+                            </View>
+                        ) : null}
+                    </TouchableOpacity>
+                ) : null}
+            </View>
+        );
+    }
 
     if (embedded) {
         return (
@@ -203,5 +258,17 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         alignItems: "center",
         justifyContent: "center",
+    },
+    actionsOnlyRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "flex-end",
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        gap: 10,
+    },
+    embeddedActionsOnly: {
+        paddingTop: 8,
+        paddingBottom: 12,
     },
 });

@@ -51,6 +51,13 @@ const userSchema = new mongoose.Schema({
     resumeUrl: { type: String, default: '' },
     resumePublicId: { type: String, default: '' },
     resumeFileName: { type: String, default: '' },
+    /** Full-width banner / cover photo URL (Cloudinary or external) */
+    coverPhoto: { type: String, default: '' },
+    /** Social links displayed on the public profile (max 5) */
+    socialLinks: [{
+        platform: { type: String, required: true },   // e.g. 'github', 'linkedin', 'twitter', 'instagram', 'website'
+        url: { type: String, required: true }
+    }],
     /** Shown on freelancer profile as headline (e.g. “Senior UI/UX Designer”) */
     portfolioItems: [{
         title: { type: String, default: '' },

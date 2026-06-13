@@ -124,6 +124,10 @@ export interface User {
     resumeFileName?: string;
     savedJobs?: string[];
     savedPosts?: string[];
+    /** Full-width banner / cover photo URL */
+    coverPhoto?: string;
+    /** Social links displayed on the public profile (max 5) */
+    socialLinks?: { platform: string; url: string }[];
 }
 
 export interface Job {
@@ -312,6 +316,8 @@ interface AppContextType {
     fetchNotifications: () => Promise<{ items: AppNotification[]; unreadCount: number }>;
     markNotificationRead: (id: string) => Promise<void>;
     markAllNotificationsRead: () => Promise<void>;
+    notificationUnreadCount: number;
+    refreshNotificationCount: () => Promise<number>;
     addStatus: (imageUri: string, caption?: string, tags?: string[]) => Promise<void>;
     loadStatuses: () => Promise<void>;
     /**
@@ -353,6 +359,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const [postsLoading, setPostsLoading] = useState(false);
     const [postsLoadedOnce, setPostsLoadedOnce] = useState(false);
     const [jobsHasMore, setJobsHasMore] = useState(false);
+    const [notificationUnreadCount, setNotificationUnreadCount] = useState(0);
     const postsCursorRef = useRef<string | null>(null);
     const jobsCursorRef = useRef<string | null>(null);
 
@@ -497,6 +504,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                         fetchPosts(userData._id),
                         fetchJobs(),
                         fetchMyAppliedJobs(),
+                        refreshNotificationCount(),
                     ])
                 );
             } else {
@@ -808,7 +816,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setPostsLoadError(null);
         setSavedPostIds([]);
         setBlockedUserIds([]);
-        setStatuses([]); // Clear statuses on logout
+        setStatuses([]);
+        setNotificationUnreadCount(0);
     };
 
 
@@ -1097,15 +1106,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const fetchNotifications = async () => {
         const data = await apiClient('/notifications');
-        return data as { items: AppNotification[]; unreadCount: number };
+        const result = data as { items: AppNotification[]; unreadCount: number };
+        setNotificationUnreadCount(result.unreadCount ?? 0);
+        return result;
+    };
+
+    const refreshNotificationCount = async () => {
+        try {
+            const data = await apiClient('/notifications?limit=1');
+            const count = (data as { unreadCount: number }).unreadCount ?? 0;
+            setNotificationUnreadCount(count);
+            return count;
+        } catch {
+            return notificationUnreadCount;
+        }
     };
 
     const markNotificationRead = async (id: string) => {
         await apiClient(`/notifications/${id}/read`, { method: 'POST' });
+        setNotificationUnreadCount((prev) => Math.max(0, prev - 1));
     };
 
     const markAllNotificationsRead = async () => {
         await apiClient('/notifications/read-all', { method: 'POST' });
+        setNotificationUnreadCount(0);
     };
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -1351,6 +1375,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 fetchNotifications,
                 markNotificationRead,
                 markAllNotificationsRead,
+                notificationUnreadCount,
+                refreshNotificationCount,
                 addStatus,
                 loadStatuses,
                 markStatusViewed,

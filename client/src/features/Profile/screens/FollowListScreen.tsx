@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
 import { apiClient } from "@/utils/apiClient";
@@ -30,6 +31,7 @@ type Route = RouteProp<RootStackParamList, "FollowList">;
 
 export default function FollowListScreen() {
     const colors = useColors();
+    const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
     const route = useRoute<Route>();
     const { mode } = route.params || { mode: "following" };

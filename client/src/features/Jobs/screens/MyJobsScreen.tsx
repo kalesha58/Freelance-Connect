@@ -1,15 +1,12 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import {
     FlatList,
-    Platform,
     StyleSheet,
     Text,
-    TextInput,
     TouchableOpacity,
     View,
     Alert,
     RefreshControl,
-    StatusBar,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
@@ -18,6 +15,7 @@ import Ionicons from "react-native-vector-icons/Ionicons";
 
 import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
+import { useMainSearch } from "@/context/MainSearchContext";
 import { JobCard, IJob } from "@/components";
 import { JobCardSkeleton } from "@/components/SkeletonLoader.tsx";
 import { jobsListContentBackground } from "@/features/Jobs/jobsListLayout";
@@ -32,6 +30,7 @@ export default function MyJobsScreen() {
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
     const { user, fetchMyPostings, fetchMyAppliedJobs, fetchMyHires, fetchJobsByIds, closeJob, savedJobIds, toggleSaveJob } = useApp();
+    const { searchQuery } = useMainSearch();
     
     const [jobs, setJobs] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
@@ -40,7 +39,7 @@ export default function MyJobsScreen() {
     const [activeTab, setActiveTab] = useState<"applied" | "saved" | "posted" | "hired">(
         (user?.role === 'hiring' || user?.role === 'requester') ? "hired" : "applied"
     );
-    const [search, setSearch] = useState("");
+    const isHiringRole = user?.role === "hiring" || user?.role === "requester";
 
     const fetchData = async () => {
         if (!refreshing) setLoading(true);
@@ -96,43 +95,22 @@ export default function MyJobsScreen() {
         fetchData();
     };
 
-    const topPaddingOffset = Platform.OS === "ios" ? insets.top : 20;
-
     const filteredJobs = jobs.filter(j => {
-        const query = search.toLowerCase();
-        const isSearchMatch = search === "" || 
+        const query = searchQuery.toLowerCase();
+        const isSearchMatch = searchQuery === "" || 
             j.title?.toLowerCase().includes(query) || 
-            j.description?.toLowerCase().includes(query);
+            j.description?.toLowerCase().includes(query) ||
+            j.name?.toLowerCase().includes(query);
             
         return isSearchMatch;
     });
 
     const renderHeader = () => (
         <View style={styles.headerContainer}>
-            <StatusBar barStyle="light-content" backgroundColor={colors.headerBackground} />
-            <View style={[styles.headerSolid, { backgroundColor: colors.headerBackground, paddingTop: topPaddingOffset + 8, paddingBottom: 15 }]}>
-                <View style={styles.titleBar}>
-                    <View style={styles.userNameWrapper}>
-                        <Text style={[styles.userNameText, { color: '#fff', marginTop: 10 }]}>
-                            {activeTab === 'hired' ? 'My Hires' : activeTab === 'posted' ? 'Manage Postings' : activeTab === 'applied' ? 'Applied Jobs' : 'Saved Items'}
-                        </Text>
-                    </View>
-                </View>
-            </View>
-
             <View style={styles.contentPadding}>
-                <View style={[styles.searchContainer, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                    <Feather name="search" size={18} color={colors.mutedForeground} />
-                    <TextInput
-                        style={[styles.searchField, { color: colors.foreground }]}
-                        placeholder={`Search in ${activeTab === 'hired' ? 'hires' : activeTab === 'applied' ? 'applied jobs' : activeTab === 'saved' ? 'saved items' : 'postings'}...`}
-                        placeholderTextColor={colors.mutedForeground}
-                        value={search}
-                        onChangeText={setSearch}
-                    />
-                </View>
-
-                {/* Metrics removed as requested */}
+                <Text style={[styles.screenTitle, { color: colors.foreground }]}>
+                    {isHiringRole ? "Projects & Postings" : "My Projects"}
+                </Text>
 
                 <View style={styles.tabSwitcher}>
                     <TouchableOpacity 
@@ -297,67 +275,22 @@ export default function MyJobsScreen() {
 
 const styles = StyleSheet.create({
     root: { flex: 1 },
-    headerContainer: { marginBottom: 12 },
-    headerSolid: {
-        width: '100%',
-        paddingBottom: 20,
-        borderBottomLeftRadius: 30,
-        borderBottomRightRadius: 30,
-    },
-    titleBar: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingHorizontal: 16,
-    },
-    userNameWrapper: { flex: 1, paddingRight: 10 },
-    roleLabelText: { fontSize: 13, fontWeight: '500', marginBottom: 4 },
-    userNameText: { fontSize: 22, fontWeight: '800', letterSpacing: -0.5 },
-    headerIconBtnSolid: {
-        width: 44,
-        height: 44,
-        borderRadius: 14,
-        alignItems: "center",
-        justifyContent: "center",
-        borderWidth: 1,
-    },
-    unreadNotifMarker: {
-        position: "absolute",
-        top: 12,
-        right: 12,
-        width: 8,
-        height: 8,
-        borderRadius: 4,
-        borderWidth: 1.5,
-        borderColor: "#fff",
-        backgroundColor: '#ef4444',
+    headerContainer: { marginBottom: 8 },
+    screenTitle: {
+        fontSize: 20,
+        fontWeight: "800",
+        marginBottom: 12,
+        letterSpacing: -0.4,
     },
     contentPadding: {
         paddingHorizontal: 16,
-        marginTop: -10,
+        paddingTop: 8,
+        paddingBottom: 12,
     },
-    searchContainer: {
-        flexDirection: "row",
-        alignItems: "center",
-        borderRadius: 16,
-        borderWidth: 1.5,
-        paddingHorizontal: 16,
-        height: 56,
-        gap: 12,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.06,
-        shadowRadius: 15,
-        elevation: 6,
-        marginBottom: 20,
-    },
-    searchField: { flex: 1, fontSize: 16, fontWeight: '400' },
-    searchFilterBtn: {
-        width: 40,
-        height: 40,
-        borderRadius: 12,
-        alignItems: "center",
-        justifyContent: "center",
+    tabSwitcher: {
+        flexDirection: 'row',
+        gap: 10,
+        marginBottom: 16,
     },
     quickMetricsRow: {
         flexDirection: "row",
@@ -383,11 +316,6 @@ const styles = StyleSheet.create({
     },
     metricValText: { fontSize: 16, fontWeight: '700' },
     metricLabelText: { fontSize: 11, fontWeight: '500' },
-    tabSwitcher: {
-        flexDirection: 'row',
-        gap: 10,
-        marginBottom: 20,
-    },
     tabBtn: {
         flex: 1,
         paddingVertical: 10,

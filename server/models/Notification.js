@@ -5,7 +5,21 @@ const NOTIFICATION_TYPES = [
     'referral_milestone',
     'referral_rewarded',
     'referral_rejected',
-    'system'
+    'post_like',
+    'post_comment',
+    'post_reply',
+    'new_post',
+    'job_application',
+    'job_hired',
+    'job_rejected',
+    'job_posted',
+    'message',
+    'like',
+    'comment',
+    'hire',
+    'review',
+    'job',
+    'system',
 ];
 
 const notificationSchema = new mongoose.Schema(

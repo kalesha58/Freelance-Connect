@@ -1,0 +1,190 @@
+const Follow = require('../models/Follow');
+const User = require('../models/User');
+const { hasBlockingRelationship } = require('./blocking');
+const { notifyUser } = require('./notifyUser');
+
+function actorPayload(user) {
+    return {
+        actorId: String(user._id),
+        actorName: user.name || 'Someone',
+        actorAvatar: user.profilePic || user.avatar || '',
+    };
+}
+
+async function shouldNotify(recipientId, actorId) {
+    if (!recipientId || !actorId) return false;
+    if (String(recipientId) === String(actorId)) return false;
+    const blocked = await hasBlockingRelationship(recipientId, actorId);
+    return !blocked;
+}
+
+async function safeNotify(payload) {
+    try {
+        await notifyUser(payload);
+    } catch (err) {
+        console.error('safeNotify failed:', err.message);
+    }
+}
+
+function truncate(text, max = 80) {
+    const s = String(text || '').trim();
+    if (s.length <= max) return s;
+    return `${s.slice(0, max - 1)}…`;
+}
+
+async function notifyPostLike({ post, actor }) {
+    const recipientId = post.userId;
+    if (!(await shouldNotify(recipientId, actor._id))) return;
+
+    const preview = truncate(post.caption);
+    await safeNotify({
+        userId: recipientId,
+        type: 'post_like',
+        title: `${actor.name} liked your post`,
+        body: preview || 'They liked your post.',
+        data: {
+            ...actorPayload(actor),
+            postId: String(post._id),
+            postOwnerId: String(post.userId),
+            postPreview: preview,
+        },
+    });
+}
+
+async function notifyPostComment({ post, actor, commentText }) {
+    const recipientId = post.userId;
+    if (!(await shouldNotify(recipientId, actor._id))) return;
+
+    const preview = truncate(post.caption);
+    await safeNotify({
+        userId: recipientId,
+        type: 'post_comment',
+        title: `${actor.name} commented on your post`,
+        body: truncate(commentText, 120) || 'New comment on your post.',
+        data: {
+            ...actorPayload(actor),
+            postId: String(post._id),
+            postOwnerId: String(post.userId),
+            postPreview: preview,
+        },
+    });
+}
+
+async function notifyCommentReply({ post, comment, actor, replyText }) {
+    const recipientId = comment.userId;
+    if (!(await shouldNotify(recipientId, actor._id))) return;
+
+    await safeNotify({
+        userId: recipientId,
+        type: 'post_reply',
+        title: `${actor.name} replied to your comment`,
+        body: truncate(replyText, 120) || 'New reply on your comment.',
+        data: {
+            ...actorPayload(actor),
+            postId: String(post._id),
+            postOwnerId: String(post.userId),
+            commentId: String(comment._id),
+            postPreview: truncate(post.caption),
+        },
+    });
+}
+
+async function notifyFollowersOnNewPost({ author, post }) {
+    const edges = await Follow.find({ followingId: author._id }).select('followerId').lean();
+    if (!edges.length) return;
+
+    const preview = truncate(post.caption);
+    const authorRole = post.userRole || author.role || 'freelancer';
+
+    await Promise.all(
+        edges.map(async (edge) => {
+            if (!(await shouldNotify(edge.followerId, author._id))) return;
+            await safeNotify({
+                userId: edge.followerId,
+                type: 'new_post',
+                title: `${author.name} shared a new post`,
+                body: preview || 'See what they posted in the community.',
+                data: {
+                    ...actorPayload(author),
+                    postId: String(post._id),
+                    postOwnerId: String(post.userId),
+                    postPreview: preview,
+                    authorRole,
+                },
+            });
+        })
+    );
+}
+
+async function notifyJobOwnerOnApply({ job, applicant, applicationId }) {
+    const recipientId = job.clientId;
+    if (!(await shouldNotify(recipientId, applicant._id))) return;
+
+    await safeNotify({
+        userId: recipientId,
+        type: 'job_application',
+        title: `${applicant.name} applied to your job`,
+        body: `New application for ${job.title}.`,
+        data: {
+            ...actorPayload(applicant),
+            jobId: String(job._id),
+            jobTitle: job.title,
+            applicationId: String(applicationId),
+        },
+    });
+}
+
+async function notifyApplicantOnHire({ job, applicant, applicationId }) {
+    const recipientId = applicant._id || applicant.applicantId;
+    const actorId = job.clientId;
+    if (!(await shouldNotify(recipientId, actorId))) return;
+
+    const owner = await User.findById(job.clientId).select('name avatar profilePic').lean();
+    const actorName = owner?.name || job.clientName || 'The hiring manager';
+
+    await safeNotify({
+        userId: recipientId,
+        type: 'job_hired',
+        title: `You were hired for ${job.title}`,
+        body: `${actorName} selected you for this role.`,
+        data: {
+            actorId: String(job.clientId),
+            actorName,
+            actorAvatar: owner?.profilePic || owner?.avatar || job.clientAvatar || '',
+            jobId: String(job._id),
+            jobTitle: job.title,
+            applicationId: applicationId ? String(applicationId) : undefined,
+        },
+    });
+}
+
+async function notifyApplicantOnReject({ job, applicant, applicationId }) {
+    const recipientId = applicant._id || applicant.applicantId;
+    const actorId = job.clientId;
+    if (!(await shouldNotify(recipientId, actorId))) return;
+
+    await safeNotify({
+        userId: recipientId,
+        type: 'job_rejected',
+        title: `Update on ${job.title}`,
+        body: 'Your application was not selected this time.',
+        data: {
+            actorId: String(job.clientId),
+            actorName: job.clientName || 'The hiring manager',
+            actorAvatar: job.clientAvatar || '',
+            jobId: String(job._id),
+            jobTitle: job.title,
+            applicationId: applicationId ? String(applicationId) : undefined,
+        },
+    });
+}
+
+module.exports = {
+    notifyPostLike,
+    notifyPostComment,
+    notifyCommentReply,
+    notifyFollowersOnNewPost,
+    notifyJobOwnerOnApply,
+    notifyApplicantOnHire,
+    notifyApplicantOnReject,
+};

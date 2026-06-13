@@ -3,12 +3,25 @@ const User = require('../models/User');
 
 const TYPE_TO_PREF = {
     referral_joined: 'activity',
+    referral_milestone: 'activity',
     referral_rewarded: 'activity',
     referral_rejected: 'activity',
+    post_like: 'activity',
+    post_comment: 'activity',
+    post_reply: 'activity',
+    new_post: 'activity',
+    like: 'activity',
+    comment: 'activity',
     message: 'messages',
     chat: 'messages',
     job: 'jobAlerts',
     job_alert: 'jobAlerts',
+    job_application: 'jobAlerts',
+    job_hired: 'jobAlerts',
+    job_rejected: 'jobAlerts',
+    job_posted: 'jobAlerts',
+    hire: 'jobAlerts',
+    review: 'activity',
     system: 'activity',
 };
 

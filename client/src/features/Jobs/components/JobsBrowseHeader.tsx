@@ -13,6 +13,7 @@ interface JobsBrowseHeaderProps {
     isHiringRole?: boolean;
     onNotificationsPress?: () => void;
     onCreateJobPress?: () => void;
+    notificationUnreadCount?: number;
 }
 
 export function BrowseHeaderIconButton({
@@ -49,13 +50,14 @@ export function JobsBrowseHeader({
     isHiringRole,
     onNotificationsPress,
     onCreateJobPress,
+    notificationUnreadCount = 0,
 }: JobsBrowseHeaderProps) {
     const defaultActions = (
         <>
             {onNotificationsPress ? (
                 <BrowseHeaderIconButton onPress={onNotificationsPress} accessibilityLabel="Notifications">
                     <Ionicons name="notifications-outline" size={20} color="#fff" />
-                    <View style={styles.notifDot} />
+                    {notificationUnreadCount > 0 ? <View style={styles.notifDot} /> : null}
                 </BrowseHeaderIconButton>
             ) : null}
             {isHiringRole && onCreateJobPress ? (

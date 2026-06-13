@@ -7,6 +7,11 @@ const { getBlockedUserIdsFor } = require('../utils/blocking');
 const { trackReferralEvent } = require('../utils/referralService');
 const { completeHire, rejectApplication, HireError } = require('../utils/hireService');
 const { parseLimit, buildCursorFilter } = require('../utils/pagination');
+const {
+    notifyJobOwnerOnApply,
+    notifyApplicantOnHire,
+    notifyApplicantOnReject,
+} = require('../utils/notificationHelpers');
 
 const HIRING_ROLES = new Set(['hiring', 'requester']);
 
@@ -336,6 +341,8 @@ router.post('/:id/apply', protect, async (req, res) => {
 
         trackReferralEvent({ userId: req.user._id, milestone: 'firstJobApplied' }).catch(() => {});
 
+        notifyJobOwnerOnApply({ job, applicant: req.user, applicationId: application._id }).catch(() => {});
+
         res.status(201).json(application);
     } catch (error) {
         res.status(500).json({ message: error.message });
@@ -386,12 +393,22 @@ router.put('/applications/:id', protect, async (req, res) => {
             });
             if (!wasHired) {
                 trackReferralEvent({ userId: req.user._id, milestone: 'firstHire' }).catch(() => {});
+                notifyApplicantOnHire({
+                    job: application.jobId,
+                    applicant: { _id: application.applicantId },
+                    applicationId: application._id,
+                }).catch(() => {});
             }
             return res.json(updated);
         }
 
         if (status === 'rejected') {
             const updated = await rejectApplication(application._id);
+            notifyApplicantOnReject({
+                job: application.jobId,
+                applicant: { _id: application.applicantId },
+                applicationId: application._id,
+            }).catch(() => {});
             return res.json(updated);
         }
 

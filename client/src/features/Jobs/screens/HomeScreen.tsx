@@ -1,10 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+    FlatList,
     Modal,
     Pressable,
-    Platform,
     ScrollView,
-    StatusBar,
     StyleSheet,
     Text,
     TouchableOpacity,
@@ -13,26 +12,16 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
-import Animated, {
-    Extrapolate,
-    interpolate,
-    useAnimatedScrollHandler,
-    useAnimatedStyle,
-    useSharedValue,
-} from "react-native-reanimated";
 
 import { FreelancerCard, IFreelancerProfile, JobCard, IJob } from "@/components";
 import { JobCardSkeleton, FreelancerCardSkeleton } from "@/components/SkeletonLoader.tsx";
-import {
-    JobsBrowseHeader,
-    JobsBrowseChrome,
-    JobsSearchRow,
-} from "@/features/Jobs/components";
+import { JobsSearchRow } from "@/features/Jobs/components";
 import { formatFreelancerRates } from "@/utils/formatFreelancerRates";
 import {
     jobsListContentBackground,
 } from "@/features/Jobs/jobsListLayout";
 import { useApp } from "@/context/AppContext";
+import { useMainSearch } from "@/context/MainSearchContext";
 import { useColors } from "@/hooks/useColors";
 import { toast } from "@/components/AppFeedback";
 
@@ -63,9 +52,9 @@ export default function HomeScreen() {
         toggleSaveJob,
         savedJobIds,
     } = useApp();
+    const { searchQuery, clearSearch } = useMainSearch();
     const navigation = useNavigation<any>();
     const route = useRoute<any>();
-    const [search, setSearch] = useState("");
     const [activeFilter, setActiveFilter] = useState("All");
     const [showSavedOnly, setShowSavedOnly] = useState(false);
     const [remoteOnly, setRemoteOnly] = useState(false);
@@ -86,48 +75,11 @@ export default function HomeScreen() {
 
     const isHiringRole = user?.role === "hiring" || user?.role === "requester";
 
-    const statusBarInset =
-        Platform.OS === "android"
-            ? Math.max(insets.top, StatusBar.currentHeight ?? 0)
-            : insets.top;
-
-    // Scroll-linked header compaction:
-    // As the list scrolls, collapse the Jobs title/subtitle block so the
-    // search row + filters stay neatly positioned under the status bar.
-    const scrollY = useSharedValue(0);
-    const scrollHandler = useAnimatedScrollHandler((event) => {
-        scrollY.value = event.contentOffset.y;
-    });
-    const [titleMeasuredHeight, setTitleMeasuredHeight] = useState(0);
-
-    const animatedTitleCollapseStyle = useAnimatedStyle(() => {
-        const expandedHeight = titleMeasuredHeight > 0 ? titleMeasuredHeight : 120;
-        // Fully collapse the title + notification row while scrolling so it
-        // does not overlap the search/filter area.
-        const collapsedHeight = 0;
-        const collapseDistance = 90;
-
-        const height = interpolate(
-            scrollY.value,
-            [0, collapseDistance],
-            [expandedHeight, collapsedHeight],
-            Extrapolate.CLAMP
-        );
-        const translateY = interpolate(scrollY.value, [0, collapseDistance], [0, -10], Extrapolate.CLAMP);
-        const opacity = interpolate(scrollY.value, [0, 50], [1, 0], Extrapolate.CLAMP);
-
-        return {
-            height,
-            opacity,
-            transform: [{ translateY }],
-        };
-    }, [titleMeasuredHeight]);
-
     const loadFreelancers = useCallback(async () => {
         setIsLoadingFreelancers(true);
         try {
             const category = activeFilter === "All" ? undefined : activeFilter;
-            const data = await searchFreelancers(search, category);
+            const data = await searchFreelancers(searchQuery, category);
             const formatted: IFreelancerProfile[] = data.map((f: any) => ({
                 id: f._id,
                 name: f.name,
@@ -148,7 +100,7 @@ export default function HomeScreen() {
         } finally {
             setIsLoadingFreelancers(false);
         }
-    }, [search, activeFilter, searchFreelancers]);
+    }, [searchQuery, activeFilter, searchFreelancers]);
 
     const loadFreelancersRef = useRef(loadFreelancers);
     loadFreelancersRef.current = loadFreelancers;
@@ -204,20 +156,20 @@ export default function HomeScreen() {
         const delayDebounceFn = setTimeout(() => {
             if (isHiringRole) {
                 loadFreelancers();
-            } else if (search.trim()) {
-                void searchJobsWithLoading(search, activeFilter === "All" ? undefined : activeFilter);
+            } else if (searchQuery.trim()) {
+                void searchJobsWithLoading(searchQuery, activeFilter === "All" ? undefined : activeFilter);
             }
         }, 500);
 
         return () => clearTimeout(delayDebounceFn);
-    }, [search, activeFilter, isHiringRole, loadFreelancers, searchJobsWithLoading]);
+    }, [searchQuery, activeFilter, isHiringRole, loadFreelancers, searchJobsWithLoading]);
 
     const filteredJobs = useMemo(() => {
         return jobs.filter((j) => {
             const jobId = String(j._id || j.id);
-            const query = search.toLowerCase();
+            const query = searchQuery.toLowerCase();
             const isSearchMatch =
-                search === "" ||
+                searchQuery === "" ||
                 j.title?.toLowerCase().includes(query) ||
                 j.description?.toLowerCase().includes(query) ||
                 (Array.isArray(j.skills) && j.skills.some((s) => s.toLowerCase().includes(query)));
@@ -238,7 +190,7 @@ export default function HomeScreen() {
 
             return isSearchMatch && isFilterMatch && isSavedMatch && isRemoteMatch && isHourlyMatch && isBudgetMatch && isOpenMatch;
         });
-    }, [jobs, search, activeFilter, showSavedOnly, remoteOnly, hourlyOnly, savedJobIds, budgetMinFilter, budgetMaxFilter]);
+    }, [jobs, searchQuery, activeFilter, showSavedOnly, remoteOnly, hourlyOnly, savedJobIds, budgetMinFilter, budgetMaxFilter]);
 
     const countJobsForFilters = useCallback(
         (opts: {
@@ -292,7 +244,7 @@ export default function HomeScreen() {
             return source.length;
         }
         return countJobsForFilters({
-            searchText: search,
+            searchText: searchQuery,
             selectedFilter: draftActiveFilter,
             savedOnly: showSavedOnly,
             remote: draftRemoteOnly,
@@ -305,7 +257,7 @@ export default function HomeScreen() {
         draftRemoteOnly,
         freelancers,
         countJobsForFilters,
-        search,
+        searchQuery,
         draftActiveFilter,
         showSavedOnly,
         draftHourlyOnly,
@@ -315,19 +267,19 @@ export default function HomeScreen() {
 
     const activeFilterCount = useMemo(() => {
         let count = 0;
-        if (search.trim()) count += 1;
+        if (searchQuery.trim()) count += 1;
         if (activeFilter !== "All") count += 1;
         if (showSavedOnly) count += 1;
         if (remoteOnly) count += 1;
         if (hourlyOnly) count += 1;
         if (budgetMinFilter > 0 || budgetMaxFilter != null) count += 1;
         return count;
-    }, [search, activeFilter, showSavedOnly, remoteOnly, hourlyOnly, budgetMinFilter, budgetMaxFilter]);
+    }, [searchQuery, activeFilter, showSavedOnly, remoteOnly, hourlyOnly, budgetMinFilter, budgetMaxFilter]);
 
     const hasActiveFilters = activeFilterCount > 0;
 
     const resetFilters = useCallback(() => {
-        setSearch("");
+        clearSearch();
         setActiveFilter("All");
         setShowSavedOnly(false);
         setRemoteOnly(false);
@@ -339,7 +291,7 @@ export default function HomeScreen() {
         } else {
             void fetchJobsWithLoading({ refresh: true });
         }
-    }, [isHiringRole, fetchJobsWithLoading]);
+    }, [isHiringRole, fetchJobsWithLoading, clearSearch]);
 
     const filterOptions = isHiringRole ? CATEGORIES_HIRING : SKILL_CHIPS;
 
@@ -477,69 +429,61 @@ export default function HomeScreen() {
 
     return (
         <View style={[styles.mainView, { backgroundColor: colors.background }]}>
-            <StatusBar
-                barStyle="light-content"
-                backgroundColor={Platform.OS === "android" ? "transparent" : colors.headerBackground}
-                translucent
-            />
-            {Platform.OS === "android" && statusBarInset > 0 ? (
-                <View
-                    pointerEvents="none"
-                    style={[
-                        styles.statusBarFill,
-                        {
-                            height: statusBarInset,
-                            backgroundColor: colors.headerBackground,
-                        },
-                    ]}
-                />
-            ) : null}
-            <JobsBrowseChrome
-                header={
-                    <>
-                        <Animated.View
+            <View style={[styles.toolbar, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
+                <View style={styles.toolbarTitleRow}>
+                    <Text style={[styles.toolbarTitle, { color: colors.foreground }]}>
+                        {isHiringRole ? "Find Talent" : "Job Search"}
+                    </Text>
+                    <View style={styles.toolbarActions}>
+                        {isHiringRole ? (
+                            <TouchableOpacity
+                                style={[styles.actionBtn, { borderColor: colors.primary, backgroundColor: colors.primary + '08' }]}
+                                onPress={() => navigation.navigate("CreateJob")}
+                                accessibilityLabel="Post a job"
+                                activeOpacity={0.8}
+                            >
+                                <Feather name="plus" size={20} color={colors.primary} />
+                            </TouchableOpacity>
+                        ) : (
+                            <TouchableOpacity
+                                style={[
+                                    styles.actionBtn,
+                                    { borderColor: colors.border, backgroundColor: showSavedOnly ? colors.primary + '10' : colors.card }
+                                ]}
+                                onPress={() => setShowSavedOnly((v) => !v)}
+                                accessibilityLabel="Saved jobs"
+                                activeOpacity={0.8}
+                            >
+                                <Feather
+                                    name="bookmark"
+                                    size={18}
+                                    color={showSavedOnly ? colors.primary : colors.foreground}
+                                />
+                            </TouchableOpacity>
+                        )}
+                        <TouchableOpacity
                             style={[
-                                { overflow: "hidden" },
-                                animatedTitleCollapseStyle,
+                                styles.actionBtn,
+                                { borderColor: colors.border, backgroundColor: hasActiveFilters ? colors.primary + '10' : colors.card }
                             ]}
-                            onLayout={(e) => {
-                                const nextHeight = e.nativeEvent.layout.height;
-                                setTitleMeasuredHeight((prev) => (nextHeight > prev ? nextHeight : prev));
-                            }}
+                            onPress={openFilters}
+                            accessibilityLabel="Open filters"
+                            activeOpacity={0.8}
                         >
-                            <JobsBrowseHeader
-                                paddingTop={statusBarInset}
-                                title={isHiringRole ? "Find Talent" : "Job Search"}
-                                subtitle={
-                                    isHiringRole
-                                        ? "Discover skilled freelancers"
-                                        : "Find your next opportunity"
-                                }
-                                isHiringRole={isHiringRole}
-                                onNotificationsPress={() => navigation.navigate("Notifications")}
-                                onCreateJobPress={() => navigation.navigate("CreateJob")}
+                            <Feather
+                                name="sliders"
+                                size={18}
+                                color={hasActiveFilters ? colors.primary : colors.foreground}
                             />
-                        </Animated.View>
-                        <JobsSearchRow
-                            embedded
-                            value={search}
-                            onChangeText={setSearch}
-                            placeholder={
-                                isHiringRole
-                                    ? "Search freelancers, skills..."
-                                    : "Search jobs, skills, categories..."
-                            }
-                            showBookmark={!isHiringRole}
-                            bookmarkActive={showSavedOnly}
-                            onBookmarkPress={!isHiringRole ? () => setShowSavedOnly((v) => !v) : undefined}
-                            showFilter
-                            filterActive={hasActiveFilters}
-                            filterBadgeCount={activeFilterCount}
-                            onFilterPress={openFilters}
-                        />
-                    </>
-                }
-            />
+                            {activeFilterCount > 0 ? (
+                                <View style={styles.actionBadge}>
+                                    <Text style={styles.actionBadgeText}>{activeFilterCount}</Text>
+                                </View>
+                            ) : null}
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </View>
             <View style={[styles.resultsStrip, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
                 <Text style={[styles.resultsStripText, { color: colors.foreground }]}>{quickStatsText}</Text>
                 {hasActiveFilters ? (
@@ -549,7 +493,7 @@ export default function HomeScreen() {
                     </TouchableOpacity>
                 ) : null}
             </View>
-            <Animated.FlatList
+            <FlatList
                 style={[styles.list, { backgroundColor: listBg }]}
                 data={listData as any[]}
                 keyExtractor={(item) => item._id || item.id}
@@ -558,10 +502,8 @@ export default function HomeScreen() {
                 keyboardDismissMode="on-drag"
                 contentContainerStyle={[styles.mainListContent, { paddingBottom: 80 + insets.bottom }]}
                 showsVerticalScrollIndicator={false}
-                onScroll={scrollHandler}
-                scrollEventThrottle={16}
                 onEndReached={() => {
-                    if (!isHiringRole && jobsHasMore && !search && activeFilter === "All" && !showSavedOnly && !remoteOnly && !hourlyOnly) {
+                    if (!isHiringRole && jobsHasMore && !searchQuery && activeFilter === "All" && !showSavedOnly && !remoteOnly && !hourlyOnly) {
                         loadMoreJobs();
                     }
                 }}
@@ -747,12 +689,52 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
     mainView: { flex: 1 },
-    statusBarFill: {
+    toolbar: {
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        paddingBottom: 8,
+    },
+    toolbarTitleRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        paddingHorizontal: 16,
+        paddingTop: 8,
+    },
+    toolbarTitle: {
+        fontSize: 20,
+        fontWeight: "800",
+        letterSpacing: -0.4,
+    },
+    toolbarActions: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+    actionBtn: {
+        width: 36,
+        height: 36,
+        borderRadius: 10,
+        borderWidth: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        position: "relative",
+    },
+    actionBadge: {
         position: "absolute",
-        top: 0,
-        left: 0,
-        right: 0,
-        zIndex: 10,
+        top: -4,
+        right: -4,
+        backgroundColor: "#EF4444",
+        borderRadius: 8,
+        minWidth: 16,
+        height: 16,
+        alignItems: "center",
+        justifyContent: "center",
+        paddingHorizontal: 4,
+    },
+    actionBadgeText: {
+        color: "#fff",
+        fontSize: 9,
+        fontWeight: "800",
     },
     list: { flex: 1 },
     mainListContent: { flexGrow: 1 },

@@ -41,6 +41,7 @@ import ReportScreen from '@/features/Common/screens/ReportScreen';
 import WebContentScreen from '@/features/Common/screens/WebContentScreen';
 import PdfViewerScreen from '@/features/Common/screens/PdfViewerScreen';
 import UserProfileScreen from '@/features/Profile/screens/UserProfileScreen';
+import ProfileScreen from '@/features/Profile/screens/ProfileScreen';
 import StatusViewerScreen from '@/features/Feed/screens/StatusViewerScreen';
 import CreateStatusScreen from '@/features/Feed/screens/CreateStatusScreen';
 import { MainTabNavigator } from './MainNavigator';
@@ -155,6 +156,7 @@ export const RootNavigator = () => {
                     />
                     <Stack.Screen name="Settings" component={SettingsScreen} />
                     <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+                    <Stack.Screen name="Profile" component={ProfileScreen} />
                     <Stack.Screen name="FollowList" component={FollowListScreen} />
                     <Stack.Screen name="Referral" component={ReferralScreen} />
                     <Stack.Screen name="Ratings" component={RatingsScreen} />

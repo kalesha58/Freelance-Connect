@@ -3,20 +3,21 @@ import {
     FlatList,
     StyleSheet,
     View,
-    StatusBar,
     RefreshControl,
     Text,
     TouchableOpacity,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
+import Feather from "react-native-vector-icons/Feather";
 import { IPost, PostCard } from "@/components/PostCard/PostCard";
 import { MarketingPostCard } from "@/components/MarketingPostCard/MarketingPostCard";
 import { useColors } from "@/hooks/useColors";
 import { PostCardSkeleton } from "@/components/SkeletonLoader";
 import { StatusRow } from "@/components/StatusRow/StatusRow";
 import { useApp } from "@/context/AppContext";
-import { CommunityHeader, FeedEmptyState } from "@/features/Feed/components";
+import { useMainSearch } from "@/context/MainSearchContext";
+import { FeedEmptyState } from "@/features/Feed/components";
 
 /**
  * FeedScreen displays a community stream of posts and updates.
@@ -25,6 +26,7 @@ export default function FeedScreen() {
     const colors = useColors();
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
+    const { searchQuery } = useMainSearch();
     const {
         posts,
         fetchPosts,
@@ -38,8 +40,6 @@ export default function FeedScreen() {
     } = useApp();
 
     const [refreshing, setRefreshing] = useState(false);
-    const [searchQuery, setSearchQuery] = useState("");
-    const [isSearchActive, setIsSearchActive] = useState(false);
 
     const onRefresh = async () => {
         setRefreshing(true);
@@ -62,11 +62,6 @@ export default function FeedScreen() {
         );
     }, [posts, searchQuery]);
 
-    const toggleSearch = () => {
-        setIsSearchActive(!isSearchActive);
-        if (isSearchActive) setSearchQuery("");
-    };
-
     const goCreatePost = () => navigation.navigate("CreatePost");
 
     const listHeader = (
@@ -88,18 +83,6 @@ export default function FeedScreen() {
 
     return (
         <View style={[styles.root, { backgroundColor: colors.background }]}>
-            <StatusBar barStyle="light-content" backgroundColor={colors.headerBackground} />
-
-            <CommunityHeader
-                paddingTop={insets.top}
-                isSearchActive={isSearchActive}
-                searchQuery={searchQuery}
-                onSearchQueryChange={setSearchQuery}
-                onToggleSearch={toggleSearch}
-                onCreatePost={goCreatePost}
-                onMessages={() => navigation.navigate("Messages")}
-            />
-
             <FlatList
                 data={filteredPosts}
                 keyExtractor={(item, index) => item._id || `post-${index}`}
@@ -158,6 +141,15 @@ export default function FeedScreen() {
                     );
                 }}
             />
+
+            <TouchableOpacity
+                style={[styles.fab, { backgroundColor: colors.primary, bottom: 16 + insets.bottom }]}
+                onPress={goCreatePost}
+                accessibilityLabel="Create post"
+                activeOpacity={0.9}
+            >
+                <Feather name="plus" size={24} color="#fff" />
+            </TouchableOpacity>
         </View>
     );
 }
@@ -180,5 +172,19 @@ const styles = StyleSheet.create({
         fontSize: 13,
         fontWeight: "600",
         textAlign: "center",
+    },
+    fab: {
+        position: "absolute",
+        right: 20,
+        width: 52,
+        height: 52,
+        borderRadius: 26,
+        alignItems: "center",
+        justifyContent: "center",
+        elevation: 6,
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.2,
+        shadowRadius: 6,
     },
 });

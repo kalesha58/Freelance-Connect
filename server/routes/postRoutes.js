@@ -6,6 +6,12 @@ const Follow = require('../models/Follow');
 const { getBlockedUserIdsFor, hasBlockingRelationship, toObjectId } = require('../utils/blocking');
 const { protect, optionalAuth } = require('../middleware/authMiddleware');
 const { parseLimit, buildCursorFilter, paginatedResponse } = require('../utils/pagination');
+const {
+    notifyPostLike,
+    notifyPostComment,
+    notifyCommentReply,
+    notifyFollowersOnNewPost,
+} = require('../utils/notificationHelpers');
 
 const FEED_VISIBILITY = {
     $or: [
@@ -198,6 +204,7 @@ router.post('/', protect, async (req, res) => {
 
     try {
         const newPost = await post.save();
+        notifyFollowersOnNewPost({ author: req.user, post: newPost }).catch(() => {});
         res.status(201).json(newPost);
     } catch (err) {
         res.status(400).json({ message: err.message });
@@ -222,6 +229,7 @@ router.post('/:id/like', protect, async (req, res) => {
             post.likes = post.likes.filter(id => id.toString() !== userId.toString());
         } else {
             post.likes.push(userId);
+            notifyPostLike({ post, actor: req.user }).catch(() => {});
         }
 
         await post.save();
@@ -274,6 +282,7 @@ router.post('/:id/comments', protect, async (req, res) => {
         await post.save();
 
         const savedComment = post.comments[post.comments.length - 1];
+        notifyPostComment({ post, actor: req.user, commentText: text.trim() }).catch(() => {});
         res.status(201).json(savedComment);
     } catch (err) {
         res.status(500).json({ message: err.message });
@@ -310,6 +319,7 @@ router.post('/:id/comments/:commentId/reply', protect, async (req, res) => {
         await post.save();
 
         const savedReply = comment.replies[comment.replies.length - 1];
+        notifyCommentReply({ post, comment, actor: req.user, replyText: text.trim() }).catch(() => {});
         res.status(201).json(savedReply);
     } catch (err) {
         res.status(500).json({ message: err.message });

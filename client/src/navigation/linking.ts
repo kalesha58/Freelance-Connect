@@ -34,6 +34,7 @@ export const webLinking: LinkingOptions<RootStackParamList> = {
                     Feed: '',
                     Jobs: 'jobs',
                     MyJobs: 'my-jobs',
+                    Notifications: 'notifications',
                     Profile: 'profile',
                 },
             },
