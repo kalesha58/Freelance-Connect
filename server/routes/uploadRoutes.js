@@ -216,7 +216,7 @@ router.post('/generate-image', protect, async (req, res) => {
 
     if (geminiApiKey) {
       console.log('Generating image via Gemini API...');
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:generateImages?key=${geminiApiKey}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=${geminiApiKey}`;
       
       const response = await fetch(url, {
         method: 'POST',
@@ -224,12 +224,16 @@ router.post('/generate-image', protect, async (req, res) => {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          prompt: {
-            text: prompt.trim()
-          },
-          numberOfImages: 1,
-          outputMimeType: mimeType,
-          aspectRatio: '1:1'
+          instances: [
+            {
+              prompt: prompt.trim()
+            }
+          ],
+          parameters: {
+            sampleCount: 1,
+            outputMimeType: mimeType,
+            aspectRatio: '1:1'
+          }
         })
       });
 
@@ -245,11 +249,11 @@ router.post('/generate-image', protect, async (req, res) => {
       }
 
       const responseData = await response.json();
-      if (!responseData.generatedImages || responseData.generatedImages.length === 0) {
+      if (!responseData.predictions || responseData.predictions.length === 0) {
         return res.status(500).json({ message: 'Gemini API did not return any image data' });
       }
 
-      base64Image = responseData.generatedImages[0].image.imageBytes;
+      base64Image = responseData.predictions[0].bytesBase64Encoded;
     } else {
       console.log('Generating image via OpenAI API...');
       const url = 'https://api.openai.com/v1/images/generations';
