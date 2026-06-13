@@ -1116,6 +1116,7 @@ const styles = StyleSheet.create({
         height: COVER_HEIGHT,
         borderRadius: 16,
         overflow: 'hidden',
+        resizeMode: 'cover',
     },
     coverOverlay: {
         ...StyleSheet.absoluteFillObject,

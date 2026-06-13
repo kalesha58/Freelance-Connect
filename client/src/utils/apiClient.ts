@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { getDeviceId } from './deviceId';
 import { isRemoteImageUri, resolveImageMimeType } from './resolveImageMimeType';
 
@@ -80,11 +81,22 @@ export const uploadImage = async (imageUri: string) => {
     const filename = trimmedUri.split('/').pop()?.split('?')[0] || 'upload.jpg';
     const type = resolveImageMimeType(trimmedUri, filename);
 
-    formData.append('image', {
-        uri: trimmedUri,
-        name: filename.includes('.') ? filename : 'upload.jpg',
-        type,
-    } as any);
+    if (Platform.OS === 'web') {
+        try {
+            const blobResponse = await fetch(trimmedUri);
+            const blob = await blobResponse.blob();
+            (formData as any).append('image', blob, filename);
+        } catch (fetchErr: any) {
+            console.error('Failed to fetch blob from URI on web:', fetchErr);
+            throw new Error(`Failed to process selected file: ${fetchErr.message}`);
+        }
+    } else {
+        formData.append('image', {
+            uri: trimmedUri,
+            name: filename.includes('.') ? filename : 'upload.jpg',
+            type,
+        } as any);
+    }
 
     try {
         const response = await fetch(`${BASE_URL}/upload`, {
@@ -171,11 +183,22 @@ export const uploadResume = async (fileUri: string, fileName?: string): Promise<
     const pdfName = safeName.toLowerCase().endsWith('.pdf') ? safeName : `${safeName}.pdf`;
 
     const formData = new FormData();
-    formData.append('resume', {
-        uri: trimmedUri,
-        name: pdfName,
-        type: 'application/pdf',
-    } as any);
+    if (Platform.OS === 'web') {
+        try {
+            const blobResponse = await fetch(trimmedUri);
+            const blob = await blobResponse.blob();
+            (formData as any).append('resume', blob, pdfName);
+        } catch (fetchErr: any) {
+            console.error('Failed to fetch resume blob on web:', fetchErr);
+            throw new Error(`Failed to process resume file: ${fetchErr.message}`);
+        }
+    } else {
+        formData.append('resume', {
+            uri: trimmedUri,
+            name: pdfName,
+            type: 'application/pdf',
+        } as any);
+    }
 
     try {
         const response = await fetch(`${BASE_URL}/upload/resume`, {
@@ -216,4 +239,11 @@ export const uploadResume = async (fileUri: string, fileName?: string): Promise<
         }
         throw error instanceof Error ? error : new Error(message);
     }
+};
+
+export const generateAIImage = async (prompt: string): Promise<{ url: string; public_id: string }> => {
+    return apiClient('/upload/generate-image', {
+        method: 'POST',
+        body: { prompt },
+    });
 };

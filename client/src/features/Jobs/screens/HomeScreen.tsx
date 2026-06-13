@@ -431,9 +431,14 @@ export default function HomeScreen() {
         <View style={[styles.mainView, { backgroundColor: colors.background }]}>
             <View style={[styles.toolbar, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
                 <View style={styles.toolbarTitleRow}>
-                    <Text style={[styles.toolbarTitle, { color: colors.foreground }]}>
-                        {isHiringRole ? "Find Talent" : "Job Search"}
-                    </Text>
+                    <View style={styles.titleContainer}>
+                        <Text style={[styles.toolbarTitle, { color: colors.foreground }]}>
+                            {isHiringRole ? "Find Talent" : "Job Search"}
+                        </Text>
+                        <Text style={[styles.toolbarSubtitle, { color: colors.mutedForeground }]}>
+                            {quickStatsText}
+                        </Text>
+                    </View>
                     <View style={styles.toolbarActions}>
                         {isHiringRole ? (
                             <TouchableOpacity
@@ -444,23 +449,7 @@ export default function HomeScreen() {
                             >
                                 <Feather name="plus" size={20} color={colors.primary} />
                             </TouchableOpacity>
-                        ) : (
-                            <TouchableOpacity
-                                style={[
-                                    styles.actionBtn,
-                                    { borderColor: colors.border, backgroundColor: showSavedOnly ? colors.primary + '10' : colors.card }
-                                ]}
-                                onPress={() => setShowSavedOnly((v) => !v)}
-                                accessibilityLabel="Saved jobs"
-                                activeOpacity={0.8}
-                            >
-                                <Feather
-                                    name="bookmark"
-                                    size={18}
-                                    color={showSavedOnly ? colors.primary : colors.foreground}
-                                />
-                            </TouchableOpacity>
-                        )}
+                        ) : null}
                         <TouchableOpacity
                             style={[
                                 styles.actionBtn,
@@ -483,15 +472,163 @@ export default function HomeScreen() {
                         </TouchableOpacity>
                     </View>
                 </View>
-            </View>
-            <View style={[styles.resultsStrip, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
-                <Text style={[styles.resultsStripText, { color: colors.foreground }]}>{quickStatsText}</Text>
-                {hasActiveFilters ? (
-                    <TouchableOpacity onPress={resetFilters} style={[styles.resultsResetPill, { borderColor: colors.border }]}>
-                        <Feather name="rotate-ccw" size={13} color={colors.mutedForeground} />
-                        <Text style={[styles.resultsResetText, { color: colors.mutedForeground }]}>Reset</Text>
+
+                {/* Horizontal scrollable filter chips */}
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.chipsScrollContent}
+                    style={styles.chipsScrollView}
+                >
+                    {hasActiveFilters && (
+                        <TouchableOpacity
+                            style={[styles.chip, styles.chipReset, { borderColor: colors.border, backgroundColor: colors.card }]}
+                            onPress={resetFilters}
+                            activeOpacity={0.7}
+                        >
+                            <Feather name="rotate-ccw" size={13} color={colors.mutedForeground} />
+                            <Text style={[styles.chipText, { color: colors.mutedForeground }]}>Reset</Text>
+                        </TouchableOpacity>
+                    )}
+
+                    {/* "All" Chip */}
+                    <TouchableOpacity
+                        style={[
+                            styles.chip,
+                            {
+                                backgroundColor: activeFilter === "All" ? colors.primary + "15" : colors.card,
+                                borderColor: activeFilter === "All" ? colors.primary : colors.border,
+                            }
+                        ]}
+                        onPress={() => setActiveFilter("All")}
+                        activeOpacity={0.7}
+                    >
+                        <Text
+                            style={[
+                                styles.chipText,
+                                {
+                                    color: activeFilter === "All" ? colors.primary : colors.foreground,
+                                    fontWeight: activeFilter === "All" ? "700" : "500",
+                                }
+                            ]}
+                        >
+                            All
+                        </Text>
                     </TouchableOpacity>
-                ) : null}
+
+                    {/* Skill / Category Chips */}
+                    {filterOptions.map((option) => {
+                        const isSelected = activeFilter === option;
+                        return (
+                            <TouchableOpacity
+                                key={option}
+                                style={[
+                                    styles.chip,
+                                    {
+                                        backgroundColor: isSelected ? colors.primary + "15" : colors.card,
+                                        borderColor: isSelected ? colors.primary : colors.border,
+                                    }
+                                ]}
+                                onPress={() => setActiveFilter(isSelected ? "All" : option)}
+                                activeOpacity={0.7}
+                            >
+                                <Text
+                                    style={[
+                                        styles.chipText,
+                                        {
+                                            color: isSelected ? colors.primary : colors.foreground,
+                                            fontWeight: isSelected ? "700" : "500",
+                                        }
+                                    ]}
+                                >
+                                    {option}
+                                </Text>
+                            </TouchableOpacity>
+                        );
+                    })}
+
+                    {/* Remote Toggle Chip */}
+                    <TouchableOpacity
+                        style={[
+                            styles.chip,
+                            {
+                                backgroundColor: remoteOnly ? colors.primary + "15" : colors.card,
+                                borderColor: remoteOnly ? colors.primary : colors.border,
+                            }
+                        ]}
+                        onPress={() => setRemoteOnly(!remoteOnly)}
+                        activeOpacity={0.7}
+                    >
+                        <Feather name="wifi" size={13} color={remoteOnly ? colors.primary : colors.mutedForeground} />
+                        <Text
+                            style={[
+                                styles.chipText,
+                                {
+                                    color: remoteOnly ? colors.primary : colors.foreground,
+                                    fontWeight: remoteOnly ? "700" : "500",
+                                }
+                            ]}
+                        >
+                            Remote
+                        </Text>
+                    </TouchableOpacity>
+
+                    {/* Hourly Toggle Chip */}
+                    {!isHiringRole && (
+                        <TouchableOpacity
+                            style={[
+                                styles.chip,
+                                {
+                                    backgroundColor: hourlyOnly ? colors.primary + "15" : colors.card,
+                                    borderColor: hourlyOnly ? colors.primary : colors.border,
+                                }
+                            ]}
+                            onPress={() => setHourlyOnly(!hourlyOnly)}
+                            activeOpacity={0.7}
+                        >
+                            <Feather name="clock" size={13} color={hourlyOnly ? colors.primary : colors.mutedForeground} />
+                            <Text
+                                style={[
+                                    styles.chipText,
+                                    {
+                                        color: hourlyOnly ? colors.primary : colors.foreground,
+                                        fontWeight: hourlyOnly ? "700" : "500",
+                                    }
+                                ]}
+                            >
+                                Hourly
+                            </Text>
+                        </TouchableOpacity>
+                    )}
+
+                    {/* Saved Toggle Chip */}
+                    {!isHiringRole && (
+                        <TouchableOpacity
+                            style={[
+                                styles.chip,
+                                {
+                                    backgroundColor: showSavedOnly ? colors.primary + "15" : colors.card,
+                                    borderColor: showSavedOnly ? colors.primary : colors.border,
+                                }
+                            ]}
+                            onPress={() => setShowSavedOnly(!showSavedOnly)}
+                            activeOpacity={0.7}
+                        >
+                            <Feather name="bookmark" size={13} color={showSavedOnly ? colors.primary : colors.mutedForeground} />
+                            <Text
+                                style={[
+                                    styles.chipText,
+                                    {
+                                        color: showSavedOnly ? colors.primary : colors.foreground,
+                                        fontWeight: showSavedOnly ? "700" : "500",
+                                    }
+                                ]}
+                            >
+                                Saved
+                            </Text>
+                        </TouchableOpacity>
+                    )}
+                </ScrollView>
             </View>
             <FlatList
                 style={[styles.list, { backgroundColor: listBg }]}
@@ -738,30 +875,39 @@ const styles = StyleSheet.create({
     },
     list: { flex: 1 },
     mainListContent: { flexGrow: 1 },
-    resultsStrip: {
-        minHeight: 44,
-        borderBottomWidth: StyleSheet.hairlineWidth,
+    titleContainer: {
+        flexDirection: "column",
+        gap: 2,
+    },
+    toolbarSubtitle: {
+        fontSize: 12,
+        fontWeight: "500",
+    },
+    chipsScrollView: {
+        marginTop: 10,
+        marginBottom: 2,
+    },
+    chipsScrollContent: {
         paddingHorizontal: 16,
+        gap: 8,
+        alignItems: "center",
+        paddingBottom: 4,
+    },
+    chip: {
         flexDirection: "row",
         alignItems: "center",
-        justifyContent: "space-between",
-    },
-    resultsStripText: {
-        fontSize: 14,
-        fontWeight: "700",
-    },
-    resultsResetPill: {
-        borderWidth: 1,
-        borderRadius: 999,
-        paddingHorizontal: 10,
+        paddingHorizontal: 12,
         paddingVertical: 6,
-        flexDirection: "row",
-        alignItems: "center",
+        borderRadius: 999,
+        borderWidth: 1,
         gap: 6,
     },
-    resultsResetText: {
-        fontSize: 12,
-        fontWeight: "700",
+    chipReset: {
+        borderStyle: "dashed",
+    },
+    chipText: {
+        fontSize: 13,
+        fontWeight: "500",
     },
     sheetBackdrop: {
         ...StyleSheet.absoluteFillObject,

@@ -23,7 +23,7 @@ import Ionicons from "react-native-vector-icons/Ionicons";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
-import { uploadImage } from "@/utils/apiClient";
+import { uploadImage, generateAIImage } from "@/utils/apiClient";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat/KeyboardAwareScrollViewCompat";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { showActionSheet } from "@/components/AppFeedback";
@@ -60,6 +60,7 @@ export default function CreatePostScreen() {
     const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
     const [isTagInputFocused, setIsTagInputFocused] = useState(false);
     const [showPreview, setShowPreview] = useState(false);
+    const [isGeneratingAIImage, setIsGeneratingAIImage] = useState(false);
     const tagInputRef = useRef<TextInput>(null);
 
     const isFreelancer = user?.role === "freelancer";
@@ -132,6 +133,31 @@ export default function CreatePostScreen() {
         }
     };
 
+    const handleAIImageGenerate = async () => {
+        if (!caption.trim()) {
+            Alert.alert(
+                "Prompt Required", 
+                "Please write a text description in the post input first. It will be used as the prompt to generate your AI image."
+            );
+            return;
+        }
+
+        setIsGeneratingAIImage(true);
+        setSelectedImage(null); // Clear previous selection while generating
+        Keyboard.dismiss();
+
+        try {
+            const result = await generateAIImage(caption.trim());
+            setSelectedImage(result.url);
+            Alert.alert("Success", "AI Image generated and attached to your post!");
+        } catch (error: any) {
+            console.error("AI Image Generation Error:", error);
+            Alert.alert("Generation Failed", error.message || "Failed to generate image. Please try again.");
+        } finally {
+            setIsGeneratingAIImage(false);
+        }
+    };
+
     const handlePost = async () => {
         if (!caption.trim() || !selectedImage || isPosting || isUploading) return;
         setIsPosting(true);
@@ -189,12 +215,19 @@ export default function CreatePostScreen() {
         setShowPreview(true);
     };
 
-    const canSubmit = caption.trim().length > 0 && !!selectedImage && !isPosting && !isUploading;
-    const isBusy = isPosting || isUploading;
+    const canSubmit = caption.trim().length > 0 && !!selectedImage && !isPosting && !isUploading && !isGeneratingAIImage;
+    const isBusy = isPosting || isUploading || isGeneratingAIImage;
 
     const actionItems: PostActionItem[] = [
         { id: "photo", icon: "image", label: "Photo", color: colors.primary, action: () => pickImage(false) },
         { id: "camera", icon: "camera", label: "Camera", color: "#fbbf24", action: () => pickImage(true) },
+        {
+            id: "aiImage",
+            icon: "command",
+            label: "AI Image",
+            color: "#8b5cf6",
+            action: handleAIImageGenerate,
+        },
         {
             id: "poll",
             icon: "bar-chart-2",
@@ -273,7 +306,19 @@ export default function CreatePostScreen() {
             </View>
 
             {/* Pinned attachment preview — stays visible while scrolling (not inside ScrollView). */}
-            {selectedImage ? (
+            {isGeneratingAIImage ? (
+                <View style={[styles.attachedPhotoBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+                    <View style={[styles.attachedThumbnail, { backgroundColor: colors.muted + "20", alignItems: "center", justifyContent: "center" }]}>
+                        <ActivityIndicator color={colors.primary} size="small" />
+                    </View>
+                    <View style={styles.attachedPhotoMeta}>
+                        <Text style={[styles.attachedPhotoTitle, { color: colors.foreground }]}>Generating AI Image...</Text>
+                        <Text style={[styles.attachedPhotoHint, { color: colors.mutedForeground }]} numberOfLines={1}>
+                            Creating image from prompt
+                        </Text>
+                    </View>
+                </View>
+            ) : selectedImage ? (
                 <View style={[styles.attachedPhotoBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
                     <Image source={{ uri: selectedImage }} style={[styles.attachedThumbnail, { backgroundColor: colors.muted }]} resizeMode="cover" />
                     <View style={styles.attachedPhotoMeta}>
@@ -726,6 +771,7 @@ const styles = StyleSheet.create({
         width: 56,
         height: 56,
         borderRadius: 10,
+        resizeMode: 'cover',
     },
     attachedPhotoMeta: { flex: 1, minWidth: 0 },
     attachedPhotoTitle: { fontSize: 14, fontWeight: "700" },
@@ -1022,6 +1068,7 @@ const styles = StyleSheet.create({
         aspectRatio: 1,
         borderRadius: 12,
         marginBottom: 16,
+        resizeMode: 'cover',
     },
     previewCaption: { fontSize: 16, lineHeight: 24, fontWeight: "500", marginBottom: 12 },
     previewTagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

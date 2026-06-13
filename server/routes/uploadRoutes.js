@@ -192,4 +192,128 @@ router.post('/resume', protect, resumeUpload.single('resume'), async (req, res) 
   }
 });
 
+// @desc    Generate an image from prompt (OpenAI DALL-E or Gemini Imagen) and upload to Cloudinary
+// @route   POST /api/upload/generate-image
+// @access  Private
+router.post('/generate-image', protect, async (req, res) => {
+  const { prompt } = req.body;
+  if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
+    return res.status(400).json({ message: 'Prompt text is required' });
+  }
+
+  const geminiApiKey = process.env.GEMINI_API_KEY;
+  const openaiApiKey = process.env.OPENAI_API_KEY;
+
+  if (!geminiApiKey && !openaiApiKey) {
+    return res.status(400).json({ 
+      message: 'AI image generation is not configured. Please set GEMINI_API_KEY or OPENAI_API_KEY on the server.' 
+    });
+  }
+
+  try {
+    let base64Image = '';
+    let mimeType = 'image/jpeg';
+
+    if (geminiApiKey) {
+      console.log('Generating image via Gemini API...');
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:generateImages?key=${geminiApiKey}`;
+      
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          prompt: {
+            text: prompt.trim()
+          },
+          numberOfImages: 1,
+          outputMimeType: mimeType,
+          aspectRatio: '1:1'
+        })
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('Gemini API Error response:', errorText);
+        let errorMsg = 'Gemini generation failed';
+        try {
+          const errJson = JSON.parse(errorText);
+          errorMsg = errJson.error?.message || errorMsg;
+        } catch (_) {}
+        return res.status(response.status).json({ message: errorMsg });
+      }
+
+      const responseData = await response.json();
+      if (!responseData.generatedImages || responseData.generatedImages.length === 0) {
+        return res.status(500).json({ message: 'Gemini API did not return any image data' });
+      }
+
+      base64Image = responseData.generatedImages[0].image.imageBytes;
+    } else {
+      console.log('Generating image via OpenAI API...');
+      const url = 'https://api.openai.com/v1/images/generations';
+      
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${openaiApiKey}`
+        },
+        body: JSON.stringify({
+          model: 'dall-e-3',
+          prompt: prompt.trim(),
+          n: 1,
+          size: '1024x1024',
+          response_format: 'b64_json'
+        })
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('OpenAI API Error response:', errorText);
+        let errorMsg = 'OpenAI generation failed';
+        try {
+          const errJson = JSON.parse(errorText);
+          errorMsg = errJson.error?.message || errorMsg;
+        } catch (_) {}
+        return res.status(response.status).json({ message: errorMsg });
+      }
+
+      const responseData = await response.json();
+      if (!responseData.data || responseData.data.length === 0) {
+        return res.status(500).json({ message: 'OpenAI API did not return any image data' });
+      }
+
+      base64Image = responseData.data[0].b64_json;
+      mimeType = 'image/png';
+    }
+
+    if (!cloudinaryConfigured()) {
+      return res.status(503).json({
+        message: 'Image upload to Cloudinary is not configured on the server.',
+      });
+    }
+
+    const dataUri = `data:${mimeType};base64,${base64Image}`;
+    const result = await cloudinary.uploader.upload(dataUri, {
+      folder: 'freelance_connect',
+      resource_type: 'image',
+    });
+
+    const deliveryUrl = cloudinary.url(result.public_id, {
+      secure: true,
+      transformation: [{ width: 1000, height: 1000, crop: 'limit' }],
+    });
+
+    res.status(200).json({
+      url: deliveryUrl,
+      public_id: result.public_id,
+    });
+  } catch (error) {
+    console.error('AI generation route error:', error);
+    res.status(500).json({ message: error?.message || 'AI generation process failed' });
+  }
+});
+
 module.exports = router;

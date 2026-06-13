@@ -344,8 +344,17 @@ function PostCardInner({ post, onLike, onFollowChanged, onSave }: IPostCardProps
                 </View>
             </View>
 
-            {/* Post Content: Image (Instagram Style) */}
-            {(post.postImage || post.imageUrl) && (
+            {/* Post Content: Text Caption (First) */}
+            {post.caption ? (
+                <View style={[styles.captionSection, { paddingBottom: (post.postImage || post.imageUrl) ? 10 : 4 }]}>
+                    <Text style={[styles.captionContent, { color: colors.foreground }]}>
+                        {post.caption}
+                    </Text>
+                </View>
+            ) : null}
+
+            {/* Post Content: Image (Instagram Style, now placed after text) */}
+            {!!(post.postImage || post.imageUrl) && (
                 <TouchableOpacity
                     activeOpacity={1}
                     onPress={handleImagePress}
@@ -405,18 +414,8 @@ function PostCardInner({ post, onLike, onFollowChanged, onSave }: IPostCardProps
                 {likesCount.toLocaleString()} {likesCount === 1 ? 'like' : 'likes'}
             </Text>
 
-            {/* Caption Section */}
+            {/* Tags wrapper and comments (At the end) */}
             <View style={styles.captionSection}>
-                <Text style={[styles.captionContent, { color: colors.foreground }]}>
-                    <Text 
-                        style={styles.captionUser}
-                        onPress={handleProfilePress}
-                    >
-                        {post.userName}{' '}
-                    </Text>
-                    {post.caption}
-                </Text>
-
                 {post.tags && post.tags.length > 0 && (
                     <View style={styles.postTagsWrapper}>
                         {post.tags.map((tagName, idx) => (
@@ -552,6 +551,7 @@ const styles = StyleSheet.create({
     postMediaImage: {
         width: '100%',
         height: '100%',
+        resizeMode: 'cover',
     },
     bigHeartContainer: {
         position: 'absolute',

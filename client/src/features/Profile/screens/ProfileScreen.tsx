@@ -683,7 +683,7 @@ export default function ProfileScreen() {
                         )}
 
                         {/* Resume Section */}
-                        {(user.resumeUrl?.trim() || (isOwnProfile && user.role === "freelancer")) && (
+                        {!!(user.resumeUrl?.trim() || (isOwnProfile && user.role === "freelancer")) && (
                             <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                                 <View style={styles.experienceHeaderRow}>
                                     <Text style={[styles.sectionHeader, { color: colors.foreground }]}>Resume</Text>
@@ -714,7 +714,7 @@ export default function ProfileScreen() {
                         )}
 
                         {/* Professional Portfolio URL */}
-                        {(user.portfolioUrl?.trim() || isOwnProfile) && (
+                        {!!(user.portfolioUrl?.trim() || isOwnProfile) && (
                             <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                                 <View style={styles.experienceHeaderRow}>
                                     <Text style={[styles.sectionHeader, { color: colors.foreground }]}>Online portfolio</Text>
@@ -959,6 +959,7 @@ const styles = StyleSheet.create({
     coverImage: {
         width: '100%',
         height: COVER_HEIGHT,
+        resizeMode: 'cover',
     },
     coverGradientOverlay: {
         ...StyleSheet.absoluteFillObject,

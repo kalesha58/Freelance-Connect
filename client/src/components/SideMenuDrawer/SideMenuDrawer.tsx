@@ -80,9 +80,9 @@ export function SideMenuDrawer({ visible, onClose }: SideMenuDrawerProps) {
         onClose();
         setTimeout(() => navigation.navigate(screen, params), 120);
     };
-
     const avatarUri = user?.avatar || user?.profilePic;
     const roleAccentColor = user?.role === "freelancer" ? colors.primary : colors.purpleAccent;
+    const bannerHeight = 100 + insets.top;
 
     // Compute profile viewers / impressions placeholder
     const userPostCount = useMemo(() => {
@@ -107,7 +107,7 @@ export function SideMenuDrawer({ visible, onClose }: SideMenuDrawerProps) {
                     {
                         width: DRAWER_WIDTH,
                         backgroundColor: colors.card,
-                        paddingTop: insets.top + 16,
+                        paddingTop: 0, // Let the cover banner bleed to the top under status bar
                         paddingBottom: insets.bottom + 16,
                         transform: [{ translateX: slideAnim }],
                         ...Platform.select({
@@ -125,6 +125,7 @@ export function SideMenuDrawer({ visible, onClose }: SideMenuDrawerProps) {
                 ]}
             >
                 <ScrollView
+                    style={styles.drawerScrollView}
                     contentContainerStyle={styles.scrollContent}
                     showsVerticalScrollIndicator={false}
                     bounces={false}
@@ -133,58 +134,74 @@ export function SideMenuDrawer({ visible, onClose }: SideMenuDrawerProps) {
                     <TouchableOpacity
                         style={styles.profileSection}
                         onPress={() => navigateTo("Profile")}
-                        activeOpacity={0.7}
+                        activeOpacity={0.9}
                     >
-                        {/* Avatar */}
-                        <View style={styles.avatarWrapper}>
-                            {avatarUri ? (
-                                <Image source={{ uri: avatarUri }} style={[styles.avatar, { borderColor: roleAccentColor }]} />
+                        {/* Cover Photo Banner */}
+                        <View style={[styles.coverSection, { height: bannerHeight }]}>
+                            {user?.coverPhoto ? (
+                                <Image
+                                    source={{ uri: user.coverPhoto }}
+                                    style={[styles.coverImage, { height: bannerHeight }]}
+                                    resizeMode="cover"
+                                />
                             ) : (
-                                <View style={[styles.avatarFallback, { backgroundColor: roleAccentColor }]}>
-                                    <Text style={styles.avatarInitial}>{user?.name?.charAt(0) || "?"}</Text>
+                                <View style={[styles.coverPlaceholder, { height: bannerHeight, backgroundColor: roleAccentColor + "20" }]}>
+                                    <View style={[styles.coverPlaceholderGradient, { backgroundColor: roleAccentColor + "10" }]} />
                                 </View>
                             )}
-                            <View style={[styles.avatarPlusBadge, { backgroundColor: colors.primary }]}>
-                                <Feather name="plus" size={10} color="#fff" />
+
+                            {/* Avatar Overlap */}
+                            <View style={[styles.avatarOverlapWrapper, { top: bannerHeight - 32 }]}>
+                                <View style={[styles.avatarBorder, { borderColor: colors.card, backgroundColor: colors.card }]}>
+                                    {avatarUri ? (
+                                        <Image source={{ uri: avatarUri }} style={styles.avatarImg} />
+                                    ) : (
+                                        <View style={[styles.avatarFallback, { backgroundColor: roleAccentColor }]}>
+                                            <Text style={styles.avatarInitial}>{user?.name?.charAt(0) || "?"}</Text>
+                                        </View>
+                                    )}
+                                </View>
                             </View>
                         </View>
 
-                        {/* Name + Verified */}
-                        <View style={styles.nameRow}>
-                            <Text style={[styles.userName, { color: colors.foreground }]} numberOfLines={1}>
-                                {user?.name || "User"}
-                            </Text>
-                            <VerifiedBadge isVerified={user?.isVerified} size={16} />
+                        {/* Profile Details Container */}
+                        <View style={styles.profileDetailsContainer}>
+                            {/* Name + Verified */}
+                            <View style={styles.nameRow}>
+                                <Text style={[styles.userName, { color: colors.foreground }]} numberOfLines={1}>
+                                    {user?.name || "User"}
+                                </Text>
+                                <VerifiedBadge isVerified={user?.isVerified} size={16} />
+                            </View>
+
+                            {/* Tagline / Bio */}
+                            {user?.tagline ? (
+                                <Text style={[styles.tagline, { color: colors.foreground }]} numberOfLines={2}>
+                                    {user.tagline}
+                                </Text>
+                            ) : null}
+
+                            {/* Location */}
+                            {user?.location ? (
+                                <View style={styles.locationRow}>
+                                    <Ionicons name="location-outline" size={14} color={colors.mutedForeground} />
+                                    <Text style={[styles.locationText, { color: colors.mutedForeground }]} numberOfLines={1}>
+                                        {user.location}
+                                    </Text>
+                                </View>
+                            ) : null}
+
+                            {/* Company */}
+                            {(user?.role === "hiring" || user?.role === "requester") && user?.companyName ? (
+                                <View style={styles.companyRow}>
+                                    <Text style={styles.companyEmoji}>🏢</Text>
+                                    <Text style={[styles.companyText, { color: colors.foreground }]} numberOfLines={1}>
+                                        {user.companyName}
+                                    </Text>
+                                </View>
+                            ) : null}
                         </View>
-
-                        {/* Tagline / Bio */}
-                        {user?.tagline ? (
-                            <Text style={[styles.tagline, { color: colors.foreground }]} numberOfLines={2}>
-                                {user.tagline}
-                            </Text>
-                        ) : null}
-
-                        {/* Location */}
-                        {user?.location ? (
-                            <View style={styles.locationRow}>
-                                <Ionicons name="location-outline" size={14} color={colors.mutedForeground} />
-                                <Text style={[styles.locationText, { color: colors.mutedForeground }]} numberOfLines={1}>
-                                    {user.location}
-                                </Text>
-                            </View>
-                        ) : null}
-
-                        {/* Company */}
-                        {(user?.role === "hiring" || user?.role === "requester") && user?.companyName ? (
-                            <View style={styles.companyRow}>
-                                <Text style={styles.companyEmoji}>🏢</Text>
-                                <Text style={[styles.companyText, { color: colors.foreground }]} numberOfLines={1}>
-                                    {user.companyName}
-                                </Text>
-                            </View>
-                        ) : null}
                     </TouchableOpacity>
-
                     {/* Stats Row */}
                     <View style={[styles.statsSection, { borderTopColor: colors.border, borderBottomColor: colors.border }]}>
                         <TouchableOpacity style={styles.statItem} onPress={() => navigateTo("FollowList", { mode: "followers" })}>
@@ -321,22 +338,46 @@ const styles = StyleSheet.create({
     scrollContent: {
         flexGrow: 1,
     },
+    drawerScrollView: {
+        flex: 1,
+    },
 
     // Profile Section
     profileSection: {
-        paddingHorizontal: 20,
         paddingBottom: 16,
     },
-    avatarWrapper: {
+    coverSection: {
+        width: "100%",
         position: "relative",
-        marginBottom: 12,
-        alignSelf: "flex-start",
     },
-    avatar: {
+    coverImage: {
+        width: "100%",
+        resizeMode: "cover",
+    },
+    coverPlaceholder: {
+        width: "100%",
+    },
+    coverPlaceholderGradient: {
+        ...StyleSheet.absoluteFillObject,
+    },
+    avatarOverlapWrapper: {
+        position: "absolute",
+        left: 20,
+        zIndex: 10,
+    },
+    avatarBorder: {
+        width: 64,
+        height: 64,
+        borderRadius: 32,
+        borderWidth: 3,
+        padding: 1,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    avatarImg: {
         width: 56,
         height: 56,
         borderRadius: 28,
-        borderWidth: 2,
     },
     avatarFallback: {
         width: 56,
@@ -350,17 +391,9 @@ const styles = StyleSheet.create({
         fontSize: 24,
         fontWeight: "700",
     },
-    avatarPlusBadge: {
-        position: "absolute",
-        bottom: -2,
-        right: -2,
-        width: 20,
-        height: 20,
-        borderRadius: 10,
-        alignItems: "center",
-        justifyContent: "center",
-        borderWidth: 2,
-        borderColor: "#fff",
+    profileDetailsContainer: {
+        paddingHorizontal: 20,
+        paddingTop: 40,
     },
     nameRow: {
         flexDirection: "row",
