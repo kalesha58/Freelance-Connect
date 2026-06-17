@@ -37,6 +37,15 @@ type ChatRouteProp = RouteProp<
     "Chat"
 >;
 
+type ChatEntitlementState = {
+    allowed: boolean;
+    plan: string;
+    limit: number;
+    used: number | null;
+    remaining: number | null;
+    message?: string;
+};
+
 // ─────────────────────────────────────────────────────────────
 // Message bubble component
 // ─────────────────────────────────────────────────────────────
@@ -184,6 +193,8 @@ export default function ChatScreen() {
     const [isOtherTyping, setIsOtherTyping] = useState(false);
     const [loadingOlder, setLoadingOlder] = useState(false);
     const [canLoadOlder, setCanLoadOlder] = useState(false);
+    const [chatEntitlement, setChatEntitlement] = useState<ChatEntitlementState | null>(null);
+    const [paywallMessage, setPaywallMessage] = useState<string | null>(null);
     const flatRef = useRef<FlatList>(null);
     const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -310,6 +321,12 @@ export default function ChatScreen() {
         try {
             await ensureFirebaseReady();
             await apiClient(`/users/block/check/${participantId}`);
+            const entitlement = await apiClient("/subscriptions/chat-entitlement", {
+                method: "POST",
+                body: { participantId },
+            }) as ChatEntitlementState;
+            setChatEntitlement(entitlement);
+            setPaywallMessage(null);
             await sendMessage(
                 user._id,
                 participantId,
@@ -322,6 +339,12 @@ export default function ChatScreen() {
         } catch (err: unknown) {
             console.error("[ChatScreen] sendMessage error:", err);
             const errMessage = err instanceof Error ? err.message : '';
+            if (errMessage.includes('Basic plan') || errMessage.includes('chat conversations')) {
+                setPaywallMessage(errMessage);
+                toast.error(errMessage);
+                setText(msgText);
+                return;
+            }
             toast.error(
                 errMessage.includes('not ready') ||
                 errMessage.includes('unavailable') ||
@@ -384,6 +407,27 @@ export default function ChatScreen() {
                     <Feather name="more-vertical" size={22} color={colors.foreground} />
                 </TouchableOpacity>
             </View>
+
+            {(paywallMessage || (chatEntitlement?.plan === 'basic' && chatEntitlement.remaining === 0)) && (
+                <TouchableOpacity
+                    style={[styles.subscriptionBanner, { backgroundColor: colors.card, borderColor: colors.primary }]}
+                    activeOpacity={0.85}
+                    onPress={() => navigation.navigate("Subscription")}
+                >
+                    <View style={[styles.subscriptionBannerIcon, { backgroundColor: colors.primary + "18" }]}>
+                        <Feather name="zap" size={18} color={colors.primary} />
+                    </View>
+                    <View style={styles.subscriptionBannerCopy}>
+                        <Text style={[styles.subscriptionBannerTitle, { color: colors.foreground }]}>
+                            Upgrade to keep chatting
+                        </Text>
+                        <Text style={[styles.subscriptionBannerText, { color: colors.mutedForeground }]}>
+                            {paywallMessage || "You have used all 3 Basic chat conversations. Medium and Premium unlock more chats."}
+                        </Text>
+                    </View>
+                    <Feather name="chevron-right" size={18} color={colors.primary} />
+                </TouchableOpacity>
+            )}
 
             {/* Messages */}
             <FlatList
@@ -557,6 +601,26 @@ const styles = StyleSheet.create({
     emptyConversationSub: { fontSize: 12, fontWeight: "400" },
     loadOlderBtn: { alignItems: 'center', paddingVertical: 12 },
     loadOlderText: { fontSize: 13, fontWeight: '600' },
+    subscriptionBanner: {
+        marginHorizontal: 12,
+        marginTop: 10,
+        borderWidth: 1,
+        borderRadius: 16,
+        padding: 12,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+    },
+    subscriptionBannerIcon: {
+        width: 36,
+        height: 36,
+        borderRadius: 12,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    subscriptionBannerCopy: { flex: 1 },
+    subscriptionBannerTitle: { fontSize: 13, fontWeight: "700" },
+    subscriptionBannerText: { fontSize: 11, fontWeight: "400", marginTop: 2, lineHeight: 16 },
     chatInputBar: {
         flexDirection: "row",
         alignItems: "flex-end",

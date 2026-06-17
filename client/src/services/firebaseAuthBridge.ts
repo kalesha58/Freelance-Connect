@@ -79,25 +79,30 @@ export function getFirebaseAuthUid(): string | null {
 export function waitForFirebaseAuth(expectedUid: string): Promise<FirebaseAuthTypes.User | null> {
     return new Promise((resolve) => {
         const authInstance = getAuth();
+        let settled = false;
+        let unsub = () => {};
         const current = authInstance.currentUser;
         if (current?.uid === expectedUid) {
             resolve(current);
             return;
         }
 
-        const unsub = onAuthStateChanged(authInstance, (user) => {
+        const finish = (user: FirebaseAuthTypes.User | null) => {
+            if (settled) return;
+            settled = true;
+            unsub();
+            resolve(user);
+        };
+
+        unsub = onAuthStateChanged(authInstance, (user) => {
             if (user?.uid === expectedUid) {
-                unsub();
-                resolve(user);
-            } else if (!user) {
-                unsub();
-                resolve(null);
+                finish(user);
             }
         });
 
         setTimeout(() => {
-            unsub();
-            resolve(authInstance.currentUser?.uid === expectedUid ? authInstance.currentUser : null);
+            const latest = authInstance.currentUser;
+            finish(latest?.uid === expectedUid ? latest : null);
         }, 10000);
     });
 }

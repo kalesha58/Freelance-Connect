@@ -51,6 +51,7 @@ export type RootStackParamList = {
     /** Freelancer network lists */
     FollowList: { mode: "following" | "followers" };
     Referral: undefined;
+    Subscription: undefined;
     Ratings: undefined;
     PaymentMethods: undefined;
     Security: undefined;

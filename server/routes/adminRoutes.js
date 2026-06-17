@@ -50,6 +50,13 @@ const {
     updateMarketingPost,
     deleteMarketingPost,
 } = require('../controllers/marketingPostController');
+const {
+    getPaymentOverview,
+    listSubscriptions,
+    listPayments,
+    listWebhookEvents,
+    listUsersWithSubscriptions,
+} = require('../controllers/adminPaymentController');
 const { adminProtect } = require('../middleware/adminAuth');
 
 // Public route: Admin login
@@ -105,5 +112,11 @@ router.get('/chat/conversations', adminProtect, listConversations);
 router.get('/chat/conversations/:id/messages', adminProtect, getConversationMessages);
 router.delete('/chat/conversations/:id', adminProtect, deleteConversation);
 router.delete('/chat/conversations/:id/messages/:msgId', adminProtect, deleteMessage);
+
+router.get('/payments/overview', adminProtect, getPaymentOverview);
+router.get('/payments/subscriptions', adminProtect, listSubscriptions);
+router.get('/payments/transactions', adminProtect, listPayments);
+router.get('/payments/webhooks', adminProtect, listWebhookEvents);
+router.get('/payments/users', adminProtect, listUsersWithSubscriptions);
 
 module.exports = router;

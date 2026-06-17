@@ -111,6 +111,18 @@ export interface User {
     following?: number;
     isSubscribed?: boolean;
     chatUnlockCount?: number;
+    subscription?: {
+        plan?: "basic" | "medium" | "premium";
+        status?: "none" | "created" | "authenticated" | "active" | "pending" | "halted" | "cancelled" | "completed" | "expired" | "failed";
+        razorpayCustomerId?: string;
+        razorpaySubscriptionId?: string;
+        currentPeriodStart?: string;
+        currentPeriodEnd?: string;
+        chatConversationLimit?: number;
+        lastPaymentAt?: string;
+        cancelledAt?: string;
+        failureReason?: string;
+    };
     isProfileComplete?: boolean;
     hourlyRate?: number;
     projectRate?: number;

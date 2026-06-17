@@ -45,6 +45,96 @@ interface ConversationItemProps {
     onPress: () => void;
 }
 
+interface MessagesHeaderProps {
+    user: any;
+    colors: any;
+    paddingTop: number;
+    searchValue: string;
+    placeholder: string;
+    unreadTotal: number;
+    onSearchChange: (value: string) => void;
+    onClearSearch: () => void;
+    onProfile: () => void;
+    onSettings: () => void;
+    onMessages: () => void;
+}
+
+function MessagesTopHeader({
+    user,
+    colors,
+    paddingTop,
+    searchValue,
+    placeholder,
+    unreadTotal,
+    onSearchChange,
+    onClearSearch,
+    onProfile,
+    onSettings,
+    onMessages,
+}: MessagesHeaderProps) {
+    const avatarUri = user?.profilePic || user?.avatar;
+
+    return (
+        <View style={[styles.topHeaderRoot, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+            <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
+            <View style={[styles.topHeaderRow, { paddingTop }]}>
+                <TouchableOpacity
+                    style={styles.headerAvatarBtn}
+                    onPress={onProfile}
+                    accessibilityLabel="Open profile"
+                    activeOpacity={0.8}
+                >
+                    {avatarUri ? (
+                        <Image source={{ uri: avatarUri }} style={styles.headerAvatar} />
+                    ) : (
+                        <View style={[styles.headerAvatarFallback, { backgroundColor: colors.muted }]}>
+                            <Feather name="user" size={18} color={colors.mutedForeground} />
+                        </View>
+                    )}
+                </TouchableOpacity>
+
+                <View style={[styles.headerSearchPill, { backgroundColor: colors.muted, borderColor: colors.border }]}>
+                    <Feather name="search" size={16} color={colors.mutedForeground} />
+                    <TextInput
+                        style={[styles.headerSearchInput, { color: colors.foreground }]}
+                        placeholder={placeholder}
+                        placeholderTextColor={colors.mutedForeground}
+                        value={searchValue}
+                        onChangeText={onSearchChange}
+                        returnKeyType="search"
+                        autoCorrect={false}
+                        clearButtonMode="while-editing"
+                    />
+                    {searchValue.length > 0 && Platform.OS === "android" ? (
+                        <TouchableOpacity onPress={onClearSearch} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                            <Feather name="x" size={16} color={colors.mutedForeground} />
+                        </TouchableOpacity>
+                    ) : null}
+                </View>
+
+                <TouchableOpacity
+                    style={styles.headerIconBtn}
+                    onPress={onSettings}
+                    accessibilityLabel="Settings"
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                    <Feather name="settings" size={22} color={colors.foreground} />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                    style={styles.headerIconBtn}
+                    onPress={onMessages}
+                    accessibilityLabel="Messages"
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                    <Feather name="message-circle" size={22} color={colors.foreground} />
+                    {unreadTotal > 0 ? <View style={styles.headerMsgDot} /> : null}
+                </TouchableOpacity>
+            </View>
+        </View>
+    );
+}
+
 const ConversationItem = React.memo(function ConversationItem({
     participantId,
     participantName,
@@ -173,7 +263,13 @@ export default function MessagesScreen() {
         setDebouncedSearch("");
     }, []);
 
-    const topInsetOffset = Platform.OS === "ios" ? insets.top : 20;
+    const headerTopPadding = (Platform.OS === "ios" ? insets.top : 8) + 6;
+    const messageUnreadTotal = useMemo(() => {
+        if (!user?._id) return 0;
+        const uid = String(user._id);
+        return conversations.reduce((sum, conv) => sum + (conv.unreadCounts?.[uid] ?? 0), 0);
+    }, [conversations, user?._id]);
+    const conversationTotal = conversations.length;
 
     if (isLoading) {
         return (
@@ -184,81 +280,6 @@ export default function MessagesScreen() {
     }
 
     if (!user) return null;
-
-    const conversationTotal = conversations.length;
-
-    const listHeaderElement = useMemo(
-        () => (
-            <View style={styles.headerArea}>
-                <StatusBar barStyle="light-content" backgroundColor={colors.headerBackground} />
-                <View style={[styles.headerSolid, { backgroundColor: colors.headerBackground, paddingTop: topInsetOffset + 12 }]}>
-                    <View style={styles.titleBar}>
-                        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 12 }}>
-                            <TouchableOpacity onPress={() => navigation.goBack()} style={{ paddingBottom: 5 }}>
-                                <Feather name="arrow-left" size={24} color="#fff" />
-                            </TouchableOpacity>
-                            <View>
-                                <Text style={[styles.brandSubtitle, { color: "rgba(255,255,255,0.7)" }]}>Connect &</Text>
-                                <Text style={[styles.brandTitle, { color: "#fff" }]}>Messages</Text>
-                            </View>
-                        </View>
-                        <View style={styles.headerIcons}>
-                            <TouchableOpacity
-                                style={[styles.iconBox, { backgroundColor: "rgba(255,255,255,0.15)" }]}
-                                onPress={() => navigation.navigate("NewChat")}
-                            >
-                                <Ionicons name="create-outline" size={22} color="#fff" />
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={[styles.iconBox, { backgroundColor: "rgba(255,255,255,0.15)" }]}
-                                onPress={() => navigation.navigate("MessageSettings")}
-                            >
-                                <Ionicons name="ellipsis-vertical" size={20} color="#fff" />
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                </View>
-
-                <View style={styles.overlapSection}>
-                    <View style={[styles.searchBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                        <Feather name="search" size={18} color={colors.mutedForeground} />
-                        <TextInput
-                            style={[styles.searchField, { color: colors.foreground }]}
-                            placeholder="Search conversations..."
-                            placeholderTextColor={colors.mutedForeground}
-                            value={searchInput}
-                            onChangeText={setSearchInput}
-                            autoCorrect={false}
-                        />
-                        {searchInput.length > 0 && (
-                            <TouchableOpacity onPress={clearSearch}>
-                                <Ionicons name="close-circle" size={18} color={colors.mutedForeground} />
-                            </TouchableOpacity>
-                        )}
-                    </View>
-
-                    <View style={styles.listSubHeadingRow}>
-                        <Text style={[styles.listSubHeading, { color: colors.foreground }]}>Recent Chats</Text>
-                        <Text style={[styles.countLabel, { color: colors.mutedForeground }]}>
-                            {conversationTotal} conversation{conversationTotal !== 1 ? "s" : ""}
-                        </Text>
-                    </View>
-                </View>
-            </View>
-        ),
-        [
-            colors.border,
-            colors.card,
-            colors.foreground,
-            colors.headerBackground,
-            colors.mutedForeground,
-            navigation,
-            searchInput,
-            clearSearch,
-            topInsetOffset,
-            conversationTotal,
-        ]
-    );
 
     const renderConversation = useCallback(
         ({ item }: { item: (typeof filteredConversations)[number] }) => {
@@ -303,10 +324,30 @@ export default function MessagesScreen() {
 
     return (
         <View style={[styles.messagesRoot, { backgroundColor: colors.background }]}>
+            <MessagesTopHeader
+                user={user}
+                colors={colors}
+                paddingTop={headerTopPadding}
+                searchValue={searchInput}
+                placeholder="Search conversations..."
+                unreadTotal={messageUnreadTotal}
+                onSearchChange={setSearchInput}
+                onClearSearch={clearSearch}
+                onProfile={() => navigation.navigate("Profile")}
+                onSettings={() => navigation.navigate("Settings")}
+                onMessages={() => navigation.navigate("NewChat")}
+            />
             <FlatList
                 data={filteredConversations}
                 keyExtractor={keyExtractor}
-                ListHeaderComponent={listHeaderElement}
+                ListHeaderComponent={
+                    <View style={styles.listSubHeadingRow}>
+                        <Text style={[styles.listSubHeading, { color: colors.foreground }]}>Recent Chats</Text>
+                        <Text style={[styles.countLabel, { color: colors.mutedForeground }]}>
+                            {conversationTotal} conversation{conversationTotal !== 1 ? "s" : ""}
+                        </Text>
+                    </View>
+                }
                 renderItem={renderConversation}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
@@ -341,51 +382,65 @@ const styles = StyleSheet.create({
     messagesRoot: { flex: 1 },
     messagesListPadding: { paddingBottom: 20 },
     convoWrapper: { paddingHorizontal: 16 },
-    headerArea: { marginBottom: 12 },
-    headerSolid: {
-        width: "100%",
-        paddingBottom: 15,
-        borderBottomLeftRadius: 30,
-        borderBottomRightRadius: 30,
+    topHeaderRoot: {
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        zIndex: 10,
     },
-    titleBar: {
+    topHeaderRow: {
         flexDirection: "row",
         alignItems: "center",
-        justifyContent: "space-between",
-        paddingHorizontal: 16,
+        paddingHorizontal: 12,
+        paddingBottom: 10,
+        gap: 8,
     },
-    brandSubtitle: { fontSize: 13, fontWeight: "500", marginBottom: 2 },
-    brandTitle: { fontSize: 22, fontWeight: "800", letterSpacing: -0.5 },
-    headerIcons: { flexDirection: "row", gap: 10, alignItems: "center" },
-    iconBox: {
-        width: 42,
-        height: 42,
-        borderRadius: 12,
+    headerAvatarBtn: { flexShrink: 0 },
+    headerAvatar: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+    },
+    headerAvatarFallback: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
         alignItems: "center",
         justifyContent: "center",
     },
-    overlapSection: { paddingHorizontal: 16, marginTop: -10 },
-    searchBar: {
+    headerSearchPill: {
+        flex: 1,
         flexDirection: "row",
         alignItems: "center",
-        borderRadius: 16,
-        borderWidth: 1.5,
-        paddingHorizontal: 16,
-        height: 56,
-        gap: 12,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.06,
-        shadowRadius: 15,
-        elevation: 6,
-        marginBottom: 20,
+        height: 40,
+        borderRadius: 20,
+        borderWidth: 1,
+        paddingHorizontal: 12,
+        gap: 8,
     },
-    searchField: { flex: 1, fontSize: 16, fontWeight: "400", paddingVertical: 0 },
+    headerSearchInput: { flex: 1, fontSize: 14, fontWeight: "400", paddingVertical: 0 },
+    headerIconBtn: {
+        width: 36,
+        height: 36,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    headerMsgDot: {
+        position: "absolute",
+        top: 4,
+        right: 4,
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+        backgroundColor: "#EF4444",
+        borderWidth: 1.5,
+        borderColor: "#FFFFFF",
+    },
     listSubHeadingRow: {
         flexDirection: "row",
         justifyContent: "space-between",
         alignItems: "center",
         marginBottom: 14,
+        paddingHorizontal: 16,
+        paddingTop: 18,
     },
     listSubHeading: { fontSize: 18, fontWeight: "700" },
     countLabel: { fontSize: 13, fontWeight: "500" },

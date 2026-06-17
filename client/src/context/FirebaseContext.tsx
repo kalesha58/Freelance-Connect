@@ -286,9 +286,12 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
 
             let uid = getAuth().currentUser?.uid ?? null;
             if (uid !== currentUserId) {
-                await syncFirebaseAuthWithBackend();
-                const user = await waitForFirebaseAuth(currentUserId);
-                uid = user?.uid ?? null;
+                const syncedUser = await syncFirebaseAuthWithBackend();
+                uid = syncedUser?.uid ?? getAuth().currentUser?.uid ?? null;
+                if (uid !== currentUserId) {
+                    const user = await waitForFirebaseAuth(currentUserId);
+                    uid = user?.uid ?? null;
+                }
             }
 
             if (

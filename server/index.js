@@ -44,6 +44,19 @@ const publicStatsLimiter = rateLimit({
 app.use(helmet());
 app.use(cors({ origin: corsOrigins }));
 app.use(morgan('dev'));
+app.post('/api/subscriptions/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
+    try {
+        await connectDB();
+        const result = await require('./services/subscriptionService').processWebhook(
+            req.body,
+            req.headers['x-razorpay-signature']
+        );
+        res.json({ received: true, ...result });
+    } catch (err) {
+        console.error('[Razorpay Webhook]', err.message);
+        res.status(err.statusCode || 500).json({ message: err.message || 'Webhook processing failed' });
+    }
+});
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
@@ -72,6 +85,7 @@ app.get('/api/statuses-ping', (req, res) => res.json({ message: 'statuses prefix
 app.use('/api/referrals', require('./routes/referralRoutes'));
 app.use('/api/notifications', require('./routes/notificationRoutes'));
 app.use('/api/payment-methods', require('./routes/paymentMethodRoutes'));
+app.use('/api/subscriptions', require('./routes/subscriptionRoutes'));
 app.use('/api/reviews', require('./routes/reviewRoutes'));
 app.use('/api/profile-options', require('./routes/profileOptionRoutes'));
 app.use(

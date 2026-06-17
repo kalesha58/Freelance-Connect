@@ -33,6 +33,7 @@ import EditProfileScreen from '@/features/Profile/screens/EditProfileScreen';
 import FollowListScreen from '@/features/Profile/screens/FollowListScreen';
 import SettingsScreen from '@/features/Profile/screens/SettingsScreen';
 import ReferralScreen from '@/features/Profile/screens/ReferralScreen';
+import SubscriptionScreen from '@/features/Profile/screens/SubscriptionScreen';
 import RatingsScreen from '@/features/Profile/screens/RatingsScreen';
 import PaymentMethodsScreen from '@/features/Profile/screens/PaymentMethodsScreen';
 import SecurityScreen from '@/features/Profile/screens/SecurityScreen';
@@ -147,6 +148,7 @@ export const RootNavigator = () => {
                     <Stack.Screen name="Profile" component={ProfileScreen} />
                     <Stack.Screen name="FollowList" component={FollowListScreen} />
                     <Stack.Screen name="Referral" component={ReferralScreen} />
+                    <Stack.Screen name="Subscription" component={SubscriptionScreen} />
                     <Stack.Screen name="Ratings" component={RatingsScreen} />
                     <Stack.Screen name="PaymentMethods" component={PaymentMethodsScreen} />
                     <Stack.Screen name="Security" component={SecurityScreen} />

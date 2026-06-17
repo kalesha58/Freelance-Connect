@@ -85,6 +85,22 @@ const userSchema = new mongoose.Schema({
         premiumChatUnlocks: { type: Number, default: 0 },
         freeJobBoosts: { type: Number, default: 0 }
     },
+    subscription: {
+        plan: { type: String, enum: ['basic', 'medium', 'premium'], default: 'basic' },
+        status: {
+            type: String,
+            enum: ['none', 'created', 'authenticated', 'active', 'pending', 'halted', 'cancelled', 'completed', 'expired', 'failed'],
+            default: 'none'
+        },
+        razorpayCustomerId: { type: String, default: '' },
+        razorpaySubscriptionId: { type: String, default: '' },
+        currentPeriodStart: { type: Date },
+        currentPeriodEnd: { type: Date },
+        chatConversationLimit: { type: Number, default: 3 },
+        lastPaymentAt: { type: Date },
+        cancelledAt: { type: Date },
+        failureReason: { type: String, default: '' }
+    },
     signupDeviceIdHash: { type: String, default: '', index: true },
     signupIp: { type: String, default: '' },
     isVerified: { type: Boolean, default: false },

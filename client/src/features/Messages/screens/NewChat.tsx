@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     StyleSheet,
     Text,
@@ -30,33 +30,145 @@ interface ContactUser {
     skills?: string[];
 }
 
+interface NewChatHeaderProps {
+    user: any;
+    colors: any;
+    paddingTop: number;
+    searchValue: string;
+    unreadTotal: number;
+    onSearchChange: (value: string) => void;
+    onClearSearch: () => void;
+    onProfile: () => void;
+    onSettings: () => void;
+    onMessages: () => void;
+}
+
+function NewChatTopHeader({
+    user,
+    colors,
+    paddingTop,
+    searchValue,
+    unreadTotal,
+    onSearchChange,
+    onClearSearch,
+    onProfile,
+    onSettings,
+    onMessages,
+}: NewChatHeaderProps) {
+    const avatarUri = user?.profilePic || user?.avatar;
+
+    return (
+        <View style={[styles.topHeaderRoot, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+            <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
+            <View style={[styles.topHeaderRow, { paddingTop }]}>
+                <TouchableOpacity
+                    style={styles.headerAvatarBtn}
+                    onPress={onProfile}
+                    accessibilityLabel="Open profile"
+                    activeOpacity={0.8}
+                >
+                    {avatarUri ? (
+                        <Image source={{ uri: avatarUri }} style={styles.headerAvatar} />
+                    ) : (
+                        <View style={[styles.headerAvatarFallback, { backgroundColor: colors.muted }]}>
+                            <Feather name="user" size={18} color={colors.mutedForeground} />
+                        </View>
+                    )}
+                </TouchableOpacity>
+
+                <View style={[styles.headerSearchPill, { backgroundColor: colors.muted, borderColor: colors.border }]}>
+                    <Feather name="search" size={16} color={colors.mutedForeground} />
+                    <TextInput
+                        style={[styles.headerSearchInput, { color: colors.foreground }]}
+                        placeholder="Search users..."
+                        placeholderTextColor={colors.mutedForeground}
+                        value={searchValue}
+                        onChangeText={onSearchChange}
+                        returnKeyType="search"
+                        autoCorrect={false}
+                        clearButtonMode="while-editing"
+                    />
+                    {searchValue.length > 0 && Platform.OS === "android" ? (
+                        <TouchableOpacity onPress={onClearSearch} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                            <Feather name="x" size={16} color={colors.mutedForeground} />
+                        </TouchableOpacity>
+                    ) : null}
+                </View>
+
+                <TouchableOpacity
+                    style={styles.headerIconBtn}
+                    onPress={onSettings}
+                    accessibilityLabel="Settings"
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                    <Feather name="settings" size={22} color={colors.foreground} />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                    style={styles.headerIconBtn}
+                    onPress={onMessages}
+                    accessibilityLabel="Messages"
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                    <Feather name="message-circle" size={22} color={colors.foreground} />
+                    {unreadTotal > 0 ? <View style={styles.headerMsgDot} /> : null}
+                </TouchableOpacity>
+            </View>
+        </View>
+    );
+}
+
 export default function NewChat() {
     const colors = useColors();
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
     const { fetchAllUsers, user, blockedUserIds } = useApp();
-    const { sendMessage, isFirebaseReady, ensureFirebaseReady } = useFirebase();
+    const { conversations, sendMessage, isFirebaseReady, ensureFirebaseReady } = useFirebase();
 
-    const topInsetOffset = Platform.OS === "ios" ? insets.top : 20;
+    const headerTopPadding = (Platform.OS === "ios" ? insets.top : 8) + 6;
 
-    const [contacts, setContacts] = useState<ContactUser[]>([]);
     const [filtered, setFiltered] = useState<ContactUser[]>([]);
     const [search, setSearch] = useState("");
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState("");
     const [startingChat, setStartingChat] = useState<string | null>(null);
+    const requestSeqRef = useRef(0);
 
-    const loadUsers = async (searchText?: string) => {
+    const messageUnreadTotal = useMemo(() => {
+        if (!user?._id) return 0;
+        const uid = String(user._id);
+        return conversations.reduce((sum, conv) => sum + (conv.unreadCounts?.[uid] ?? 0), 0);
+    }, [conversations, user?._id]);
+
+    const loadUsers = useCallback(async (searchText?: string) => {
+        if (!user?._id) {
+            setFiltered([]);
+            setLoading(false);
+            return;
+        }
+        const requestSeq = requestSeqRef.current + 1;
+        requestSeqRef.current = requestSeq;
         try {
-            const { items } = await fetchAllUsers(searchText);
+            setLoadError("");
+            const timeout = new Promise<never>((_, reject) => {
+                setTimeout(() => reject(new Error("Loading users took too long. Check your connection and try again.")), 12000);
+            });
+            const { items } = await Promise.race([fetchAllUsers(searchText), timeout]);
+            if (requestSeqRef.current !== requestSeq) return;
             const visible = items.filter((u: ContactUser) => !blockedUserIds.includes(String(u._id)));
-            setContacts(visible);
             setFiltered(visible);
         } catch (err) {
             console.error("NewChat loadUsers:", err);
+            if (requestSeqRef.current === requestSeq) {
+                setFiltered([]);
+                setLoadError(err instanceof Error ? err.message : "Could not load users. Please try again.");
+            }
         } finally {
-            setLoading(false);
+            if (requestSeqRef.current === requestSeq) {
+                setLoading(false);
+            }
         }
-    };
+    }, [blockedUserIds, fetchAllUsers, user?._id]);
 
     useEffect(() => {
         const t = setTimeout(() => {
@@ -64,7 +176,7 @@ export default function NewChat() {
             loadUsers(search.trim() || undefined);
         }, search.trim() ? 300 : 0);
         return () => clearTimeout(t);
-    }, [search]);
+    }, [loadUsers, search]);
 
     const handleSearch = (text: string) => {
         setSearch(text);
@@ -76,6 +188,10 @@ export default function NewChat() {
         try {
             await ensureFirebaseReady();
             await apiClient(`/users/block/check/${contact._id}`);
+            await apiClient("/subscriptions/chat-entitlement", {
+                method: "POST",
+                body: { participantId: contact._id },
+            });
             // Build/ensure conversation exists in Firestore with participant metadata
             const convId = await sendMessage(
                 user._id,
@@ -94,6 +210,14 @@ export default function NewChat() {
             });
         } catch (err: any) {
             console.error("Start chat error:", err);
+            if (
+                err?.message?.includes('Basic plan') ||
+                err?.message?.includes('chat conversations')
+            ) {
+                toast.error(err.message);
+                navigation.navigate("Subscription");
+                return;
+            }
             const message =
                 err?.message?.includes('not ready') ||
                 err?.message?.includes('unavailable') ||
@@ -108,33 +232,18 @@ export default function NewChat() {
 
     return (
         <View style={[styles.root, { backgroundColor: colors.background }]}>
-            <StatusBar barStyle="light-content" backgroundColor={colors.headerBackground} />
-            <View style={[styles.header, { backgroundColor: colors.headerBackground, paddingTop: topInsetOffset + 10 }]}>
-                <View style={styles.headerRow}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-                        <Feather name="arrow-left" size={24} color="#fff" />
-                    </TouchableOpacity>
-                    <Text style={[styles.headerTitle, { color: "#fff" }]}>New Message</Text>
-                    <View style={{ width: 40 }} />
-                </View>
-
-                {/* Search */}
-                <View style={[styles.searchBar, { backgroundColor: "rgba(255,255,255,0.15)", borderColor: "rgba(255,255,255,0.2)" }]}>
-                    <Feather name="search" size={16} color="#fff" />
-                    <TextInput
-                        style={[styles.searchInput, { color: "#fff" }]}
-                        placeholder="Search users..."
-                        placeholderTextColor="rgba(255,255,255,0.6)"
-                        value={search}
-                        onChangeText={handleSearch}
-                    />
-                    {search.length > 0 && (
-                        <TouchableOpacity onPress={() => handleSearch("")}>
-                            <Feather name="x" size={16} color="#fff" />
-                        </TouchableOpacity>
-                    )}
-                </View>
-            </View>
+            <NewChatTopHeader
+                user={user}
+                colors={colors}
+                paddingTop={headerTopPadding}
+                searchValue={search}
+                unreadTotal={messageUnreadTotal}
+                onSearchChange={handleSearch}
+                onClearSearch={() => handleSearch("")}
+                onProfile={() => navigation.navigate("Profile")}
+                onSettings={() => navigation.navigate("Settings")}
+                onMessages={() => navigation.navigate("Messages")}
+            />
 
             {!isFirebaseReady && !loading && (
                 <View style={[styles.connectingBanner, { backgroundColor: colors.primary + "14" }]}>
@@ -151,6 +260,22 @@ export default function NewChat() {
                     <Text style={[styles.loaderText, { color: colors.mutedForeground }]}>
                         Loading users...
                     </Text>
+                </View>
+            ) : loadError ? (
+                <View style={styles.emptyBox}>
+                    <Feather name="alert-circle" size={40} color={colors.mutedForeground} />
+                    <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+                        {loadError}
+                    </Text>
+                    <TouchableOpacity
+                        style={[styles.retryButton, { backgroundColor: colors.primary }]}
+                        onPress={() => {
+                            setLoading(true);
+                            loadUsers(search.trim() || undefined);
+                        }}
+                    >
+                        <Text style={styles.retryButtonText}>Retry</Text>
+                    </TouchableOpacity>
                 </View>
             ) : (
                 <FlatList
@@ -211,20 +336,58 @@ export default function NewChat() {
 
 const styles = StyleSheet.create({
     root: { flex: 1 },
-    header: { paddingHorizontal: 16, paddingBottom: 12 },
-    headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
-    backBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-    headerTitle: { fontSize: 18, fontWeight: "700" },
-    searchBar: {
+    topHeaderRoot: {
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        zIndex: 10,
+    },
+    topHeaderRow: {
         flexDirection: "row",
         alignItems: "center",
-        borderRadius: 12,
-        borderWidth: 1,
         paddingHorizontal: 12,
-        height: 44,
+        paddingBottom: 10,
         gap: 8,
     },
-    searchInput: { flex: 1, fontSize: 15, fontWeight: "400" },
+    headerAvatarBtn: { flexShrink: 0 },
+    headerAvatar: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+    },
+    headerAvatarFallback: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    headerSearchPill: {
+        flex: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        height: 40,
+        borderRadius: 20,
+        borderWidth: 1,
+        paddingHorizontal: 12,
+        gap: 8,
+    },
+    headerSearchInput: { flex: 1, fontSize: 14, fontWeight: "400", paddingVertical: 0 },
+    headerIconBtn: {
+        width: 36,
+        height: 36,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    headerMsgDot: {
+        position: "absolute",
+        top: 4,
+        right: 4,
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+        backgroundColor: "#EF4444",
+        borderWidth: 1.5,
+        borderColor: "#FFFFFF",
+    },
     connectingBanner: {
         flexDirection: "row",
         alignItems: "center",
@@ -254,4 +417,11 @@ const styles = StyleSheet.create({
     loaderText: { fontSize: 14, fontWeight: "400" },
     emptyBox: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 60, gap: 12 },
     emptyText: { fontSize: 14, fontWeight: "400" },
+    retryButton: {
+        paddingHorizontal: 18,
+        paddingVertical: 10,
+        borderRadius: 12,
+        marginTop: 4,
+    },
+    retryButtonText: { color: "#fff", fontSize: 14, fontWeight: "700" },
 });
