@@ -22,8 +22,6 @@ import {
     Link as LinkIcon,
     BadgeCheck,
     CreditCard,
-    CheckCircle,
-    XCircle,
 } from 'lucide-react';
 import Modal from '../components/Modal';
 
