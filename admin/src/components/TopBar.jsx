@@ -10,6 +10,7 @@ const pageMeta = {
     '/users':   { title: 'User Management',  subtitle: 'Manage members, roles & accounts' },
     '/jobs':    { title: 'Job Management',   subtitle: 'Monitor job postings & applications' },
     '/posts':   { title: 'Community Posts',  subtitle: 'Content moderation & feed control' },
+    '/payments':{ title: 'Payments',         subtitle: 'Subscriptions, approvals & transactions' },
     '/settings':{ title: 'System Settings',  subtitle: 'Configure platform preferences' },
 };
 

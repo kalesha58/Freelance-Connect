@@ -19,7 +19,6 @@ import ReferralConfig from './pages/ReferralConfig';
 import ProfileOptions from './pages/ProfileOptions';
 import MarketingPosts from './pages/MarketingPosts';
 import Payments from './pages/Payments';
-import SubscriptionPlanPricing from './pages/SubscriptionPlanPricing';
 
 function DesktopOnlyWall() {
     return (
@@ -101,7 +100,7 @@ function AppRoutes({ auth, setAuth, handleLogout }) {
                     <Route path="/referrals/config" element={<Layout handleLogout={handleLogout}><ReferralConfig /></Layout>} />
                     <Route path="/profile-options" element={<Layout handleLogout={handleLogout}><ProfileOptions /></Layout>} />
                     <Route path="/marketing-posts" element={<Layout handleLogout={handleLogout}><MarketingPosts /></Layout>} />
-                    <Route path="/payments/plans" element={<Layout handleLogout={handleLogout}><SubscriptionPlanPricing /></Layout>} />
+                    <Route path="/payments/plans" element={<Navigate to="/payments" replace />} />
                     <Route path="/payments" element={<Layout handleLogout={handleLogout}><Payments /></Layout>} />
                     <Route path="/activity" element={<Layout handleLogout={handleLogout}><ActivityLogs /></Layout>} />
                     <Route path="/settings" element={<Layout handleLogout={handleLogout}><Settings /></Layout>} />

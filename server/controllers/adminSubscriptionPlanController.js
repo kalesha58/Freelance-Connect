@@ -1,6 +1,6 @@
 const SubscriptionPlan = require('../models/SubscriptionPlan');
 const {
-    ensureDefaultPlans,
+    seedSubscriptionPlansOnly,
     ensureRazorpayPlan,
     buildSavingsDescription,
 } = require('../services/subscriptionService');
@@ -18,7 +18,7 @@ function formatPlanForAdmin(plan) {
 
 const listSubscriptionPlans = async (req, res) => {
     try {
-        await ensureDefaultPlans();
+        await seedSubscriptionPlansOnly();
         const plans = await SubscriptionPlan.find().sort({ amount: 1 });
         const monthly = plans.find((p) => p.key === 'monthly');
         const monthlyPaise = monthly?.amount || 24900;
@@ -45,7 +45,7 @@ const updateSubscriptionPlan = async (req, res) => {
             return res.status(400).json({ message: 'Only monthly, quarterly, and annually plans can be updated.' });
         }
 
-        await ensureDefaultPlans();
+        await seedSubscriptionPlansOnly();
         const plan = await SubscriptionPlan.findOne({ key });
         if (!plan) {
             return res.status(404).json({ message: 'Plan not found.' });

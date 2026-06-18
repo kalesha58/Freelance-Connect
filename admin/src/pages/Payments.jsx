@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
     CreditCard,
     RefreshCw,
@@ -8,11 +8,12 @@ import {
     Radio,
     Users,
     Clock,
-    Activity,
     XCircle,
-    IndianRupee,
 } from 'lucide-react';
 import api from '../utils/api';
+import { PlanPricingPanel } from './SubscriptionPlanPricing';
+
+const VALID_TABS = new Set(['pending', 'activity', 'subscriptions', 'transactions', 'webhooks']);
 
 const money = (paise = 0, currency = 'INR') =>
     new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format((paise || 0) / 100);
@@ -102,6 +103,8 @@ function Pagination({ page, pages, onChange }) {
 }
 
 export default function Payments() {
+    const [searchParams, setSearchParams] = useSearchParams();
+    const initialTab = searchParams.get('tab');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [overview, setOverview] = useState(null);
@@ -110,7 +113,7 @@ export default function Payments() {
     const [subscriptions, setSubscriptions] = useState([]);
     const [transactions, setTransactions] = useState([]);
     const [webhooks, setWebhooks] = useState([]);
-    const [tab, setTab] = useState('pending');
+    const [tab, setTab] = useState(VALID_TABS.has(initialTab) ? initialTab : 'pending');
     const [page, setPage] = useState(1);
     const [pages, setPages] = useState(1);
     const [statusFilter, setStatusFilter] = useState('all');
@@ -159,14 +162,35 @@ export default function Payments() {
     const load = useCallback(async () => {
         try {
             setLoading(true);
-            await Promise.all([loadOverview(), loadTabData()]);
+            await loadOverview();
+            await loadTabData();
             setError('');
         } catch (err) {
             setError(err?.response?.data?.message || 'Failed to load payment data.');
         } finally {
             setLoading(false);
         }
-    }, [loadOverview, loadTabData]);
+    }, [loadOverview, loadTabData, tab]);
+
+    useEffect(() => {
+        const urlTab = searchParams.get('tab');
+        if (urlTab === 'plans') {
+            setSearchParams({});
+            return;
+        }
+        if (urlTab && VALID_TABS.has(urlTab) && urlTab !== tab) {
+            setTab(urlTab);
+        }
+    }, [searchParams, tab, setSearchParams]);
+
+    const changeTab = (nextTab) => {
+        setTab(nextTab);
+        if (nextTab === 'pending') {
+            setSearchParams({});
+        } else {
+            setSearchParams({ tab: nextTab });
+        }
+    };
 
     useEffect(() => {
         load();
@@ -282,16 +306,11 @@ export default function Payments() {
                         </div>
                         <h1 style={{ fontSize: '1.75rem', fontWeight: 800, margin: 0 }}>Payments & Subscriptions</h1>
                     </div>
-                    <p style={{ color: 'var(--text-muted)' }}>Review payments, approve subscriptions, and track the full payment lifecycle.</p>
+                    <p style={{ color: 'var(--text-muted)' }}>Manage subscription plans, review payments, and approve access.</p>
                 </div>
-                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                    <Link to="/payments/plans" className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', textDecoration: 'none' }}>
-                        <IndianRupee size={16} /> Plan Pricing
-                    </Link>
-                    <button className="btn btn-secondary" onClick={load} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <RefreshCw size={16} /> Refresh
-                    </button>
-                </div>
+                <button className="btn btn-secondary" onClick={load} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <RefreshCw size={16} /> Refresh
+                </button>
             </header>
 
             {error && (
@@ -300,7 +319,21 @@ export default function Payments() {
                 </div>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+            <section className="card" style={{ padding: '1.25rem 1.5rem', marginBottom: '1.5rem' }}>
+                <div style={{ marginBottom: '1rem' }}>
+                    <h2 style={{ fontSize: '1.1rem', fontWeight: 800, margin: '0 0 0.25rem' }}>Subscription plans</h2>
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: 0 }}>Prices shown in the mobile app. Changes sync to Razorpay automatically.</p>
+                </div>
+                <PlanPricingPanel />
+            </section>
+
+            <section>
+                <div style={{ marginBottom: '1rem' }}>
+                    <h2 style={{ fontSize: '1.1rem', fontWeight: 800, margin: '0 0 0.25rem' }}>Payment activity</h2>
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: 0 }}>Approvals, transactions, subscriptions, and webhook logs.</p>
+                </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '1rem', marginBottom: '1.25rem' }}>
                 <StatCard icon={<CreditCard size={19} />} label="Revenue" value={money(overview?.revenueAmount || 0)} sub={`${overview?.capturedPaymentCount || 0} captured payments`} />
                 <StatCard icon={<Clock size={19} />} label="Pending approvals" value={overview?.pendingApprovals || 0} sub="Awaiting admin action" />
                 <StatCard icon={<Users size={19} />} label="Active subs" value={overview?.activeSubscriptions || 0} />
@@ -316,7 +349,7 @@ export default function Payments() {
                     ['transactions', 'Transactions'],
                     ['webhooks', 'Webhooks'],
                 ].map(([id, label]) => (
-                    <button key={id} className={`btn ${tab === id ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab(id)}>
+                    <button key={id} className={`btn ${tab === id ? 'btn-primary' : 'btn-secondary'}`} onClick={() => changeTab(id)}>
                         {label}
                         {id === 'pending' && overview?.pendingApprovals > 0 && (
                             <span style={{ marginLeft: 6, background: 'var(--danger)', color: '#fff', borderRadius: 999, padding: '0 6px', fontSize: '0.7rem' }}>
@@ -361,6 +394,7 @@ export default function Payments() {
                 )}
                 <Pagination page={page} pages={pages} onChange={setPage} />
             </div>
+            </section>
 
             {rejectModal && (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>

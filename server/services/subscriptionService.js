@@ -163,6 +163,23 @@ function buildSavingsDescription(planKey, monthlyAmountPaise, amountPaise) {
     return '';
 }
 
+async function seedSubscriptionPlansOnly() {
+    for (const definition of PLAN_DEFINITIONS) {
+        await SubscriptionPlan.findOneAndUpdate(
+            { key: definition.key },
+            {
+                $setOnInsert: {
+                    ...definition,
+                    interval: definition.interval || 'monthly',
+                    intervalCount: definition.intervalCount ?? 1,
+                    isActive: true,
+                },
+            },
+            { upsert: true }
+        );
+    }
+}
+
 async function ensureDefaultPlans() {
     const plans = [];
     for (const definition of PLAN_DEFINITIONS) {
@@ -1020,6 +1037,7 @@ async function getUserPaymentDetail(userId) {
 
 module.exports = {
     ensureDefaultPlans,
+    seedSubscriptionPlansOnly,
     ensureRazorpayPlan,
     buildSavingsDescription,
     getCurrentSubscription,
