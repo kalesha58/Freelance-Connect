@@ -183,7 +183,7 @@ export default function NewChat() {
     };
 
     const handleStartChat = async (contact: ContactUser) => {
-        if (!user?._id) return;
+        if (!user?._id || startingChat) return;
         setStartingChat(contact._id);
         try {
             await ensureFirebaseReady();
@@ -221,7 +221,10 @@ export default function NewChat() {
             const message =
                 err?.message?.includes('not ready') ||
                 err?.message?.includes('unavailable') ||
-                err?.message?.includes('signed in')
+                err?.message?.includes('signed in') ||
+                err?.message?.includes('connecting') ||
+                err?.message?.includes('internet') ||
+                err?.message?.includes('connection')
                     ? err.message
                     : 'Chat is still connecting. Please wait a moment and try again.';
             toast.error(message);

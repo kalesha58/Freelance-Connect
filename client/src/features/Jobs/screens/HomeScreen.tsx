@@ -30,8 +30,15 @@ const SKILL_CHIPS = ["React Native", "UI/UX Design", "Python", "Swift", "Brandin
 const BUDGET_FILTER_STEPS = [0, 25000, 50000, 100000, 150000, 250000];
 
 function parseJobBudget(budget?: string): number {
-    const n = Number(String(budget || "").replace(/[,₹\s]/g, ""));
-    return Number.isFinite(n) ? n : 0;
+    const values = String(budget || "")
+        .match(/\d+(?:,\d+)*(?:\.\d+)?/g)
+        ?.map((value) => Number(value.replace(/,/g, "")))
+        .filter(Number.isFinite);
+    return values?.length ? Math.max(...values) : 0;
+}
+
+function isRemoteJob(job: { isRemote?: boolean; location?: string }): boolean {
+    return job.isRemote === true || job.location?.toLowerCase().includes("remote") === true;
 }
 
 /**
@@ -134,6 +141,10 @@ export default function HomeScreen() {
         },
         [searchJobs]
     );
+    const fetchJobsWithLoadingRef = useRef(fetchJobsWithLoading);
+    fetchJobsWithLoadingRef.current = fetchJobsWithLoading;
+    const searchJobsWithLoadingRef = useRef(searchJobsWithLoading);
+    searchJobsWithLoadingRef.current = searchJobsWithLoading;
 
     useEffect(() => {
         const p = route.params;
@@ -148,21 +159,21 @@ export default function HomeScreen() {
                 loadFreelancersRef.current();
                 return;
             }
-            void fetchJobsWithLoading({ refresh: true });
-        }, [fetchJobsWithLoading, isHiringRole])
+            void fetchJobsWithLoadingRef.current({ refresh: true });
+        }, [isHiringRole])
     );
 
     useEffect(() => {
         const delayDebounceFn = setTimeout(() => {
             if (isHiringRole) {
-                loadFreelancers();
+                loadFreelancersRef.current();
             } else if (searchQuery.trim()) {
-                void searchJobsWithLoading(searchQuery, activeFilter === "All" ? undefined : activeFilter);
+                void searchJobsWithLoadingRef.current(searchQuery, activeFilter === "All" ? undefined : activeFilter);
             }
         }, 500);
 
         return () => clearTimeout(delayDebounceFn);
-    }, [searchQuery, activeFilter, isHiringRole, loadFreelancers, searchJobsWithLoading]);
+    }, [searchQuery, activeFilter, isHiringRole]);
 
     const filteredJobs = useMemo(() => {
         return jobs.filter((j) => {
@@ -180,12 +191,13 @@ export default function HomeScreen() {
                 (Array.isArray(j.skills) && j.skills.some((s) => s.toLowerCase() === activeFilter.toLowerCase()));
 
             const isSavedMatch = !showSavedOnly || savedJobIds.includes(jobId);
-            const isRemoteMatch = !remoteOnly || j.isRemote;
+            const isRemoteMatch = !remoteOnly || isRemoteJob(j);
             const isHourlyMatch = !hourlyOnly || j.budgetType === "hourly";
             const jobBudget = parseJobBudget(j.budget);
             const isBudgetMatch =
-                budgetMaxFilter == null ||
-                (jobBudget >= budgetMinFilter && jobBudget <= budgetMaxFilter);
+                budgetMaxFilter == null
+                    ? jobBudget >= budgetMinFilter
+                    : jobBudget >= budgetMinFilter && jobBudget <= budgetMaxFilter;
             const isOpenMatch = j.status !== "closed";
 
             return isSearchMatch && isFilterMatch && isSavedMatch && isRemoteMatch && isHourlyMatch && isBudgetMatch && isOpenMatch;
@@ -217,12 +229,13 @@ export default function HomeScreen() {
                     (Array.isArray(j.skills) && j.skills.some((s) => s.toLowerCase() === opts.selectedFilter.toLowerCase()));
 
                 const isSavedMatch = !opts.savedOnly || savedJobIds.includes(jobId);
-                const isRemoteMatch = !opts.remote || j.isRemote;
+                const isRemoteMatch = !opts.remote || isRemoteJob(j);
                 const isHourlyMatch = !opts.hourly || j.budgetType === "hourly";
                 const jobBudget = parseJobBudget(j.budget);
                 const isBudgetMatch =
-                    opts.maxBudget == null ||
-                    (jobBudget >= opts.minBudget && jobBudget <= opts.maxBudget);
+                    opts.maxBudget == null
+                        ? jobBudget >= opts.minBudget
+                        : jobBudget >= opts.minBudget && jobBudget <= opts.maxBudget;
                 const isOpenMatch = j.status !== "closed";
 
                 return isSearchMatch && isFilterMatch && isSavedMatch && isRemoteMatch && isHourlyMatch && isBudgetMatch && isOpenMatch;
@@ -289,9 +302,9 @@ export default function HomeScreen() {
         if (isHiringRole) {
             loadFreelancersRef.current();
         } else {
-            void fetchJobsWithLoading({ refresh: true });
+            void fetchJobsWithLoadingRef.current({ refresh: true });
         }
-    }, [isHiringRole, fetchJobsWithLoading, clearSearch]);
+    }, [isHiringRole, clearSearch]);
 
     const filterOptions = isHiringRole ? CATEGORIES_HIRING : SKILL_CHIPS;
 

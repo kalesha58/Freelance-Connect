@@ -86,7 +86,7 @@ const userSchema = new mongoose.Schema({
         freeJobBoosts: { type: Number, default: 0 }
     },
     subscription: {
-        plan: { type: String, enum: ['basic', 'medium', 'premium'], default: 'basic' },
+        plan: { type: String, enum: ['basic', 'monthly', 'quarterly', 'annually'], default: 'basic' },
         status: {
             type: String,
             enum: ['none', 'created', 'authenticated', 'active', 'pending', 'halted', 'cancelled', 'completed', 'expired', 'failed'],

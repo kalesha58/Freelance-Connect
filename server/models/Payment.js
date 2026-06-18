@@ -4,7 +4,7 @@ const paymentSchema = new mongoose.Schema(
     {
         userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
         subscriptionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Subscription', index: true },
-        planKey: { type: String, enum: ['basic', 'medium', 'premium'], default: 'basic' },
+        planKey: { type: String, enum: ['basic', 'monthly', 'quarterly', 'annually'], default: 'basic' },
         razorpayPaymentId: { type: String, index: true },
         razorpayOrderId: { type: String, default: '' },
         razorpayInvoiceId: { type: String, default: '' },

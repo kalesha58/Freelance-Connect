@@ -422,7 +422,7 @@ export default function ChatScreen() {
                             Upgrade to keep chatting
                         </Text>
                         <Text style={[styles.subscriptionBannerText, { color: colors.mutedForeground }]}>
-                            {paywallMessage || "You have used all 3 Basic chat conversations. Medium and Premium unlock more chats."}
+                            {paywallMessage || "You have used all 3 Basic chat conversations. Monthly, Quarterly, or Annually plans unlock unlimited chats."}
                         </Text>
                     </View>
                     <Feather name="chevron-right" size={18} color={colors.primary} />

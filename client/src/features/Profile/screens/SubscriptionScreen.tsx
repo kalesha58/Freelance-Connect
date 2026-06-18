@@ -19,7 +19,7 @@ import { apiClient } from "@/utils/apiClient";
 
 type Plan = {
     id: string;
-    key: "basic" | "medium" | "premium";
+    key: "basic" | "monthly" | "quarterly" | "annually";
     name: string;
     description: string;
     amount: number;
@@ -48,7 +48,9 @@ type SubscriptionResponse = {
 
 const formatPrice = (plan: Plan) => {
     if (plan.amount === 0) return "Free";
-    return `₹${plan.displayAmount.toLocaleString("en-IN")}/month`;
+    if (plan.key === "quarterly") return `₹${plan.displayAmount.toLocaleString("en-IN")} / 3 months`;
+    if (plan.key === "annually") return `₹${plan.displayAmount.toLocaleString("en-IN")} / year`;
+    return `₹${plan.displayAmount.toLocaleString("en-IN")} / month`;
 };
 
 function loadRazorpayCheckout() {
@@ -153,7 +155,7 @@ export default function SubscriptionScreen() {
         <View style={[styles.root, { backgroundColor: colors.background }]}>
             <BrowseScreenHeader
                 title="Subscriptions"
-                subtitle="Upgrade freelancer chat access"
+                subtitle="Upgrade chat access"
                 leftAction={
                     <BrowseHeaderIconButton onPress={() => navigation.goBack()} accessibilityLabel="Go back">
                         <Feather name="arrow-left" size={20} color="#fff" />
@@ -178,7 +180,7 @@ export default function SubscriptionScreen() {
                             </Text>
                             <Text style={[styles.summaryText, { color: colors.mutedForeground }]}>
                                 {activePaid
-                                    ? "Your paid plan unlocks more freelancer chat conversations."
+                                    ? "Your paid plan unlocks unlimited chat conversations."
                                     : "Basic includes 3 distinct chat conversations. Upgrade when you need more."}
                             </Text>
                         </View>

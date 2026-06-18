@@ -19,20 +19,34 @@ const PLAN_DEFINITIONS = [
         chatConversationLimit: 3,
     },
     {
-        key: 'medium',
-        name: 'Medium',
-        description: 'Unlimited freelancer chat access.',
+        key: 'monthly',
+        name: 'Monthly',
+        description: 'Unlimited chat access billed monthly.',
         amount: 24900,
         currency: 'INR',
         chatConversationLimit: -1,
+        interval: 'monthly',
+        intervalCount: 1,
     },
     {
-        key: 'premium',
-        name: 'Premium',
-        description: 'Highest freelancer plan with unlimited chat access.',
-        amount: 89900,
+        key: 'quarterly',
+        name: 'Quarterly',
+        description: 'Unlimited chat access billed quarterly (saves ₹48).',
+        amount: 69900,
         currency: 'INR',
         chatConversationLimit: -1,
+        interval: 'monthly',
+        intervalCount: 3,
+    },
+    {
+        key: 'annually',
+        name: 'Annually',
+        description: 'Unlimited chat access billed annually (saves ₹489).',
+        amount: 249900,
+        currency: 'INR',
+        chatConversationLimit: -1,
+        interval: 'yearly',
+        intervalCount: 1,
     },
 ];
 
@@ -71,9 +85,9 @@ async function ensureDefaultPlans() {
             { key: definition.key },
             {
                 $setOnInsert: {
-                    ...definition,
                     interval: 'monthly',
                     intervalCount: 1,
+                    ...definition,
                     isActive: true,
                 },
             },
@@ -146,16 +160,13 @@ async function getCurrentSubscription(userId) {
 }
 
 async function createSubscriptionForUser(userId, planKey) {
-    if (!['medium', 'premium'].includes(planKey)) {
-        throw Object.assign(new Error('Only Medium and Premium plans can be purchased.'), { statusCode: 400 });
+    if (!['monthly', 'quarterly', 'annually'].includes(planKey)) {
+        throw Object.assign(new Error('Only Monthly, Quarterly, and Annually plans can be purchased.'), { statusCode: 400 });
     }
 
     const user = await User.findById(userId).select('-password');
     if (!user) {
         throw Object.assign(new Error('User not found'), { statusCode: 404 });
-    }
-    if (user.role !== 'freelancer') {
-        throw Object.assign(new Error('Subscriptions are currently available for freelancers only.'), { statusCode: 403 });
     }
 
     await ensureDefaultPlans();
@@ -470,7 +481,7 @@ async function checkChatEntitlement({ userId, participantId }) {
     const effective = getEffectiveSubscription(user);
     const conversationId = getConversationId(userId, participantId);
 
-    if (user.role !== 'freelancer' || effective.chatConversationLimit < 0) {
+    if (effective.chatConversationLimit < 0) {
         await ChatConversationUsage.updateOne(
             { userId, conversationId },
             { $setOnInsert: { participantId, conversationId, source: 'entitlement-check' } },
@@ -515,7 +526,7 @@ async function checkChatEntitlement({ userId, participantId }) {
             allowed: false,
             conversationId,
             reason: 'BASIC_CHAT_LIMIT_REACHED',
-            message: 'Your Basic plan includes 3 chat conversations. Upgrade to Medium or Premium to start more chats.',
+            message: 'Your Basic plan includes 3 chat conversations. Upgrade to Monthly, Quarterly, or Annually to start more chats.',
             plan: effective.plan,
             limit: effective.chatConversationLimit,
             used,

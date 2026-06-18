@@ -235,7 +235,7 @@ export default function SettingsScreen() {
                         colors={colors}
                     />
                     <SettingRow icon="user-plus" label="Refer a Friend" sublabel="Share your code" onPress={() => navigation.navigate("Referral")} colors={colors} />
-                    <SettingRow icon="zap" label="Subscription" sublabel="Basic, Medium & Premium plans" onPress={() => navigation.navigate("Subscription")} colors={colors} />
+                    <SettingRow icon="zap" label="Subscription" sublabel="Monthly, Quarterly & Annual plans" onPress={() => navigation.navigate("Subscription")} colors={colors} />
                     <SettingRow icon="credit-card" label="Payment Methods" sublabel="Manage cards & billing" onPress={() => navigation.navigate("PaymentMethods")} colors={colors} />
                     <SettingRow icon="star" label="My Reviews" onPress={() => navigation.navigate("Ratings")} colors={colors} />
                     <SettingRow icon="shield" label="Security" sublabel="Password & Verification" onPress={() => navigation.navigate("Security")} colors={colors} />

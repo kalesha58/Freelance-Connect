@@ -203,11 +203,31 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
     const convoUnsubRef = useRef<(() => void) | null>(null);
     const statusListenersRef = useRef<Set<string>>(new Set());
     const ensureReadyInFlightRef = useRef<Promise<void> | null>(null);
+    const currentUserIdRef = useRef<string | null>(currentUserId);
+    const nativeReadyRef = useRef(false);
+    const firebaseAuthUidRef = useRef<string | null>(null);
+    const dbRef = useRef<any>(null);
+    const rtdbRef = useRef<any>(null);
 
     const [nativeReady, setNativeReady] = useState(false);
     const [firebaseAuthUid, setFirebaseAuthUid] = useState<string | null>(null);
     const [db, setDb] = useState<any>(null);
     const [rtdb, setRtdb] = useState<any>(null);
+
+    currentUserIdRef.current = currentUserId;
+    nativeReadyRef.current = nativeReady;
+    firebaseAuthUidRef.current = firebaseAuthUid;
+    dbRef.current = db;
+    rtdbRef.current = rtdb;
+
+    const setReadyInstances = useCallback((instances: { db: any; rtdb: any }) => {
+        dbRef.current = instances.db;
+        rtdbRef.current = instances.rtdb;
+        nativeReadyRef.current = true;
+        setDb(instances.db);
+        setRtdb(instances.rtdb);
+        setNativeReady(true);
+    }, []);
 
     const isFirebaseReady =
         nativeReady &&
@@ -229,9 +249,7 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
                     }
                     return;
                 }
-                setDb(instances.db);
-                setRtdb(instances.rtdb);
-                setNativeReady(true);
+                setReadyInstances(instances);
             } catch (err) {
                 console.error('[Firebase] Provider init error:', err);
             }
@@ -241,11 +259,13 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [setReadyInstances]);
 
     useEffect(() => {
         const unsub = onAuthStateChanged(getAuth(), (user: FirebaseAuthTypes.User | null) => {
-            setFirebaseAuthUid(user?.uid ?? null);
+            const uid = user?.uid ?? null;
+            firebaseAuthUidRef.current = uid;
+            setFirebaseAuthUid(uid);
         });
         return unsub;
     }, []);
@@ -262,7 +282,8 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
         }
 
         const run = async () => {
-            if (!currentUserId) {
+            const expectedUserId = currentUserIdRef.current;
+            if (!expectedUserId) {
                 throw new Error('You must be signed in to use chat.');
             }
 
@@ -277,37 +298,54 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
                         firebaseAuthUid,
                     });
                 }
-                throw new Error('Firebase chat is not ready. Please try again.');
+                throw new Error('Could not connect to chat. Check your internet connection and try again.');
             }
 
-            setDb(instances.db);
-            setRtdb(instances.rtdb);
-            setNativeReady(true);
+            setReadyInstances(instances);
 
             let uid = getAuth().currentUser?.uid ?? null;
-            if (uid !== currentUserId) {
-                const syncedUser = await syncFirebaseAuthWithBackend();
-                uid = syncedUser?.uid ?? getAuth().currentUser?.uid ?? null;
-                if (uid !== currentUserId) {
-                    const user = await waitForFirebaseAuth(currentUserId);
-                    uid = user?.uid ?? null;
+
+            // Retry auth sync up to 3 times in case of transient failures
+            // (Android cold-start, network blip, token fetch delay)
+            if (uid !== expectedUserId) {
+                const MAX_SYNC_RETRIES = 3;
+                for (let attempt = 0; attempt < MAX_SYNC_RETRIES; attempt++) {
+                    const syncedUser = await syncFirebaseAuthWithBackend();
+                    uid = syncedUser?.uid ?? getAuth().currentUser?.uid ?? null;
+                    if (uid === expectedUserId) break;
+
+                    if (attempt < MAX_SYNC_RETRIES - 1) {
+                        // Small back-off before next retry
+                        await new Promise<void>((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+                        uid = getAuth().currentUser?.uid ?? null;
+                        if (uid === expectedUserId) break;
+                    }
+                }
+
+                // If still not matching after retries, wait for auth state change
+                if (uid !== expectedUserId) {
+                    const authUser = await waitForFirebaseAuth(expectedUserId);
+                    uid = authUser?.uid ?? null;
                 }
             }
 
+            firebaseAuthUidRef.current = uid;
+            setFirebaseAuthUid(uid);
+
             if (
-                !isChatReady(true, instances.db, instances.rtdb, currentUserId, uid)
+                !isChatReady(true, instances.db, instances.rtdb, expectedUserId, uid)
             ) {
                 if (__DEV__) {
                     console.warn('[Firebase] ensureFirebaseReady: auth or native gate failed', {
                         nativeReady: true,
                         hasDb: !!instances.db,
                         hasRtdb: !!instances.rtdb,
-                        currentUserId,
+                        currentUserId: expectedUserId,
                         firebaseAuthUid: uid,
                     });
                 }
                 throw new Error(
-                    'Chat is unavailable. Check your connection or try again later.'
+                    'Chat is still connecting. Please wait a moment and try again.'
                 );
             }
         };
@@ -317,7 +355,7 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
         });
         ensureReadyInFlightRef.current = promise;
         return promise;
-    }, [currentUserId, nativeReady, db, rtdb, firebaseAuthUid]);
+    }, [nativeReady, db, rtdb, firebaseAuthUid, setReadyInstances]);
 
     // ── Real-time messages (latest page + optional older pages) ──
     const getMessages = useCallback((conversationId: string, onUpdate: (msgs: FirebaseMessage[]) => void) => {
@@ -408,13 +446,20 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
         receiverName?: string,
         receiverAvatar?: string
     ): Promise<string> => {
-        if (!isFirebaseReady || !db) {
+        await ensureFirebaseReady();
+
+        const readyDb = dbRef.current;
+        const readyRtdb = rtdbRef.current;
+        const expectedUserId = currentUserIdRef.current;
+        const readyAuthUid = firebaseAuthUidRef.current;
+
+        if (!isChatReady(nativeReadyRef.current, readyDb, readyRtdb, expectedUserId, readyAuthUid)) {
             console.error('[Firebase] sendMessage called before Firebase was ready.');
             throw new Error('Firebase chat is not ready. Please try again.');
         }
 
         const convId = buildConversationId(senderId, receiverId);
-        const convRef = doc(db, 'conversations', convId);
+        const convRef = doc(readyDb, 'conversations', convId);
         const now = Date.now();
 
         // Build metadata maps for participant names & avatars
@@ -450,7 +495,7 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
         }
 
         return convId;
-    }, [db, isFirebaseReady]);
+    }, [ensureFirebaseReady]);
 
     // ── Mark conversation as read ─────────────────────────────
     const markConversationRead = useCallback(async (conversationId: string, userId: string) => {

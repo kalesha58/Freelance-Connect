@@ -103,6 +103,6 @@ export function waitForFirebaseAuth(expectedUid: string): Promise<FirebaseAuthTy
         setTimeout(() => {
             const latest = authInstance.currentUser;
             finish(latest?.uid === expectedUid ? latest : null);
-        }, 10000);
+        }, 15000);
     });
 }

@@ -5,7 +5,7 @@ const subscriptionSchema = new mongoose.Schema(
         userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
         planKey: {
             type: String,
-            enum: ['basic', 'medium', 'premium'],
+            enum: ['basic', 'monthly', 'quarterly', 'annually'],
             required: true,
             default: 'basic',
         },

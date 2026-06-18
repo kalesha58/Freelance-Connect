@@ -112,7 +112,7 @@ export interface User {
     isSubscribed?: boolean;
     chatUnlockCount?: number;
     subscription?: {
-        plan?: "basic" | "medium" | "premium";
+        plan?: "basic" | "monthly" | "quarterly" | "annually";
         status?: "none" | "created" | "authenticated" | "active" | "pending" | "halted" | "cancelled" | "completed" | "expired" | "failed";
         razorpayCustomerId?: string;
         razorpaySubscriptionId?: string;
