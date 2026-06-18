@@ -28,7 +28,8 @@ type Plan = {
     interval: "monthly";
     chatConversationLimit: number;
     isCurrent: boolean;
-    razorpayPlanReady: boolean;
+    paymentReady?: boolean;
+    razorpayPlanReady?: boolean;
 };
 
 type CurrentSubscription = {
@@ -37,8 +38,8 @@ type CurrentSubscription = {
     chatConversationLimit: number;
     isPaidActive: boolean;
     isPendingApproval?: boolean;
+    isExpired?: boolean;
     adminApprovalStatus?: "none" | "pending" | "approved" | "rejected";
-    razorpaySubscriptionId?: string;
     currentPeriodEnd?: string;
 };
 
@@ -55,8 +56,26 @@ const formatPrice = (plan: Plan) => {
     return `₹${plan.displayAmount.toLocaleString("en-IN")} / month`;
 };
 
+const formatValidUntil = (value?: string) => {
+    if (!value) return null;
+    return new Date(value).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+    });
+};
+
+const getPayButtonLabel = (plan: Plan, isActive: boolean, activePaid: boolean) => {
+    if (plan.key === "monthly") return isActive && activePaid ? "Renew — 1 month" : "Pay for 1 month";
+    if (plan.key === "quarterly") return isActive && activePaid ? "Renew — 3 months" : "Pay for 3 months";
+    if (plan.key === "annually") return isActive && activePaid ? "Renew — 1 year" : "Pay for 1 year";
+    return `Pay for ${plan.name}`;
+};
+
+const isPlanPaymentReady = (plan: Plan) =>
+    plan.paymentReady ?? plan.razorpayPlanReady ?? (plan.amount > 0);
+
 function loadRazorpayCheckout() {
-    // Keep the native dependency out of web bundles at runtime.
     const mod = require("react-native-razorpay");
     return mod.default || mod;
 }
@@ -73,6 +92,7 @@ export default function SubscriptionScreen() {
     const activePlanKey = current?.plan || "basic";
     const activePaid = !!current?.isPaidActive;
     const pendingApproval = !!current?.isPendingApproval || current?.adminApprovalStatus === "pending";
+    const validUntil = formatValidUntil(current?.currentPeriodEnd);
 
     const load = useCallback(async () => {
         try {
@@ -99,7 +119,7 @@ export default function SubscriptionScreen() {
     );
 
     const handleSubscribe = async (plan: Plan) => {
-        if (plan.key === "basic" || plan.key === activePlanKey) return;
+        if (plan.key === "basic") return;
         if (Platform.OS === "web") {
             Alert.alert("Use the mobile app", "Razorpay Checkout is available in the iOS and Android app for now.");
             return;
@@ -121,7 +141,7 @@ export default function SubscriptionScreen() {
             await load();
             Alert.alert(
                 "Payment received",
-                `Your ${plan.name} payment was successful. Unlimited chat will unlock once an admin approves your subscription.`
+                `Your ${plan.name} payment was successful. Unlimited chat will unlock once an admin approves your plan.`
             );
         } catch (err: any) {
             const message = err?.description || err?.message || "Payment could not be completed.";
@@ -133,21 +153,23 @@ export default function SubscriptionScreen() {
 
     const handleCancel = async () => {
         Alert.alert(
-            "Cancel subscription?",
-            "Your account will return to Basic and new chats will be limited after the current state is updated.",
+            "End plan after current period?",
+            validUntil
+                ? `Access continues until ${validUntil}, then returns to Basic. No auto-debit or future charges.`
+                : "Your prepaid access will end and you will return to Basic.",
             [
                 { text: "Keep plan", style: "cancel" },
                 {
-                    text: "Cancel plan",
+                    text: "End plan",
                     style: "destructive",
                     onPress: async () => {
                         try {
                             setCancelling(true);
                             await apiClient("/subscriptions/cancel", { method: "POST" });
                             await load();
-                            Alert.alert("Subscription cancelled", "Your subscription has been cancelled.");
+                            Alert.alert("Plan updated", validUntil ? `Access continues until ${validUntil}.` : "Your plan has been updated.");
                         } catch (err: any) {
-                            Alert.alert("Could not cancel", err?.message || "Please try again.");
+                            Alert.alert("Could not update plan", err?.message || "Please try again.");
                         } finally {
                             setCancelling(false);
                         }
@@ -161,7 +183,7 @@ export default function SubscriptionScreen() {
         <View style={[styles.root, { backgroundColor: colors.background }]}>
             <BrowseScreenHeader
                 title="Subscriptions"
-                subtitle="Upgrade chat access"
+                subtitle="Prepaid chat access"
                 leftAction={
                     <BrowseHeaderIconButton onPress={() => navigation.goBack()} accessibilityLabel="Go back">
                         <Feather name="arrow-left" size={20} color="#fff" />
@@ -186,11 +208,16 @@ export default function SubscriptionScreen() {
                             </Text>
                             <Text style={[styles.summaryText, { color: colors.mutedForeground }]}>
                                 {activePaid
-                                    ? "Your paid plan unlocks unlimited chat conversations."
+                                    ? `Unlimited chat is active${validUntil ? ` until ${validUntil}` : ""}. Renew manually before expiry — no auto-debit.`
                                     : pendingApproval
                                     ? "Payment received — awaiting admin approval. You still have 3 chat conversations until approved."
-                                    : "Basic includes 3 distinct chat conversations. Upgrade when you need more."}
+                                    : current?.isExpired
+                                    ? "Your prepaid plan expired. Choose a plan below to renew."
+                                    : "Basic includes 3 distinct chat conversations. Pay once to unlock more — no auto-debit."}
                             </Text>
+                            {validUntil && (activePaid || pendingApproval) && (
+                                <Text style={[styles.validUntilText, { color: colors.primary }]}>Valid until {validUntil}</Text>
+                            )}
                             {pendingApproval && (
                                 <View style={[styles.pendingBadge, { backgroundColor: colors.warning + "22", borderColor: colors.warning }]}>
                                     <Text style={[styles.pendingBadgeText, { color: colors.warning }]}>Pending admin approval</Text>
@@ -203,6 +230,9 @@ export default function SubscriptionScreen() {
                         const isActive = plan.key === activePlanKey;
                         const isBusy = processingPlan === plan.key;
                         const isPaidPlan = plan.key !== "basic";
+                        const paymentReady = isPlanPaymentReady(plan);
+                        const renewBlocked = isActive && pendingApproval && !activePaid;
+
                         return (
                             <View
                                 key={plan.key}
@@ -237,29 +267,27 @@ export default function SubscriptionScreen() {
 
                                 <View style={styles.featureList}>
                                     <Feature label={plan.chatConversationLimit < 0 ? "Unlimited chat conversations" : `${plan.chatConversationLimit} chat conversations`} colors={colors} />
-                                    <Feature label="Razorpay secure billing" colors={colors} />
-                                    <Feature label="Webhook-backed payment status" colors={colors} />
+                                    <Feature label="One-time payment — no auto-debit" colors={colors} />
+                                    <Feature label="Manual renewal when your period ends" colors={colors} />
                                 </View>
 
                                 {isPaidPlan && (
                                     <TouchableOpacity
                                         style={[
                                             styles.subscribeButton,
-                                            (isBusy || !plan.razorpayPlanReady) && styles.disabledButton,
+                                            (isBusy || !paymentReady || renewBlocked) && styles.disabledButton,
                                             {
-                                                backgroundColor: isActive ? colors.muted : colors.buttonPrimary,
+                                                backgroundColor: renewBlocked ? colors.muted : colors.buttonPrimary,
                                             },
                                         ]}
-                                        disabled={isActive || isBusy || !plan.razorpayPlanReady}
-                                        onPress={() => {
-                                            handleSubscribe(plan);
-                                        }}
+                                        disabled={isBusy || !paymentReady || renewBlocked}
+                                        onPress={() => handleSubscribe(plan)}
                                     >
                                         {isBusy ? (
                                             <ActivityIndicator color="#fff" />
                                         ) : (
-                                            <Text style={[styles.subscribeButtonText, { color: isActive ? colors.mutedForeground : colors.onButtonPrimary }]}>
-                                                {isActive ? "Current plan" : `Upgrade to ${plan.name}`}
+                                            <Text style={[styles.subscribeButtonText, { color: colors.onButtonPrimary }]}>
+                                                {getPayButtonLabel(plan, isActive, activePaid)}
                                             </Text>
                                         )}
                                     </TouchableOpacity>
@@ -277,7 +305,7 @@ export default function SubscriptionScreen() {
                             {cancelling ? (
                                 <ActivityIndicator color={colors.destructive} />
                             ) : (
-                                <Text style={[styles.cancelButtonText, { color: colors.destructive }]}>Cancel paid subscription</Text>
+                                <Text style={[styles.cancelButtonText, { color: colors.destructive }]}>End plan after current period</Text>
                             )}
                         </TouchableOpacity>
                     )}
@@ -304,6 +332,7 @@ const styles = StyleSheet.create({
     summaryCopy: { flex: 1 },
     summaryTitle: { fontSize: 15, fontWeight: "800" },
     summaryText: { fontSize: 12, lineHeight: 18, marginTop: 4 },
+    validUntilText: { fontSize: 12, fontWeight: "700", marginTop: 8 },
     pendingBadge: { marginTop: 10, alignSelf: 'flex-start', borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
     pendingBadgeText: { fontSize: 11, fontWeight: '800' },
     planCard: { borderRadius: 20, borderWidth: 1.5, padding: 16 },

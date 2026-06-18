@@ -52,13 +52,9 @@ const PLAN_DEFINITIONS = [
     },
 ];
 
-const ACTIVE_SUBSCRIPTION_STATUSES = new Set(['authenticated', 'active', 'pending']);
-const TERMINAL_SUBSCRIPTION_STATUSES = new Set(['halted', 'cancelled', 'completed', 'expired', 'failed']);
-
-function toDateFromUnix(value) {
-    if (!value) return undefined;
-    return new Date(Number(value) * 1000);
-}
+const ACTIVE_SUBSCRIPTION_STATUSES = new Set(['active', 'authenticated', 'pending']);
+const TERMINAL_SUBSCRIPTION_STATUSES = new Set(['halted', 'completed', 'expired', 'failed']);
+const PAID_ACCESS_STATUSES = new Set(['active', 'cancelled']);
 
 function getConversationId(userId, participantId) {
     return [String(userId), String(participantId)].sort().join('_');
@@ -76,14 +72,43 @@ function normalizePlanForClient(plan, currentPlanKey) {
         interval: plan.interval,
         chatConversationLimit: plan.chatConversationLimit,
         isCurrent: plan.key === currentPlanKey,
-        razorpayPlanReady: plan.key === 'basic' || !!plan.razorpayPlanId,
+        paymentReady: plan.key === 'basic' || (plan.isActive !== false && plan.amount > 0),
+        razorpayPlanReady: plan.key === 'basic' || (plan.isActive !== false && plan.amount > 0),
+    };
+}
+
+function isPeriodValid(periodEnd) {
+    if (!periodEnd) return false;
+    return new Date(periodEnd) > new Date();
+}
+
+function computePrepaidPeriod(planKey, user) {
+    const now = new Date();
+    const existingEnd = user?.subscription?.currentPeriodEnd
+        ? new Date(user.subscription.currentPeriodEnd)
+        : null;
+    const extendFrom = existingEnd && existingEnd > now ? existingEnd : now;
+    const periodEnd = new Date(extendFrom);
+
+    if (planKey === 'monthly') {
+        periodEnd.setMonth(periodEnd.getMonth() + 1);
+    } else if (planKey === 'quarterly') {
+        periodEnd.setMonth(periodEnd.getMonth() + 3);
+    } else if (planKey === 'annually') {
+        periodEnd.setFullYear(periodEnd.getFullYear() + 1);
+    }
+
+    return {
+        currentPeriodStart: now,
+        currentPeriodEnd: periodEnd,
     };
 }
 
 function grantUnlimitedChat(subscription) {
-    const paidAndActive = ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status);
+    const paidAndActive = PAID_ACCESS_STATUSES.has(subscription.status);
     const adminApproved = subscription.adminApprovalStatus === 'approved';
-    return paidAndActive && adminApproved;
+    const notExpired = isPeriodValid(subscription.currentPeriodEnd);
+    return paidAndActive && adminApproved && notExpired;
 }
 
 async function logPaymentEvent({
@@ -129,24 +154,6 @@ async function markSubscriptionPendingApproval(subscription) {
     return subscription;
 }
 
-async function ensureRazorpayPlan(plan) {
-    if (plan.key === 'basic' || plan.razorpayPlanId) return plan;
-    const razorpayPlan = await razorpayService.createPlan(plan);
-    plan.razorpayPlanId = razorpayPlan.id;
-    plan.razorpayPlanCreatedAt = new Date();
-    plan.metadata = {
-        ...(plan.metadata || {}),
-        razorpayPlan: {
-            id: razorpayPlan.id,
-            period: razorpayPlan.period,
-            interval: razorpayPlan.interval,
-            amount: plan.amount,
-        },
-    };
-    await plan.save();
-    return plan;
-}
-
 function buildSavingsDescription(planKey, monthlyAmountPaise, amountPaise) {
     const monthlyRupees = monthlyAmountPaise / 100;
     const priceRupees = amountPaise / 100;
@@ -181,29 +188,31 @@ async function seedSubscriptionPlansOnly() {
     }
 }
 
-async function ensureDefaultPlans() {
-    const plans = [];
-    for (const definition of PLAN_DEFINITIONS) {
-        const plan = await SubscriptionPlan.findOneAndUpdate(
-            { key: definition.key },
-            {
-                $setOnInsert: {
-                    ...definition,
-                    interval: definition.interval || 'monthly',
-                    intervalCount: definition.intervalCount ?? 1,
-                    isActive: true,
-                },
-            },
-            { new: true, upsert: true }
-        );
-        plans.push(plan);
-    }
-
-    for (const plan of plans) {
-        await ensureRazorpayPlan(plan);
-    }
-
+async function listActivePlans() {
+    await seedSubscriptionPlansOnly();
     return SubscriptionPlan.find({ isActive: true }).sort({ amount: 1 });
+}
+
+async function expireUserSubscriptionIfNeeded(user) {
+    const sub = user.subscription || {};
+    if (!sub.currentPeriodEnd || sub.plan === 'basic') return user;
+    if (isPeriodValid(sub.currentPeriodEnd)) return user;
+
+    await User.findByIdAndUpdate(user._id, {
+        $set: {
+            'subscription.plan': 'basic',
+            'subscription.status': 'expired',
+            'subscription.adminApprovalStatus': 'none',
+            'subscription.chatConversationLimit': 3,
+        },
+    });
+
+    await Subscription.updateMany(
+        { userId: user._id, status: { $in: ['active', 'cancelled'] } },
+        { $set: { status: 'expired', adminApprovalStatus: 'none' } }
+    );
+
+    return User.findById(user._id).select('-password');
 }
 
 function getEffectiveSubscription(user) {
@@ -211,7 +220,8 @@ function getEffectiveSubscription(user) {
     const plan = subscription.plan || 'basic';
     const status = subscription.status || 'none';
     const adminApprovalStatus = subscription.adminApprovalStatus || 'none';
-    const paidAndActive = plan !== 'basic' && ACTIVE_SUBSCRIPTION_STATUSES.has(status);
+    const notExpired = isPeriodValid(subscription.currentPeriodEnd);
+    const paidAndActive = plan !== 'basic' && PAID_ACCESS_STATUSES.has(status) && notExpired;
     const isFullyEntitled = paidAndActive && adminApprovalStatus === 'approved';
 
     if (isFullyEntitled) {
@@ -222,6 +232,7 @@ function getEffectiveSubscription(user) {
             chatConversationLimit: -1,
             isPaidActive: true,
             isPendingApproval: false,
+            isExpired: false,
         };
     }
 
@@ -233,25 +244,30 @@ function getEffectiveSubscription(user) {
             chatConversationLimit: 3,
             isPaidActive: false,
             isPendingApproval: true,
+            isExpired: false,
         };
     }
 
+    const wasPaid = plan !== 'basic' && !notExpired;
+
     return {
         plan: 'basic',
-        status: plan === 'basic' ? 'none' : status,
-        adminApprovalStatus,
+        status: wasPaid ? 'expired' : plan === 'basic' ? 'none' : status,
+        adminApprovalStatus: wasPaid ? 'none' : adminApprovalStatus,
         chatConversationLimit: 3,
         isPaidActive: false,
         isPendingApproval: false,
+        isExpired: wasPaid,
     };
 }
 
 async function getCurrentSubscription(userId) {
-    const user = await User.findById(userId).select('-password');
+    let user = await User.findById(userId).select('-password');
     if (!user) {
         throw Object.assign(new Error('User not found'), { statusCode: 404 });
     }
-    const plans = await ensureDefaultPlans();
+    user = await expireUserSubscriptionIfNeeded(user);
+    const plans = await listActivePlans();
     const effective = getEffectiveSubscription(user);
     const latestSubscription = await Subscription.findOne({ userId: user._id })
         .sort({ createdAt: -1 })
@@ -261,10 +277,11 @@ async function getCurrentSubscription(userId) {
         keyId: razorpayService.getPublicKeyId(),
         current: {
             ...effective,
-            razorpaySubscriptionId: user.subscription?.razorpaySubscriptionId || '',
+            razorpayOrderId: latestSubscription?.razorpayOrderId || '',
             currentPeriodStart: user.subscription?.currentPeriodStart,
             currentPeriodEnd: user.subscription?.currentPeriodEnd,
             lastPaymentAt: user.subscription?.lastPaymentAt,
+            cancelRequestedAt: user.subscription?.cancelRequestedAt,
         },
         latestSubscription,
         plans: plans.map((plan) => normalizePlanForClient(plan, effective.plan)),
@@ -281,51 +298,36 @@ async function createSubscriptionForUser(userId, planKey) {
         throw Object.assign(new Error('User not found'), { statusCode: 404 });
     }
 
-    await ensureDefaultPlans();
+    await seedSubscriptionPlansOnly();
     const plan = await SubscriptionPlan.findOne({ key: planKey, isActive: true });
-    if (!plan?.razorpayPlanId) {
-        throw Object.assign(new Error('Razorpay plan is not ready. Please try again later.'), { statusCode: 503 });
+    if (!plan || plan.amount <= 0) {
+        throw Object.assign(new Error('This plan is not available for purchase.'), { statusCode: 503 });
     }
-
-    let customerId = user.subscription?.razorpayCustomerId;
-    if (!customerId) {
-        const customer = await razorpayService.createCustomerForUser(user);
-        customerId = customer.id;
-        user.subscription = {
-            ...(user.subscription?.toObject?.() || user.subscription || {}),
-            razorpayCustomerId: customerId,
-        };
-        await user.save();
-    }
-
-    const razorpaySubscription = await razorpayService.createSubscription({
-        plan,
-        user,
-        customerId,
-    });
 
     const subscription = await Subscription.create({
         userId: user._id,
         planKey: plan.key,
         planId: plan._id,
-        status: razorpaySubscription.status || 'created',
+        billingMode: 'prepaid',
+        status: 'created',
         amount: plan.amount,
         currency: plan.currency,
-        razorpayCustomerId: customerId,
-        razorpayPlanId: plan.razorpayPlanId,
-        razorpaySubscriptionId: razorpaySubscription.id,
-        currentPeriodStart: toDateFromUnix(razorpaySubscription.current_start),
-        currentPeriodEnd: toDateFromUnix(razorpaySubscription.current_end),
-        chargeAt: toDateFromUnix(razorpaySubscription.charge_at),
-        totalCount: razorpaySubscription.total_count || 120,
-        paidCount: razorpaySubscription.paid_count || 0,
-        remainingCount: razorpaySubscription.remaining_count || 120,
-        shortUrl: razorpaySubscription.short_url || '',
-        notes: razorpaySubscription.notes || {},
         adminApprovalStatus: 'none',
     });
 
-    await updateUserSubscriptionFromSubscription(subscription);
+    const razorpayOrder = await razorpayService.createOrder({
+        amount: plan.amount,
+        currency: plan.currency || 'INR',
+        receipt: `prepaid_${subscription._id}`,
+        notes: {
+            userId: String(user._id),
+            planKey: plan.key,
+            subscriptionId: String(subscription._id),
+        },
+    });
+
+    subscription.razorpayOrderId = razorpayOrder.id;
+    await subscription.save();
 
     await logPaymentEvent({
         type: 'subscription_started',
@@ -335,23 +337,25 @@ async function createSubscriptionForUser(userId, planKey) {
         amount: plan.amount,
         currency: plan.currency,
         statusAfter: subscription.status,
-        razorpaySubscriptionId: subscription.razorpaySubscriptionId,
-        notes: `Subscription created for ${plan.name} plan`,
+        notes: `Prepaid checkout started for ${plan.name} plan`,
+        metadata: { razorpayOrderId: razorpayOrder.id },
     });
 
     const brand = getCheckoutBrand();
 
     return {
         keyId: razorpayService.getPublicKeyId(),
-        subscriptionId: razorpaySubscription.id,
+        orderId: razorpayOrder.id,
         amount: plan.amount,
         currency: plan.currency,
         plan: normalizePlanForClient(plan, plan.key),
         checkout: {
             key: razorpayService.getPublicKeyId(),
-            subscription_id: razorpaySubscription.id,
+            order_id: razorpayOrder.id,
+            amount: plan.amount,
+            currency: plan.currency || 'INR',
             name: brand.name,
-            description: plan.description || `${plan.name} subscription`,
+            description: plan.description || `${plan.name} prepaid access`,
             image: brand.image,
             prefill: {
                 name: user.name,
@@ -361,68 +365,53 @@ async function createSubscriptionForUser(userId, planKey) {
             notes: {
                 userId: String(user._id),
                 planKey: plan.key,
+                subscriptionId: String(subscription._id),
             },
             theme: { color: brand.themeColor },
         },
     };
 }
 
-async function verifyCheckoutPayment(userId, payload) {
-    const isValid = razorpayService.verifySubscriptionCheckoutSignature({
-        razorpayPaymentId: payload.razorpay_payment_id,
-        razorpaySubscriptionId: payload.razorpay_subscription_id,
-        razorpaySignature: payload.razorpay_signature,
-    });
-    if (!isValid) {
-        throw Object.assign(new Error('Payment signature verification failed.'), { statusCode: 400 });
-    }
+async function applyPrepaidPaymentSuccess(subscription, user, { paymentId, orderId, source }) {
+    const statusBefore = subscription.status;
+    const { currentPeriodStart, currentPeriodEnd } = computePrepaidPeriod(subscription.planKey, user);
 
-    const existing = await Subscription.findOne({
-        razorpaySubscriptionId: payload.razorpay_subscription_id,
-        userId,
-    });
-    const statusBefore = existing?.status;
-
-    const subscription = await Subscription.findOneAndUpdate(
-        { razorpaySubscriptionId: payload.razorpay_subscription_id, userId },
-        {
-            $set: {
-                status: 'authenticated',
-                lastWebhookEvent: 'checkout.verify',
-                lastWebhookAt: new Date(),
-            },
-        },
-        { new: true }
-    );
-    if (!subscription) {
-        throw Object.assign(new Error('Subscription not found for this payment.'), { statusCode: 404 });
-    }
+    subscription.status = 'active';
+    subscription.currentPeriodStart = currentPeriodStart;
+    subscription.currentPeriodEnd = currentPeriodEnd;
+    subscription.lastWebhookEvent = source;
+    subscription.lastWebhookAt = new Date();
+    await subscription.save();
 
     await markSubscriptionPendingApproval(subscription);
 
     const payment = await Payment.findOneAndUpdate(
-        { razorpayPaymentId: payload.razorpay_payment_id },
+        { razorpayPaymentId: paymentId },
         {
             $set: {
-                userId,
+                userId: subscription.userId,
                 subscriptionId: subscription._id,
                 planKey: subscription.planKey,
-                razorpayPaymentId: payload.razorpay_payment_id,
-                razorpaySubscriptionId: payload.razorpay_subscription_id,
+                razorpayPaymentId: paymentId,
+                razorpayOrderId: orderId || subscription.razorpayOrderId,
                 amount: subscription.amount,
                 currency: subscription.currency,
-                status: 'authorized',
-                raw: payload,
+                status: 'captured',
+                capturedAt: new Date(),
             },
         },
         { upsert: true, new: true }
     );
 
+    await User.findByIdAndUpdate(subscription.userId, {
+        $set: { 'subscription.lastPaymentAt': new Date() },
+    });
+
     await updateUserSubscriptionFromSubscription(subscription);
 
     await logPaymentEvent({
-        type: 'payment_authorized',
-        userId,
+        type: source === 'checkout.verify' ? 'payment_captured' : 'payment_captured',
+        userId: subscription.userId,
         subscriptionId: subscription._id,
         paymentId: payment._id,
         planKey: subscription.planKey,
@@ -430,41 +419,75 @@ async function verifyCheckoutPayment(userId, payload) {
         currency: subscription.currency,
         statusBefore,
         statusAfter: subscription.status,
+        razorpayPaymentId: paymentId,
+        notes: source === 'checkout.verify' ? 'Prepaid checkout payment verified' : 'Prepaid payment captured via webhook',
+        metadata: { razorpayOrderId: orderId || subscription.razorpayOrderId },
+    });
+
+    return { subscription, payment };
+}
+
+async function verifyCheckoutPayment(userId, payload) {
+    const isValid = razorpayService.verifyOrderCheckoutSignature({
+        razorpayOrderId: payload.razorpay_order_id,
         razorpayPaymentId: payload.razorpay_payment_id,
-        razorpaySubscriptionId: payload.razorpay_subscription_id,
-        notes: 'Checkout payment verified',
+        razorpaySignature: payload.razorpay_signature,
+    });
+    if (!isValid) {
+        throw Object.assign(new Error('Payment signature verification failed.'), { statusCode: 400 });
+    }
+
+    const subscription = await Subscription.findOne({
+        razorpayOrderId: payload.razorpay_order_id,
+        userId,
+    });
+    if (!subscription) {
+        throw Object.assign(new Error('Subscription not found for this payment.'), { statusCode: 404 });
+    }
+
+    if (subscription.status === 'active' && subscription.adminApprovalStatus !== 'none') {
+        return getCurrentSubscription(userId);
+    }
+
+    const user = await User.findById(userId).select('-password');
+    await applyPrepaidPaymentSuccess(subscription, user, {
+        paymentId: payload.razorpay_payment_id,
+        orderId: payload.razorpay_order_id,
+        source: 'checkout.verify',
     });
 
     return getCurrentSubscription(userId);
 }
 
 async function updateUserSubscriptionFromSubscription(subscription) {
-    const isActive = ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status);
-    const isTerminal = TERMINAL_SUBSCRIPTION_STATUSES.has(subscription.status);
+    const notExpired = isPeriodValid(subscription.currentPeriodEnd);
+    const isPaidAccess = PAID_ACCESS_STATUSES.has(subscription.status) && notExpired;
     const unlimited = grantUnlimitedChat(subscription);
-    const planKey = isActive ? subscription.planKey : isTerminal ? 'basic' : subscription.planKey || 'basic';
-    const effectivePlan = isActive || (!isTerminal && subscription.planKey !== 'basic') ? subscription.planKey : 'basic';
+    const isTerminal = TERMINAL_SUBSCRIPTION_STATUSES.has(subscription.status);
 
     const userUpdate = {
-        'subscription.plan': isTerminal ? 'basic' : effectivePlan,
-        'subscription.status': isActive ? subscription.status : isTerminal ? subscription.status : subscription.status || 'created',
-        'subscription.razorpayCustomerId': subscription.razorpayCustomerId || '',
-        'subscription.razorpaySubscriptionId': subscription.razorpaySubscriptionId || '',
+        'subscription.plan': isPaidAccess ? subscription.planKey : 'basic',
+        'subscription.status':
+            !notExpired && subscription.planKey !== 'basic'
+                ? 'expired'
+                : isPaidAccess
+                  ? subscription.status
+                  : isTerminal
+                    ? subscription.status
+                    : subscription.status || 'created',
+        'subscription.razorpayOrderId': subscription.razorpayOrderId || '',
         'subscription.currentPeriodStart': subscription.currentPeriodStart,
         'subscription.currentPeriodEnd': subscription.currentPeriodEnd,
         'subscription.chatConversationLimit': unlimited ? -1 : 3,
+        'subscription.cancelRequestedAt': subscription.cancelRequestedAt,
         'subscription.cancelledAt': subscription.cancelledAt,
         'subscription.failureReason': subscription.failureReason || '',
-        'subscription.adminApprovalStatus': isTerminal ? 'none' : subscription.adminApprovalStatus || 'none',
+        'subscription.adminApprovalStatus':
+            isTerminal || !notExpired ? 'none' : subscription.adminApprovalStatus || 'none',
         'subscription.adminApprovedAt': subscription.adminApprovedAt,
         'subscription.adminRejectedAt': subscription.adminRejectedAt,
         'subscription.adminRejectionReason': subscription.adminRejectionReason || '',
     };
-
-    if (isTerminal) {
-        userUpdate['subscription.plan'] = 'basic';
-        userUpdate['subscription.adminApprovalStatus'] = 'none';
-    }
 
     await User.findByIdAndUpdate(subscription.userId, { $set: userUpdate });
 }
@@ -504,55 +527,21 @@ async function upsertPaymentFromEntity(paymentEntity, subscription) {
     );
 }
 
-async function upsertSubscriptionFromEntity(subscriptionEntity, eventName) {
-    if (!subscriptionEntity?.id) return null;
-    const plan = await SubscriptionPlan.findOne({ razorpayPlanId: subscriptionEntity.plan_id });
-    const userId = subscriptionEntity.notes?.userId;
-    let existing = await Subscription.findOne({ razorpaySubscriptionId: subscriptionEntity.id });
-
-    if (!existing && !userId) return null;
-
-    const statusBefore = existing?.status;
-    const update = {
-        planKey: plan?.key || subscriptionEntity.notes?.planKey || existing?.planKey || 'basic',
-        planId: plan?._id || existing?.planId,
-        status: subscriptionEntity.status || existing?.status || 'created',
-        amount: plan?.amount || existing?.amount || 0,
-        currency: plan?.currency || existing?.currency || 'INR',
-        razorpayPlanId: subscriptionEntity.plan_id || existing?.razorpayPlanId || '',
-        razorpaySubscriptionId: subscriptionEntity.id,
-        currentPeriodStart: toDateFromUnix(subscriptionEntity.current_start),
-        currentPeriodEnd: toDateFromUnix(subscriptionEntity.current_end),
-        chargeAt: toDateFromUnix(subscriptionEntity.charge_at),
-        totalCount: subscriptionEntity.total_count ?? existing?.totalCount ?? 120,
-        paidCount: subscriptionEntity.paid_count ?? existing?.paidCount ?? 0,
-        remainingCount: subscriptionEntity.remaining_count ?? existing?.remainingCount ?? 120,
-        shortUrl: subscriptionEntity.short_url || existing?.shortUrl || '',
-        notes: subscriptionEntity.notes || existing?.notes || {},
-        lastWebhookEvent: eventName,
-        lastWebhookAt: new Date(),
-    };
-
-    if (subscriptionEntity.status === 'cancelled') update.cancelledAt = new Date();
-    if (subscriptionEntity.status === 'halted') update.failureReason = 'Subscription halted by Razorpay.';
-    if (TERMINAL_SUBSCRIPTION_STATUSES.has(subscriptionEntity.status)) {
-        update.adminApprovalStatus = 'none';
+async function findSubscriptionForPayment(paymentEntity) {
+    if (!paymentEntity) return null;
+    if (paymentEntity.order_id) {
+        const byOrder = await Subscription.findOne({ razorpayOrderId: paymentEntity.order_id });
+        if (byOrder) return byOrder;
     }
-
-    existing = await Subscription.findOneAndUpdate(
-        { razorpaySubscriptionId: subscriptionEntity.id },
-        {
-            $set: {
-                userId: existing?.userId || userId,
-                ...update,
-            },
-        },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
-
-    await updateUserSubscriptionFromSubscription(existing);
-    existing._statusBefore = statusBefore;
-    return existing;
+    const userId = paymentEntity.notes?.userId;
+    const subscriptionId = paymentEntity.notes?.subscriptionId;
+    if (subscriptionId) {
+        return Subscription.findById(subscriptionId);
+    }
+    if (userId) {
+        return Subscription.findOne({ userId }).sort({ createdAt: -1 });
+    }
+    return null;
 }
 
 async function processWebhook(rawBody, signature) {
@@ -579,44 +568,29 @@ async function processWebhook(rawBody, signature) {
 
     try {
         const eventName = payload.event || 'unknown';
-        const subscriptionEntity = payload.payload?.subscription?.entity;
         const paymentEntity = payload.payload?.payment?.entity;
         const refundEntity = payload.payload?.refund?.entity;
-        const invoiceEntity = payload.payload?.invoice?.entity;
 
-        let subscription = await upsertSubscriptionFromEntity(subscriptionEntity, eventName);
-        if (!subscription && paymentEntity?.subscription_id) {
-            subscription = await Subscription.findOne({ razorpaySubscriptionId: paymentEntity.subscription_id });
-        }
-        if (!subscription && invoiceEntity?.subscription_id) {
-            subscription = await Subscription.findOne({ razorpaySubscriptionId: invoiceEntity.subscription_id });
-        }
-
+        let subscription = await findSubscriptionForPayment(paymentEntity);
         let payment = null;
         if (paymentEntity) {
             payment = await upsertPaymentFromEntity(paymentEntity, subscription);
         }
 
-        if (eventName === 'subscription.created' && subscription) {
-            await logPaymentEvent({
-                type: 'subscription_started',
-                userId: subscription.userId,
-                subscriptionId: subscription._id,
-                planKey: subscription.planKey,
-                amount: subscription.amount,
-                currency: subscription.currency,
-                statusAfter: subscription.status,
-                razorpayEvent: eventName,
-                razorpaySubscriptionId: subscription.razorpaySubscriptionId,
-            });
-        }
-
         if (eventName.includes('payment.captured') && subscription && payment) {
-            await markSubscriptionPendingApproval(subscription);
-            await User.findByIdAndUpdate(subscription.userId, {
-                $set: { 'subscription.lastPaymentAt': payment.capturedAt || new Date() },
-            });
-            await updateUserSubscriptionFromSubscription(subscription);
+            const user = await User.findById(subscription.userId).select('-password');
+            if (subscription.status !== 'active' || subscription.adminApprovalStatus === 'none') {
+                await applyPrepaidPaymentSuccess(subscription, user, {
+                    paymentId: paymentEntity.id,
+                    orderId: paymentEntity.order_id,
+                    source: eventName,
+                });
+                subscription = await Subscription.findById(subscription._id);
+            } else {
+                await User.findByIdAndUpdate(subscription.userId, {
+                    $set: { 'subscription.lastPaymentAt': payment.capturedAt || new Date() },
+                });
+            }
             await logPaymentEvent({
                 type: 'payment_captured',
                 userId: subscription.userId,
@@ -628,7 +602,7 @@ async function processWebhook(rawBody, signature) {
                 statusAfter: payment.status,
                 razorpayEvent: eventName,
                 razorpayPaymentId: payment.razorpayPaymentId,
-                razorpaySubscriptionId: subscription.razorpaySubscriptionId,
+                metadata: { razorpayOrderId: payment.razorpayOrderId },
             });
         }
 
@@ -650,38 +624,8 @@ async function processWebhook(rawBody, signature) {
                 statusAfter: 'failed',
                 razorpayEvent: eventName,
                 razorpayPaymentId: paymentEntity?.id,
-                razorpaySubscriptionId: subscription.razorpaySubscriptionId,
                 notes: paymentEntity?.error_description || 'Payment failed',
-            });
-        }
-
-        if (eventName.includes('subscription.cancelled') && subscription) {
-            subscription.adminApprovalStatus = 'none';
-            await subscription.save();
-            await updateUserSubscriptionFromSubscription(subscription);
-            await logPaymentEvent({
-                type: 'subscription_cancelled',
-                userId: subscription.userId,
-                subscriptionId: subscription._id,
-                planKey: subscription.planKey,
-                statusAfter: 'cancelled',
-                razorpayEvent: eventName,
-                razorpaySubscriptionId: subscription.razorpaySubscriptionId,
-            });
-        }
-
-        if ((eventName.includes('subscription.halted') || eventName.includes('subscription.expired')) && subscription) {
-            subscription.adminApprovalStatus = 'none';
-            await subscription.save();
-            await updateUserSubscriptionFromSubscription(subscription);
-            await logPaymentEvent({
-                type: eventName.includes('expired') ? 'subscription_expired' : 'subscription_halted',
-                userId: subscription.userId,
-                subscriptionId: subscription._id,
-                planKey: subscription.planKey,
-                statusAfter: subscription.status,
-                razorpayEvent: eventName,
-                razorpaySubscriptionId: subscription.razorpaySubscriptionId,
+                metadata: { razorpayOrderId: paymentEntity?.order_id },
             });
         }
 
@@ -706,8 +650,7 @@ async function processWebhook(rawBody, signature) {
                 statusAfter: 'refunded',
                 razorpayEvent: eventName,
                 razorpayPaymentId: payment.razorpayPaymentId,
-                razorpaySubscriptionId: subscription?.razorpaySubscriptionId,
-                metadata: { fullRefund: isFullRefund },
+                metadata: { refundId: refundEntity?.id, fullRefund: isFullRefund, razorpayOrderId: payment.razorpayOrderId },
             });
         }
 
@@ -719,8 +662,8 @@ async function processWebhook(rawBody, signature) {
             planKey: subscription?.planKey || payment?.planKey,
             razorpayEvent: eventName,
             razorpayPaymentId: paymentEntity?.id,
-            razorpaySubscriptionId: subscription?.razorpaySubscriptionId,
             notes: `Webhook processed: ${eventName}`,
+            metadata: { razorpayOrderId: paymentEntity?.order_id },
         });
 
         webhook.status = 'processed';
@@ -761,10 +704,11 @@ async function checkChatEntitlement({ userId, participantId }) {
         throw Object.assign(new Error('You cannot chat with yourself.'), { statusCode: 400 });
     }
 
-    const user = await User.findById(userId).select('-password');
+    let user = await User.findById(userId).select('-password');
     if (!user) {
         throw Object.assign(new Error('User not found'), { statusCode: 404 });
     }
+    user = await expireUserSubscriptionIfNeeded(user);
 
     const effective = getEffectiveSubscription(user);
     const conversationId = getConversationId(userId, participantId);
@@ -861,20 +805,22 @@ async function countConversationUsage(userId) {
 async function cancelSubscription(userId) {
     const subscription = await Subscription.findOne({
         userId,
-        status: { $in: ['created', 'authenticated', 'active', 'pending'] },
+        status: { $in: ['active', 'cancelled'] },
     }).sort({ createdAt: -1 });
-    if (!subscription) {
-        throw Object.assign(new Error('No active subscription found.'), { statusCode: 404 });
+
+    if (!subscription || !isPeriodValid(subscription.currentPeriodEnd)) {
+        throw Object.assign(new Error('No active prepaid plan found.'), { statusCode: 404 });
     }
 
-    const razorpay = razorpayService.getRazorpay();
-    await razorpay.subscriptions.cancel(subscription.razorpaySubscriptionId, true);
     subscription.status = 'cancelled';
     subscription.cancelRequestedAt = new Date();
     subscription.cancelledAt = new Date();
-    subscription.adminApprovalStatus = 'none';
     await subscription.save();
     await updateUserSubscriptionFromSubscription(subscription);
+
+    await User.findByIdAndUpdate(userId, {
+        $set: { 'subscription.cancelRequestedAt': subscription.cancelRequestedAt },
+    });
 
     await logPaymentEvent({
         type: 'subscription_cancelled',
@@ -882,8 +828,8 @@ async function cancelSubscription(userId) {
         subscriptionId: subscription._id,
         planKey: subscription.planKey,
         statusAfter: 'cancelled',
-        razorpaySubscriptionId: subscription.razorpaySubscriptionId,
-        notes: 'Cancelled by user',
+        notes: 'Prepaid plan cancelled — access continues until period end',
+        metadata: { razorpayOrderId: subscription.razorpayOrderId },
     });
 
     return getCurrentSubscription(userId);
@@ -899,6 +845,9 @@ async function approveSubscription(subscriptionId, adminId) {
     }
     if (!ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status)) {
         throw Object.assign(new Error('Subscription is not in an active payment state.'), { statusCode: 400 });
+    }
+    if (!isPeriodValid(subscription.currentPeriodEnd)) {
+        throw Object.assign(new Error('Subscription period has expired.'), { statusCode: 400 });
     }
 
     const statusBefore = subscription.adminApprovalStatus;
@@ -1014,10 +963,12 @@ async function refundPaymentById(paymentId, adminId, { amount, reason } = {}) {
 }
 
 async function getUserPaymentDetail(userId) {
-    const user = await User.findById(userId).select('name email phone role subscription createdAt').lean();
-    if (!user) {
+    let userDoc = await User.findById(userId).select('name email phone role subscription createdAt');
+    if (!userDoc) {
         throw Object.assign(new Error('User not found.'), { statusCode: 404 });
     }
+    userDoc = await expireUserSubscriptionIfNeeded(userDoc);
+    const user = userDoc.toObject();
 
     const [subscriptions, payments, events, chatUsageCount] = await Promise.all([
         Subscription.find({ userId }).sort({ createdAt: -1 }).lean(),
@@ -1040,9 +991,8 @@ async function getUserPaymentDetail(userId) {
 }
 
 module.exports = {
-    ensureDefaultPlans,
     seedSubscriptionPlansOnly,
-    ensureRazorpayPlan,
+    listActivePlans,
     buildSavingsDescription,
     getCurrentSubscription,
     createSubscriptionForUser,

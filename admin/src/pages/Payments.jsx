@@ -322,7 +322,7 @@ export default function Payments() {
             <section className="card" style={{ padding: '1.25rem 1.5rem', marginBottom: '1.5rem' }}>
                 <div style={{ marginBottom: '1rem' }}>
                     <h2 style={{ fontSize: '1.1rem', fontWeight: 800, margin: '0 0 0.25rem' }}>Subscription plans</h2>
-                    <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: 0 }}>Prices shown in the mobile app. Changes sync to Razorpay automatically.</p>
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: 0 }}>Prices used for one-time prepaid checkout in the mobile app.</p>
                 </div>
                 <PlanPricingPanel />
             </section>
@@ -459,7 +459,7 @@ function PendingTable({ rows, busyId, onApprove, onReject }) {
                         <td style={td}>
                             <Badge value={row.latestPayment?.status || row.status} />
                             <div style={{ fontFamily: 'monospace', fontSize: '0.75rem', marginTop: 4, color: 'var(--text-muted)' }}>
-                                {row.latestPayment?.razorpayPaymentId || '-'}
+                                {row.latestPayment?.razorpayPaymentId || row.razorpayOrderId || '-'}
                             </div>
                         </td>
                         <td style={td}>{money(row.amount, row.currency)}</td>

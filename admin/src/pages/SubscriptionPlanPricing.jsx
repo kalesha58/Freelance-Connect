@@ -171,11 +171,7 @@ export function PlanPricingPanel({ compact = true }) {
                                 Auto savings text
                             </button>
 
-                            {savings && <div style={{ fontSize: '0.75rem', color: 'var(--success)', marginBottom: '0.5rem', fontWeight: 600 }}>{savings}</div>}
-
-                            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginBottom: '0.75rem', wordBreak: 'break-all' }}>
-                                Razorpay: {plan.razorpayPlanId || 'Not synced'}
-                            </div>
+                            {savings && <div style={{ fontSize: '0.75rem', color: 'var(--success)', marginBottom: '0.75rem', fontWeight: 600 }}>{savings}</div>}
 
                             <button className="btn btn-primary" disabled={busyKey === plan.key} onClick={() => handleSave(plan.key)} style={{ width: '100%', fontSize: '0.8rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem' }}>
                                 <Save size={14} /> {busyKey === plan.key ? 'Saving...' : 'Save plan'}

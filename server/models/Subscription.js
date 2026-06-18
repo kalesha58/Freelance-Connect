@@ -10,6 +10,7 @@ const subscriptionSchema = new mongoose.Schema(
             default: 'basic',
         },
         planId: { type: mongoose.Schema.Types.ObjectId, ref: 'SubscriptionPlan' },
+        billingMode: { type: String, enum: ['prepaid'], default: 'prepaid' },
         status: {
             type: String,
             enum: ['created', 'authenticated', 'active', 'pending', 'halted', 'cancelled', 'completed', 'expired', 'failed'],
@@ -18,15 +19,16 @@ const subscriptionSchema = new mongoose.Schema(
         },
         amount: { type: Number, required: true, min: 0 },
         currency: { type: String, default: 'INR' },
+        razorpayOrderId: { type: String, default: '', index: true },
         razorpayCustomerId: { type: String, default: '' },
         razorpayPlanId: { type: String, default: '' },
-        razorpaySubscriptionId: { type: String, required: true, unique: true, index: true },
+        razorpaySubscriptionId: { type: String, default: '', index: true },
         currentPeriodStart: { type: Date },
         currentPeriodEnd: { type: Date },
         chargeAt: { type: Date },
-        totalCount: { type: Number, default: 120 },
+        totalCount: { type: Number, default: 0 },
         paidCount: { type: Number, default: 0 },
-        remainingCount: { type: Number, default: 120 },
+        remainingCount: { type: Number, default: 0 },
         shortUrl: { type: String, default: '' },
         notes: { type: Object, default: {} },
         cancelRequestedAt: { type: Date },
@@ -48,5 +50,7 @@ const subscriptionSchema = new mongoose.Schema(
     },
     { timestamps: true }
 );
+
+subscriptionSchema.index({ razorpayOrderId: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model('Subscription', subscriptionSchema);

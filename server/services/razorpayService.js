@@ -28,11 +28,11 @@ function hmacSha256(payload, secret = getRequiredEnv('RAZORPAY_KEY_SECRET')) {
     return crypto.createHmac('sha256', secret).update(payload).digest('hex');
 }
 
-function verifySubscriptionCheckoutSignature({ razorpayPaymentId, razorpaySubscriptionId, razorpaySignature }) {
-    if (!razorpayPaymentId || !razorpaySubscriptionId || !razorpaySignature) {
+function verifyOrderCheckoutSignature({ razorpayOrderId, razorpayPaymentId, razorpaySignature }) {
+    if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
         return false;
     }
-    const payload = `${razorpayPaymentId}|${razorpaySubscriptionId}`;
+    const payload = `${razorpayOrderId}|${razorpayPaymentId}`;
     const expected = hmacSha256(payload);
     if (expected.length !== razorpaySignature.length) return false;
     return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(razorpaySignature));
@@ -45,56 +45,14 @@ function verifyWebhookSignature(rawBody, signature) {
     return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
 }
 
-async function createCustomerForUser(user) {
+async function createOrder({ amount, currency = 'INR', receipt, notes }) {
     const razorpay = getRazorpay();
-    return razorpay.customers.create({
-        name: user.name,
-        email: user.email,
-        contact: user.phone || undefined,
-        notes: {
-            userId: String(user._id),
-            role: user.role || '',
-        },
+    return razorpay.orders.create({
+        amount,
+        currency,
+        receipt,
+        notes: notes || {},
     });
-}
-
-async function createPlan(plan) {
-    const razorpay = getRazorpay();
-    const period = plan.interval === 'monthly' ? 'monthly' : plan.interval;
-    return razorpay.plans.create({
-        period,
-        interval: plan.intervalCount || 1,
-        item: {
-            name: plan.name,
-            description: plan.description || `${plan.name} subscription`,
-            amount: plan.amount,
-            currency: plan.currency || 'INR',
-        },
-        notes: {
-            planKey: plan.key,
-            environment: process.env.RAZORPAY_ENV || process.env.NODE_ENV || 'development',
-        },
-    });
-}
-
-async function createSubscription({ plan, user, customerId }) {
-    const razorpay = getRazorpay();
-    const subscription = await razorpay.subscriptions.create({
-        plan_id: plan.razorpayPlanId,
-        total_count: 120,
-        quantity: 1,
-        customer_notify: 1,
-        notify_info: {
-            notify_email: user.email,
-            notify_phone: user.phone || undefined,
-        },
-        notes: {
-            userId: String(user._id),
-            planKey: plan.key,
-            customerId: customerId || '',
-        },
-    });
-    return subscription;
 }
 
 async function refundPayment(razorpayPaymentId, { amount, notes } = {}) {
@@ -108,10 +66,8 @@ async function refundPayment(razorpayPaymentId, { amount, notes } = {}) {
 module.exports = {
     getRazorpay,
     getPublicKeyId,
-    verifySubscriptionCheckoutSignature,
+    verifyOrderCheckoutSignature,
     verifyWebhookSignature,
-    createCustomerForUser,
-    createPlan,
-    createSubscription,
+    createOrder,
     refundPayment,
 };

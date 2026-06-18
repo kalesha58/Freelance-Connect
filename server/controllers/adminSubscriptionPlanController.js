@@ -1,7 +1,6 @@
 const SubscriptionPlan = require('../models/SubscriptionPlan');
 const {
     seedSubscriptionPlansOnly,
-    ensureRazorpayPlan,
     buildSavingsDescription,
 } = require('../services/subscriptionService');
 
@@ -12,7 +11,7 @@ function formatPlanForAdmin(plan) {
     return {
         ...doc,
         displayAmountRupees: (doc.amount || 0) / 100,
-        razorpayPlanReady: doc.key === 'basic' || !!doc.razorpayPlanId,
+        paymentReady: doc.key === 'basic' || (doc.isActive !== false && doc.amount > 0),
     };
 }
 
@@ -68,7 +67,6 @@ const updateSubscriptionPlan = async (req, res) => {
             }
         }
 
-        const amountChanged = plan.amount !== amountPaise;
         plan.amount = amountPaise;
 
         if (typeof req.body.name === 'string' && req.body.name.trim()) {
@@ -86,12 +84,7 @@ const updateSubscriptionPlan = async (req, res) => {
             plan.isActive = !!req.body.isActive;
         }
 
-        if (amountChanged) {
-            plan.razorpayPlanId = '';
-        }
-
         await plan.save();
-        await ensureRazorpayPlan(plan);
 
         const formatted = formatPlanForAdmin(plan);
         if (key !== 'monthly') {
