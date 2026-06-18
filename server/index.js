@@ -113,6 +113,15 @@ app.get('/api/routes', (req, res) => {
 app.get('/', (req, res) => {
     res.send('Kaam Hub Connect API is running...');
 });
+
+const BRAND_LOGO_PATH = path.join(__dirname, 'static', 'brand-logo.png');
+app.get('/brand-logo.png', (req, res) => {
+    if (fs.existsSync(BRAND_LOGO_PATH)) {
+        return res.type('png').sendFile(BRAND_LOGO_PATH);
+    }
+    res.status(404).send('Brand logo not found');
+});
+
 // Public account-deletion info (served by API deployment when users open this path on the same host as /api)
 const ACCOUNT_DELETION_INFO_PATH = path.join(__dirname, 'static', 'account-deletion-info.html');
 const ACCOUNT_DELETION_INFO_CANONICAL_URL =

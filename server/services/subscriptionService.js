@@ -8,6 +8,7 @@ const PaymentEvent = require('../models/PaymentEvent');
 const WebhookEvent = require('../models/WebhookEvent');
 const ChatConversationUsage = require('../models/ChatConversationUsage');
 const { getFirestore } = require('../config/firebaseAdmin');
+const { getCheckoutBrand } = require('../config/checkoutBrand');
 const razorpayService = require('./razorpayService');
 
 const PLAN_DEFINITIONS = [
@@ -338,6 +339,8 @@ async function createSubscriptionForUser(userId, planKey) {
         notes: `Subscription created for ${plan.name} plan`,
     });
 
+    const brand = getCheckoutBrand();
+
     return {
         keyId: razorpayService.getPublicKeyId(),
         subscriptionId: razorpaySubscription.id,
@@ -347,8 +350,9 @@ async function createSubscriptionForUser(userId, planKey) {
         checkout: {
             key: razorpayService.getPublicKeyId(),
             subscription_id: razorpaySubscription.id,
-            name: 'Kaam Hub Connect',
-            description: `${plan.name} monthly subscription`,
+            name: brand.name,
+            description: plan.description || `${plan.name} subscription`,
+            image: brand.image,
             prefill: {
                 name: user.name,
                 email: user.email,
@@ -358,7 +362,7 @@ async function createSubscriptionForUser(userId, planKey) {
                 userId: String(user._id),
                 planKey: plan.key,
             },
-            theme: { color: '#2563eb' },
+            theme: { color: brand.themeColor },
         },
     };
 }
