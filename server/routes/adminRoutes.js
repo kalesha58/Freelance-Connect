@@ -56,7 +56,18 @@ const {
     listPayments,
     listWebhookEvents,
     listUsersWithSubscriptions,
+    listPendingApprovals,
+    listPaymentEvents,
+    getSubscriptionDetail,
+    approveSubscriptionPayment,
+    rejectSubscriptionPayment,
+    refundTransaction,
+    getUserPaymentDetail,
 } = require('../controllers/adminPaymentController');
+const {
+    listSubscriptionPlans,
+    updateSubscriptionPlan,
+} = require('../controllers/adminSubscriptionPlanController');
 const { adminProtect } = require('../middleware/adminAuth');
 
 // Public route: Admin login
@@ -113,10 +124,20 @@ router.get('/chat/conversations/:id/messages', adminProtect, getConversationMess
 router.delete('/chat/conversations/:id', adminProtect, deleteConversation);
 router.delete('/chat/conversations/:id/messages/:msgId', adminProtect, deleteMessage);
 
+router.get('/subscription-plans', adminProtect, listSubscriptionPlans);
+router.put('/subscription-plans/:key', adminProtect, updateSubscriptionPlan);
+
 router.get('/payments/overview', adminProtect, getPaymentOverview);
+router.get('/payments/pending-approvals', adminProtect, listPendingApprovals);
+router.get('/payments/events', adminProtect, listPaymentEvents);
 router.get('/payments/subscriptions', adminProtect, listSubscriptions);
+router.get('/payments/subscriptions/:id', adminProtect, getSubscriptionDetail);
+router.post('/payments/subscriptions/:id/approve', adminProtect, approveSubscriptionPayment);
+router.post('/payments/subscriptions/:id/reject', adminProtect, rejectSubscriptionPayment);
 router.get('/payments/transactions', adminProtect, listPayments);
+router.post('/payments/transactions/:id/refund', adminProtect, refundTransaction);
 router.get('/payments/webhooks', adminProtect, listWebhookEvents);
 router.get('/payments/users', adminProtect, listUsersWithSubscriptions);
+router.get('/payments/users/:userId', adminProtect, getUserPaymentDetail);
 
 module.exports = router;

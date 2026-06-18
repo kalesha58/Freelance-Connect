@@ -339,7 +339,7 @@ export default function ChatScreen() {
         } catch (err: unknown) {
             console.error("[ChatScreen] sendMessage error:", err);
             const errMessage = err instanceof Error ? err.message : '';
-            if (errMessage.includes('Basic plan') || errMessage.includes('chat conversations')) {
+            if (errMessage.includes('Basic plan') || errMessage.includes('chat conversations') || errMessage.includes('admin approves') || errMessage.includes('awaiting admin')) {
                 setPaywallMessage(errMessage);
                 toast.error(errMessage);
                 setText(msgText);

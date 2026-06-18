@@ -34,6 +34,17 @@ const subscriptionSchema = new mongoose.Schema(
         failureReason: { type: String, default: '' },
         lastWebhookEvent: { type: String, default: '' },
         lastWebhookAt: { type: Date },
+        adminApprovalStatus: {
+            type: String,
+            enum: ['none', 'pending', 'approved', 'rejected'],
+            default: 'none',
+            index: true,
+        },
+        adminApprovedAt: { type: Date },
+        adminApprovedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        adminRejectedAt: { type: Date },
+        adminRejectedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        adminRejectionReason: { type: String, default: '' },
     },
     { timestamps: true }
 );

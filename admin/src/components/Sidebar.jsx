@@ -19,6 +19,7 @@ import {
     List,
     Megaphone,
     CreditCard,
+    IndianRupee,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 
@@ -31,6 +32,7 @@ const navItems = [
     { name: 'Moderation',      icon: Flag,             path: '/moderation', color: '#ef4444', description: 'Content review' },
     { name: 'Referrals',       icon: Gift,             path: '/referrals', color: '#a855f7', description: 'Invites & rewards' },
     { name: 'Payments',        icon: CreditCard,       path: '/payments',  color: '#22c55e', description: 'Plans & transactions' },
+    { name: 'Plan Pricing',    icon: IndianRupee,      path: '/payments/plans', color: '#16a34a', description: 'Subscription prices' },
     { name: 'Profile Options', icon: List,             path: '/profile-options', color: '#6366f1', description: 'Complete profile dropdowns' },
     { name: 'System Settings', icon: Settings,         path: '/settings', color: '#a78bfa', description: 'Config & preferences' },
 ];

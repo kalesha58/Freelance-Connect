@@ -36,6 +36,8 @@ type CurrentSubscription = {
     status: string;
     chatConversationLimit: number;
     isPaidActive: boolean;
+    isPendingApproval?: boolean;
+    adminApprovalStatus?: "none" | "pending" | "approved" | "rejected";
     razorpaySubscriptionId?: string;
     currentPeriodEnd?: string;
 };
@@ -70,6 +72,7 @@ export default function SubscriptionScreen() {
 
     const activePlanKey = current?.plan || "basic";
     const activePaid = !!current?.isPaidActive;
+    const pendingApproval = !!current?.isPendingApproval || current?.adminApprovalStatus === "pending";
 
     const load = useCallback(async () => {
         try {
@@ -116,7 +119,10 @@ export default function SubscriptionScreen() {
                 body: result,
             });
             await load();
-            Alert.alert("Subscription updated", `Your ${plan.name} subscription is being activated.`);
+            Alert.alert(
+                "Payment received",
+                `Your ${plan.name} payment was successful. Unlimited chat will unlock once an admin approves your subscription.`
+            );
         } catch (err: any) {
             const message = err?.description || err?.message || "Payment could not be completed.";
             Alert.alert("Payment not completed", message);
@@ -181,8 +187,15 @@ export default function SubscriptionScreen() {
                             <Text style={[styles.summaryText, { color: colors.mutedForeground }]}>
                                 {activePaid
                                     ? "Your paid plan unlocks unlimited chat conversations."
+                                    : pendingApproval
+                                    ? "Payment received — awaiting admin approval. You still have 3 chat conversations until approved."
                                     : "Basic includes 3 distinct chat conversations. Upgrade when you need more."}
                             </Text>
+                            {pendingApproval && (
+                                <View style={[styles.pendingBadge, { backgroundColor: colors.warning + "22", borderColor: colors.warning }]}>
+                                    <Text style={[styles.pendingBadgeText, { color: colors.warning }]}>Pending admin approval</Text>
+                                </View>
+                            )}
                         </View>
                     </View>
 
@@ -206,9 +219,14 @@ export default function SubscriptionScreen() {
                                         <Text style={[styles.planName, { color: colors.foreground }]}>{plan.name}</Text>
                                         <Text style={[styles.planPrice, { color: colors.primary }]}>{formatPrice(plan)}</Text>
                                     </View>
-                                    {isActive && (
+                                    {isActive && activePaid && (
                                         <View style={[styles.activeBadge, { backgroundColor: colors.primary }]}>
                                             <Text style={styles.activeBadgeText}>Active</Text>
+                                        </View>
+                                    )}
+                                    {isActive && pendingApproval && !activePaid && (
+                                        <View style={[styles.activeBadge, { backgroundColor: colors.warning }]}>
+                                            <Text style={styles.activeBadgeText}>Pending</Text>
                                         </View>
                                     )}
                                 </View>
@@ -286,6 +304,8 @@ const styles = StyleSheet.create({
     summaryCopy: { flex: 1 },
     summaryTitle: { fontSize: 15, fontWeight: "800" },
     summaryText: { fontSize: 12, lineHeight: 18, marginTop: 4 },
+    pendingBadge: { marginTop: 10, alignSelf: 'flex-start', borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+    pendingBadgeText: { fontSize: 11, fontWeight: '800' },
     planCard: { borderRadius: 20, borderWidth: 1.5, padding: 16 },
     planHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 12 },
     planName: { fontSize: 18, fontWeight: "800" },

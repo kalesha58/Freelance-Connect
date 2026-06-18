@@ -99,7 +99,15 @@ const userSchema = new mongoose.Schema({
         chatConversationLimit: { type: Number, default: 3 },
         lastPaymentAt: { type: Date },
         cancelledAt: { type: Date },
-        failureReason: { type: String, default: '' }
+        failureReason: { type: String, default: '' },
+        adminApprovalStatus: {
+            type: String,
+            enum: ['none', 'pending', 'approved', 'rejected'],
+            default: 'none',
+        },
+        adminApprovedAt: { type: Date },
+        adminRejectedAt: { type: Date },
+        adminRejectionReason: { type: String, default: '' },
     },
     signupDeviceIdHash: { type: String, default: '', index: true },
     signupIp: { type: String, default: '' },

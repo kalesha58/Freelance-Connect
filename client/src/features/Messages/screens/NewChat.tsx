@@ -212,7 +212,9 @@ export default function NewChat() {
             console.error("Start chat error:", err);
             if (
                 err?.message?.includes('Basic plan') ||
-                err?.message?.includes('chat conversations')
+                err?.message?.includes('chat conversations') ||
+                err?.message?.includes('admin approves') ||
+                err?.message?.includes('awaiting admin')
             ) {
                 toast.error(err.message);
                 navigation.navigate("Subscription");

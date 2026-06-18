@@ -20,7 +20,10 @@ import {
     Loader2,
     MessageSquare,
     Link as LinkIcon,
-    BadgeCheck
+    BadgeCheck,
+    CreditCard,
+    CheckCircle,
+    XCircle,
 } from 'lucide-react';
 import Modal from '../components/Modal';
 
@@ -35,6 +38,8 @@ const UserDetails = () => {
     const [verifying, setVerifying] = useState(false);
 
     const [formContent, setFormContent] = useState({});
+    const [paymentDetail, setPaymentDetail] = useState(null);
+    const [paymentBusy, setPaymentBusy] = useState(false);
 
     const fetchUser = useCallback(async () => {
         try {
@@ -43,6 +48,14 @@ const UserDetails = () => {
             setUser(response.data);
             setFormContent(response.data);
             setError(null);
+            if (response.data?.role === 'freelancer') {
+                try {
+                    const payRes = await api.get(`/api/admin/payments/users/${id}`);
+                    setPaymentDetail(payRes.data);
+                } catch {
+                    setPaymentDetail(null);
+                }
+            }
         } catch (err) {
             setError('Failed to load user details.');
             console.error(err);
@@ -74,6 +87,32 @@ const UserDetails = () => {
             navigate('/users');
         } catch (err) {
             alert('Failed to delete user.');
+        }
+    };
+
+    const handleApproveSubscription = async (subscriptionId) => {
+        if (!window.confirm('Approve subscription and unlock unlimited chat?')) return;
+        setPaymentBusy(true);
+        try {
+            await api.post(`/api/admin/payments/subscriptions/${subscriptionId}/approve`);
+            await fetchUser();
+        } catch (err) {
+            alert(err?.response?.data?.message || 'Approve failed');
+        } finally {
+            setPaymentBusy(false);
+        }
+    };
+
+    const handleRejectSubscription = async (subscriptionId) => {
+        const reason = window.prompt('Reason for rejection (optional):') || '';
+        setPaymentBusy(true);
+        try {
+            await api.post(`/api/admin/payments/subscriptions/${subscriptionId}/reject`, { reason });
+            await fetchUser();
+        } catch (err) {
+            alert(err?.response?.data?.message || 'Reject failed');
+        } finally {
+            setPaymentBusy(false);
         }
     };
 
@@ -198,6 +237,73 @@ const UserDetails = () => {
                                         <Star size={18} fill="currentColor" color="#f59e0b" /> {user.rating || 0}
                                     </div>
                                 </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {user.role === 'freelancer' && paymentDetail && (
+                        <div className="card" style={{ padding: '1.5rem' }}>
+                            <h3 style={{ fontSize: '1rem', fontWeight: '700', marginBottom: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                <CreditCard size={18} color="var(--primary)" /> Subscription & Payments
+                            </h3>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1rem' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.75rem', background: 'var(--bg-main)', borderRadius: '8px' }}>
+                                    <span style={{ fontSize: '0.875rem' }}>Plan</span>
+                                    <span style={{ fontWeight: '700' }}>{paymentDetail.effective?.plan || 'basic'}</span>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.75rem', background: 'var(--bg-main)', borderRadius: '8px' }}>
+                                    <span style={{ fontSize: '0.875rem' }}>Admin approval</span>
+                                    <span style={{ fontWeight: '700', textTransform: 'capitalize' }}>{paymentDetail.effective?.adminApprovalStatus || 'none'}</span>
+                                </div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.75rem', background: 'var(--bg-main)', borderRadius: '8px' }}>
+                                    <span style={{ fontSize: '0.875rem' }}>Chat usage</span>
+                                    <span style={{ fontWeight: '700' }}>
+                                        {paymentDetail.chatLimit === 'unlimited'
+                                            ? 'Unlimited'
+                                            : `${paymentDetail.chatUsageCount || 0} / ${paymentDetail.chatLimit || 3}`}
+                                    </span>
+                                </div>
+                            </div>
+                            {paymentDetail.subscriptions?.some((s) => s.adminApprovalStatus === 'pending') && (
+                                <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
+                                    {paymentDetail.subscriptions.filter((s) => s.adminApprovalStatus === 'pending').map((sub) => (
+                                        <React.Fragment key={sub._id}>
+                                            <button className="btn btn-primary" style={{ fontSize: '0.8rem' }} disabled={paymentBusy} onClick={() => handleApproveSubscription(sub._id)}>
+                                                <CheckCircle size={14} style={{ marginRight: 4 }} /> Approve
+                                            </button>
+                                            <button className="btn btn-secondary" style={{ fontSize: '0.8rem', color: 'var(--danger)' }} disabled={paymentBusy} onClick={() => handleRejectSubscription(sub._id)}>
+                                                <XCircle size={14} style={{ marginRight: 4 }} /> Reject
+                                            </button>
+                                        </React.Fragment>
+                                    ))}
+                                </div>
+                            )}
+                            {paymentDetail.payments?.length > 0 && (
+                                <div style={{ overflowX: 'auto' }}>
+                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                                        <thead>
+                                            <tr style={{ background: 'var(--bg-hover)' }}>
+                                                <th style={{ textAlign: 'left', padding: '0.5rem' }}>Status</th>
+                                                <th style={{ textAlign: 'left', padding: '0.5rem' }}>Amount</th>
+                                                <th style={{ textAlign: 'left', padding: '0.5rem' }}>Date</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {paymentDetail.payments.slice(0, 5).map((p) => (
+                                                <tr key={p._id}>
+                                                    <td style={{ padding: '0.5rem', borderTop: '1px solid var(--border)' }}>{p.status}</td>
+                                                    <td style={{ padding: '0.5rem', borderTop: '1px solid var(--border)' }}>₹{((p.amount || 0) / 100).toLocaleString('en-IN')}</td>
+                                                    <td style={{ padding: '0.5rem', borderTop: '1px solid var(--border)' }}>{new Date(p.createdAt).toLocaleDateString()}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                            <div style={{ marginTop: '0.75rem' }}>
+                                <button className="btn btn-secondary" style={{ fontSize: '0.8rem' }} onClick={() => navigate('/payments')}>
+                                    View all in Payments
+                                </button>
                             </div>
                         </div>
                     )}

@@ -97,6 +97,14 @@ async function createSubscription({ plan, user, customerId }) {
     return subscription;
 }
 
+async function refundPayment(razorpayPaymentId, { amount, notes } = {}) {
+    const razorpay = getRazorpay();
+    const payload = {};
+    if (amount != null) payload.amount = amount;
+    if (notes) payload.notes = notes;
+    return razorpay.payments.refund(razorpayPaymentId, payload);
+}
+
 module.exports = {
     getRazorpay,
     getPublicKeyId,
@@ -105,4 +113,5 @@ module.exports = {
     createCustomerForUser,
     createPlan,
     createSubscription,
+    refundPayment,
 };

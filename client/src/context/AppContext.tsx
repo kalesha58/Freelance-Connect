@@ -122,6 +122,7 @@ export interface User {
         lastPaymentAt?: string;
         cancelledAt?: string;
         failureReason?: string;
+        adminApprovalStatus?: "none" | "pending" | "approved" | "rejected";
     };
     isProfileComplete?: boolean;
     hourlyRate?: number;
