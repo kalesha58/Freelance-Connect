@@ -196,6 +196,11 @@ router.post('/resume', protect, resumeUpload.single('resume'), async (req, res) 
 // @route   POST /api/upload/generate-image
 // @access  Private
 router.post('/generate-image', protect, async (req, res) => {
+  const { isAiImageGenerationEnabled } = require('../config/businessConfig');
+  if (!isAiImageGenerationEnabled()) {
+    return res.status(403).json({ message: 'AI image generation is currently disabled.' });
+  }
+
   const { prompt } = req.body;
   if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
     return res.status(400).json({ message: 'Prompt text is required' });

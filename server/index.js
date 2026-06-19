@@ -60,7 +60,10 @@ app.post('/api/subscriptions/webhook', express.raw({ type: 'application/json' })
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
-// Wait for MongoDB before route handlers (avoids Mongoose buffering timeout when connect lags behind requests, e.g. Vercel cold start)
+app.use('/api/schemas', require('./routes/schemaRoutes'));
+app.use('/api/config', publicStatsLimiter, require('./routes/configRoutes'));
+
+// Wait for MongoDB before route handlers
 app.use(async (req, res, next) => {
     try {
         await connectDB();

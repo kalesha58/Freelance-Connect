@@ -24,6 +24,7 @@ import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { uploadImage, generateAIImage } from "@/utils/apiClient";
+import { fetchBusinessConfig, isAiImageGenerationEnabled, type BusinessConfig } from "@/constants/businessConfig";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat/KeyboardAwareScrollViewCompat";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { showActionSheet } from "@/components/AppFeedback";
@@ -61,7 +62,10 @@ export default function CreatePostScreen() {
     const [isTagInputFocused, setIsTagInputFocused] = useState(false);
     const [showPreview, setShowPreview] = useState(false);
     const [isGeneratingAIImage, setIsGeneratingAIImage] = useState(false);
+    const [businessConfig, setBusinessConfig] = useState<BusinessConfig | null>(null);
     const tagInputRef = useRef<TextInput>(null);
+
+    const aiImageGenerationEnabled = isAiImageGenerationEnabled(businessConfig ?? undefined);
 
     const isFreelancer = user?.role === "freelancer";
     const formattedRoleLabel = isFreelancer ? "Freelancer" : "Hiring Partner";
@@ -70,6 +74,10 @@ export default function CreatePostScreen() {
 
     const focusTagInput = useCallback(() => {
         tagInputRef.current?.focus();
+    }, []);
+
+    useEffect(() => {
+        fetchBusinessConfig().then(setBusinessConfig).catch(() => setBusinessConfig(null));
     }, []);
 
     useEffect(() => {
@@ -134,16 +142,18 @@ export default function CreatePostScreen() {
     };
 
     const handleAIImageGenerate = async () => {
+        if (!aiImageGenerationEnabled) return;
+
         if (!caption.trim()) {
             Alert.alert(
-                "Prompt Required", 
+                "Prompt Required",
                 "Please write a text description in the post input first. It will be used as the prompt to generate your AI image."
             );
             return;
         }
 
         setIsGeneratingAIImage(true);
-        setSelectedImage(null); // Clear previous selection while generating
+        setSelectedImage(null);
         Keyboard.dismiss();
 
         try {
@@ -221,13 +231,15 @@ export default function CreatePostScreen() {
     const actionItems: PostActionItem[] = [
         { id: "photo", icon: "image", label: "Photo", color: colors.primary, action: () => pickImage(false) },
         { id: "camera", icon: "camera", label: "Camera", color: "#fbbf24", action: () => pickImage(true) },
-        {
-            id: "aiImage",
-            icon: "command",
-            label: "AI Image",
-            color: "#8b5cf6",
-            action: handleAIImageGenerate,
-        },
+        ...(aiImageGenerationEnabled
+            ? [{
+                id: "aiImage",
+                icon: "command",
+                label: "AI Image",
+                color: "#8b5cf6",
+                action: handleAIImageGenerate,
+            } as PostActionItem]
+            : []),
         {
             id: "poll",
             icon: "bar-chart-2",
