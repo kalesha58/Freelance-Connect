@@ -1,7 +1,6 @@
 import React, { useCallback, useMemo, useState } from "react";
 import {
     ActivityIndicator,
-    Alert,
     Platform,
     ScrollView,
     StyleSheet,
@@ -12,24 +11,34 @@ import {
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 
+import { showAlert, toast } from "@/components/AppFeedback";
 import { BrowseScreenHeader } from "@/components/BrowseScreenHeader";
+import { SubscriptionScreenSkeleton } from "@/components/SkeletonLoader";
 import { BrowseHeaderIconButton } from "@/features/Jobs/components";
 import { useColors } from "@/hooks/useColors";
 import { apiClient } from "@/utils/apiClient";
+import {
+    getRazorpayCheckoutErrorMessage,
+    isRazorpayPaymentCancelled,
+} from "@/utils/razorpayCheckoutErrors";
+
+const PAID_PLAN_ORDER = ["monthly", "quarterly", "annually"] as const;
+type PaidPlanKey = (typeof PAID_PLAN_ORDER)[number];
 
 type Plan = {
     id: string;
-    key: "basic" | "monthly" | "quarterly" | "annually";
+    key: PaidPlanKey;
     name: string;
     description: string;
     amount: number;
     displayAmount: number;
     currency: string;
-    interval: "monthly";
+    interval: "monthly" | "yearly";
     chatConversationLimit: number;
     isCurrent: boolean;
     paymentReady?: boolean;
     razorpayPlanReady?: boolean;
+    savingsVsMonthlyRupees?: number;
 };
 
 type CurrentSubscription = {
@@ -50,10 +59,16 @@ type SubscriptionResponse = {
 };
 
 const formatPrice = (plan: Plan) => {
-    if (plan.amount === 0) return "Free";
     if (plan.key === "quarterly") return `₹${plan.displayAmount.toLocaleString("en-IN")} / 3 months`;
     if (plan.key === "annually") return `₹${plan.displayAmount.toLocaleString("en-IN")} / year`;
     return `₹${plan.displayAmount.toLocaleString("en-IN")} / month`;
+};
+
+const formatSavings = (plan: Plan) => {
+    if (!plan.savingsVsMonthlyRupees || plan.savingsVsMonthlyRupees <= 0) return null;
+    if (plan.key === "quarterly") return `Saves ₹${plan.savingsVsMonthlyRupees.toLocaleString("en-IN")} vs 3× monthly`;
+    if (plan.key === "annually") return `Saves ₹${plan.savingsVsMonthlyRupees.toLocaleString("en-IN")} vs 12× monthly`;
+    return null;
 };
 
 const formatValidUntil = (value?: string) => {
@@ -100,7 +115,7 @@ export default function SubscriptionScreen() {
             setPlans(data.plans || []);
             setCurrent(data.current);
         } catch (err: any) {
-            Alert.alert("Could not load subscriptions", err?.message || "Please try again.");
+            toast.error(err?.message || "Please try again.");
         } finally {
             setLoading(false);
         }
@@ -113,15 +128,18 @@ export default function SubscriptionScreen() {
         }, [load])
     );
 
-    const sortedPlans = useMemo(
-        () => [...plans].sort((a, b) => a.amount - b.amount),
-        [plans]
-    );
+    const displayPlans = useMemo(() => {
+        const byKey = Object.fromEntries(plans.map((plan) => [plan.key, plan]));
+        return PAID_PLAN_ORDER.map((key) => byKey[key]).filter(Boolean) as Plan[];
+    }, [plans]);
 
     const handleSubscribe = async (plan: Plan) => {
-        if (plan.key === "basic") return;
+        if (!PAID_PLAN_ORDER.includes(plan.key)) {
+            toast.info("Please choose Monthly, Quarterly, or Annually.");
+            return;
+        }
         if (Platform.OS === "web") {
-            Alert.alert("Use the mobile app", "Razorpay Checkout is available in the iOS and Android app for now.");
+            toast.info("Razorpay Checkout is available in the iOS and Android app for now.");
             return;
         }
 
@@ -139,25 +157,28 @@ export default function SubscriptionScreen() {
                 body: result,
             });
             await load();
-            Alert.alert(
-                "Payment received",
-                `Your ${plan.name} payment was successful. Unlimited chat will unlock once an admin approves your plan.`
+            toast.success(
+                `Payment received. Your ${plan.name} plan will unlock after admin approval.`
             );
-        } catch (err: any) {
-            const message = err?.description || err?.message || "Payment could not be completed.";
-            Alert.alert("Payment not completed", message);
+        } catch (err: unknown) {
+            const message = getRazorpayCheckoutErrorMessage(err);
+            if (isRazorpayPaymentCancelled(err)) {
+                toast.info(message);
+            } else {
+                toast.error(message);
+            }
         } finally {
             setProcessingPlan(null);
         }
     };
 
     const handleCancel = async () => {
-        Alert.alert(
-            "End plan after current period?",
-            validUntil
+        showAlert({
+            title: "End plan after current period?",
+            message: validUntil
                 ? `Access continues until ${validUntil}, then returns to Basic. No auto-debit or future charges.`
                 : "Your prepaid access will end and you will return to Basic.",
-            [
+            buttons: [
                 { text: "Keep plan", style: "cancel" },
                 {
                     text: "End plan",
@@ -167,16 +188,20 @@ export default function SubscriptionScreen() {
                             setCancelling(true);
                             await apiClient("/subscriptions/cancel", { method: "POST" });
                             await load();
-                            Alert.alert("Plan updated", validUntil ? `Access continues until ${validUntil}.` : "Your plan has been updated.");
+                            toast.success(
+                                validUntil
+                                    ? `Plan updated. Access continues until ${validUntil}.`
+                                    : "Your plan has been updated."
+                            );
                         } catch (err: any) {
-                            Alert.alert("Could not update plan", err?.message || "Please try again.");
+                            toast.error(err?.message || "Please try again.");
                         } finally {
                             setCancelling(false);
                         }
                     },
                 },
-            ]
-        );
+            ],
+        });
     };
 
     return (
@@ -192,10 +217,7 @@ export default function SubscriptionScreen() {
             />
 
             {loading ? (
-                <View style={styles.loadingWrap}>
-                    <ActivityIndicator color={colors.primary} />
-                    <Text style={[styles.loadingText, { color: colors.mutedForeground }]}>Loading plans...</Text>
-                </View>
+                <SubscriptionScreenSkeleton />
             ) : (
                 <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
                     <View style={[styles.summaryCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -226,12 +248,12 @@ export default function SubscriptionScreen() {
                         </View>
                     </View>
 
-                    {sortedPlans.map((plan) => {
+                    {displayPlans.map((plan) => {
                         const isActive = plan.key === activePlanKey;
                         const isBusy = processingPlan === plan.key;
-                        const isPaidPlan = plan.key !== "basic";
                         const paymentReady = isPlanPaymentReady(plan);
                         const renewBlocked = isActive && pendingApproval && !activePaid;
+                        const savingsText = formatSavings(plan);
 
                         return (
                             <View
@@ -265,33 +287,37 @@ export default function SubscriptionScreen() {
                                     {plan.description}
                                 </Text>
 
+                                {savingsText && (
+                                    <Text style={[styles.savingsText, { color: colors.success }]}>
+                                        {savingsText}
+                                    </Text>
+                                )}
+
                                 <View style={styles.featureList}>
-                                    <Feature label={plan.chatConversationLimit < 0 ? "Unlimited chat conversations" : `${plan.chatConversationLimit} chat conversations`} colors={colors} />
+                                    <Feature label="Unlimited chat conversations" colors={colors} />
                                     <Feature label="One-time payment — no auto-debit" colors={colors} />
                                     <Feature label="Manual renewal when your period ends" colors={colors} />
                                 </View>
 
-                                {isPaidPlan && (
-                                    <TouchableOpacity
-                                        style={[
-                                            styles.subscribeButton,
-                                            (isBusy || !paymentReady || renewBlocked) && styles.disabledButton,
-                                            {
-                                                backgroundColor: renewBlocked ? colors.muted : colors.buttonPrimary,
-                                            },
-                                        ]}
-                                        disabled={isBusy || !paymentReady || renewBlocked}
-                                        onPress={() => handleSubscribe(plan)}
-                                    >
-                                        {isBusy ? (
-                                            <ActivityIndicator color="#fff" />
-                                        ) : (
-                                            <Text style={[styles.subscribeButtonText, { color: colors.onButtonPrimary }]}>
-                                                {getPayButtonLabel(plan, isActive, activePaid)}
-                                            </Text>
-                                        )}
-                                    </TouchableOpacity>
-                                )}
+                                <TouchableOpacity
+                                    style={[
+                                        styles.subscribeButton,
+                                        (isBusy || !paymentReady || renewBlocked) && styles.disabledButton,
+                                        {
+                                            backgroundColor: renewBlocked ? colors.muted : colors.buttonPrimary,
+                                        },
+                                    ]}
+                                    disabled={isBusy || !paymentReady || renewBlocked}
+                                    onPress={() => handleSubscribe(plan)}
+                                >
+                                    {isBusy ? (
+                                        <ActivityIndicator color="#fff" />
+                                    ) : (
+                                        <Text style={[styles.subscribeButtonText, { color: colors.onButtonPrimary }]}>
+                                            {getPayButtonLabel(plan, isActive, activePaid)}
+                                        </Text>
+                                    )}
+                                </TouchableOpacity>
                             </View>
                         );
                     })}
@@ -324,8 +350,6 @@ const Feature = ({ label, colors }: { label: string; colors: any }) => (
 
 const styles = StyleSheet.create({
     root: { flex: 1 },
-    loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
-    loadingText: { fontSize: 13, fontWeight: "500" },
     scrollContent: { padding: 16, paddingBottom: 48, gap: 14 },
     summaryCard: { flexDirection: "row", gap: 12, padding: 16, borderRadius: 18, borderWidth: 1 },
     summaryIcon: { width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center" },
@@ -342,6 +366,7 @@ const styles = StyleSheet.create({
     activeBadge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
     activeBadgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
     planDescription: { fontSize: 12, lineHeight: 18, marginTop: 12 },
+    savingsText: { fontSize: 12, fontWeight: "700", marginTop: 8 },
     featureList: { marginTop: 14, gap: 8 },
     featureRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     featureText: { fontSize: 13, fontWeight: "500" },

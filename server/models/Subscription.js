@@ -19,10 +19,11 @@ const subscriptionSchema = new mongoose.Schema(
         },
         amount: { type: Number, required: true, min: 0 },
         currency: { type: String, default: 'INR' },
-        razorpayOrderId: { type: String, default: '', index: true },
+        razorpayOrderId: { type: String, default: '' },
         razorpayCustomerId: { type: String, default: '' },
         razorpayPlanId: { type: String, default: '' },
-        razorpaySubscriptionId: { type: String, default: '', index: true },
+        // Prepaid orders do not use Razorpay subscriptions — omit when unset so sparse unique index allows many docs.
+        razorpaySubscriptionId: { type: String },
         currentPeriodStart: { type: Date },
         currentPeriodEnd: { type: Date },
         chargeAt: { type: Date },
@@ -52,5 +53,6 @@ const subscriptionSchema = new mongoose.Schema(
 );
 
 subscriptionSchema.index({ razorpayOrderId: 1 }, { unique: true, sparse: true });
+subscriptionSchema.index({ razorpaySubscriptionId: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model('Subscription', subscriptionSchema);

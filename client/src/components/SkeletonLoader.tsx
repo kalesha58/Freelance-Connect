@@ -146,6 +146,50 @@ const HistoryCardSkeleton = () => {
     );
 };
 
+const SubscriptionPlanCardSkeleton = () => {
+    const colors = useColors();
+    return (
+        <View style={[subscriptionStyles.planCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={subscriptionStyles.planHeader}>
+                <View style={subscriptionStyles.planHeaderCopy}>
+                    <SkeletonItem width={100} height={18} />
+                    <SkeletonItem width={140} height={16} style={{ marginTop: 8 }} />
+                </View>
+                <SkeletonItem width={56} height={24} borderRadius={999} />
+            </View>
+            <SkeletonItem width="100%" height={12} style={{ marginTop: 12 }} />
+            <SkeletonItem width="85%" height={12} style={{ marginTop: 6 }} />
+            <SkeletonItem width={160} height={12} style={{ marginTop: 10 }} />
+            <View style={subscriptionStyles.featureList}>
+                <SkeletonItem width="78%" height={13} />
+                <SkeletonItem width="72%" height={13} />
+                <SkeletonItem width="68%" height={13} />
+            </View>
+            <SkeletonItem width="100%" height={46} borderRadius={14} style={{ marginTop: 16 }} />
+        </View>
+    );
+};
+
+export const SubscriptionScreenSkeleton = () => {
+    const colors = useColors();
+    return (
+        <View style={subscriptionStyles.root}>
+            <View style={[subscriptionStyles.summaryCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <SkeletonItem width={42} height={42} borderRadius={14} />
+                <View style={subscriptionStyles.summaryCopy}>
+                    <SkeletonItem width="72%" height={15} />
+                    <SkeletonItem width="100%" height={12} style={{ marginTop: 8 }} />
+                    <SkeletonItem width="92%" height={12} style={{ marginTop: 6 }} />
+                    <SkeletonItem width="64%" height={12} style={{ marginTop: 6 }} />
+                </View>
+            </View>
+            <SubscriptionPlanCardSkeleton />
+            <SubscriptionPlanCardSkeleton />
+            <SubscriptionPlanCardSkeleton />
+        </View>
+    );
+};
+
 export const FreelancerProfileSkeleton = () => {
     const colors = useColors();
     return (
@@ -290,5 +334,41 @@ const styles = StyleSheet.create({
     },
     flatFooterColRight: {
         alignItems: 'flex-end',
+    },
+});
+
+const subscriptionStyles = StyleSheet.create({
+    root: {
+        padding: 16,
+        paddingBottom: 48,
+        gap: 14,
+    },
+    summaryCard: {
+        flexDirection: 'row',
+        gap: 12,
+        padding: 16,
+        borderRadius: 18,
+        borderWidth: 1,
+    },
+    summaryCopy: {
+        flex: 1,
+    },
+    planCard: {
+        borderRadius: 20,
+        borderWidth: 1.5,
+        padding: 16,
+    },
+    planHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'flex-start',
+        gap: 12,
+    },
+    planHeaderCopy: {
+        flex: 1,
+    },
+    featureList: {
+        marginTop: 14,
+        gap: 8,
     },
 });

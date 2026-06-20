@@ -55,6 +55,7 @@ const PLAN_DEFINITIONS = [
 const ACTIVE_SUBSCRIPTION_STATUSES = new Set(['active', 'authenticated', 'pending']);
 const TERMINAL_SUBSCRIPTION_STATUSES = new Set(['halted', 'completed', 'expired', 'failed']);
 const PAID_ACCESS_STATUSES = new Set(['active', 'cancelled']);
+const PURCHASABLE_PLAN_KEYS = ['monthly', 'quarterly', 'annually'];
 
 function getConversationId(userId, participantId) {
     return [String(userId), String(participantId)].sort().join('_');
@@ -72,9 +73,31 @@ function normalizePlanForClient(plan, currentPlanKey) {
         interval: plan.interval,
         chatConversationLimit: plan.chatConversationLimit,
         isCurrent: plan.key === currentPlanKey,
-        paymentReady: plan.key === 'basic' || (plan.isActive !== false && plan.amount > 0),
-        razorpayPlanReady: plan.key === 'basic' || (plan.isActive !== false && plan.amount > 0),
+        paymentReady: plan.isActive !== false && plan.amount > 0,
+        razorpayPlanReady: plan.isActive !== false && plan.amount > 0,
     };
+}
+
+function normalizePurchasablePlansForClient(plans, currentPlanKey) {
+    const monthlyPaise = plans.find((plan) => plan.key === 'monthly')?.amount || 0;
+
+    return PURCHASABLE_PLAN_KEYS.map((key) => plans.find((plan) => plan.key === key))
+        .filter(Boolean)
+        .map((plan) => {
+            const normalized = normalizePlanForClient(plan, currentPlanKey);
+            if (plan.key === 'quarterly') {
+                normalized.savingsVsMonthlyRupees = Math.max(
+                    Math.round((monthlyPaise * 3 - plan.amount) / 100),
+                    0
+                );
+            } else if (plan.key === 'annually') {
+                normalized.savingsVsMonthlyRupees = Math.max(
+                    Math.round((monthlyPaise * 12 - plan.amount) / 100),
+                    0
+                );
+            }
+            return normalized;
+        });
 }
 
 function isPeriodValid(periodEnd) {
@@ -193,6 +216,15 @@ async function listActivePlans() {
     return SubscriptionPlan.find({ isActive: true }).sort({ amount: 1 });
 }
 
+async function listPurchasablePlans() {
+    await seedSubscriptionPlansOnly();
+    const plans = await SubscriptionPlan.find({
+        key: { $in: PURCHASABLE_PLAN_KEYS },
+        isActive: true,
+    });
+    return PURCHASABLE_PLAN_KEYS.map((key) => plans.find((plan) => plan.key === key)).filter(Boolean);
+}
+
 async function expireUserSubscriptionIfNeeded(user) {
     const sub = user.subscription || {};
     if (!sub.currentPeriodEnd || sub.plan === 'basic') return user;
@@ -267,7 +299,7 @@ async function getCurrentSubscription(userId) {
         throw Object.assign(new Error('User not found'), { statusCode: 404 });
     }
     user = await expireUserSubscriptionIfNeeded(user);
-    const plans = await listActivePlans();
+    const plans = await listPurchasablePlans();
     const effective = getEffectiveSubscription(user);
     const latestSubscription = await Subscription.findOne({ userId: user._id })
         .sort({ createdAt: -1 })
@@ -284,13 +316,23 @@ async function getCurrentSubscription(userId) {
             cancelRequestedAt: user.subscription?.cancelRequestedAt,
         },
         latestSubscription,
-        plans: plans.map((plan) => normalizePlanForClient(plan, effective.plan)),
+        plans: normalizePurchasablePlansForClient(plans, effective.plan),
     };
 }
 
+function normalizePlanKey(planKey) {
+    return String(planKey || '')
+        .trim()
+        .toLowerCase();
+}
+
 async function createSubscriptionForUser(userId, planKey) {
-    if (!['monthly', 'quarterly', 'annually'].includes(planKey)) {
-        throw Object.assign(new Error('Only Monthly, Quarterly, and Annually plans can be purchased.'), { statusCode: 400 });
+    const normalizedPlanKey = normalizePlanKey(planKey);
+    if (!PURCHASABLE_PLAN_KEYS.includes(normalizedPlanKey)) {
+        throw Object.assign(
+            new Error('Only Monthly, Quarterly, and Annually plans can be purchased.'),
+            { statusCode: 400 }
+        );
     }
 
     const user = await User.findById(userId).select('-password');
@@ -299,7 +341,7 @@ async function createSubscriptionForUser(userId, planKey) {
     }
 
     await seedSubscriptionPlansOnly();
-    const plan = await SubscriptionPlan.findOne({ key: planKey, isActive: true });
+    const plan = await SubscriptionPlan.findOne({ key: normalizedPlanKey, isActive: true });
     if (!plan || plan.amount <= 0) {
         throw Object.assign(new Error('This plan is not available for purchase.'), { statusCode: 503 });
     }

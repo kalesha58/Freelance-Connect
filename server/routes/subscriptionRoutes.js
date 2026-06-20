@@ -29,7 +29,8 @@ router.get('/me', protect, async (req, res) => {
 
 router.post('/create', protect, async (req, res) => {
     try {
-        const data = await subscriptionService.createSubscriptionForUser(req.user._id, req.body.planKey);
+        const planKey = req.body?.planKey ?? req.body?.plan ?? req.body?.key;
+        const data = await subscriptionService.createSubscriptionForUser(req.user._id, planKey);
         res.status(201).json(data);
     } catch (error) {
         sendError(res, error);
