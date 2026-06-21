@@ -17,5 +17,6 @@ require('./Report');
 require('./Status');
 require('./Subscription');
 require('./SubscriptionPlan');
+require('./SubscriptionUpgradeRequest');
 require('./User');
 require('./WebhookEvent');

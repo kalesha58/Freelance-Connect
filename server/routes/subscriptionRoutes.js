@@ -29,9 +29,32 @@ router.get('/me', protect, async (req, res) => {
 
 router.post('/create', protect, async (req, res) => {
     try {
+        const platform = String(req.headers['x-client-platform'] || '').trim().toLowerCase();
+        if (platform === 'ios') {
+            throw Object.assign(
+                new Error('Subscription payments are not available on iOS. Request an upgrade or use Android/Web.'),
+                { statusCode: 403 }
+            );
+        }
         const planKey = req.body?.planKey ?? req.body?.plan ?? req.body?.key;
         const data = await subscriptionService.createSubscriptionForUser(req.user._id, planKey);
         res.status(201).json(data);
+    } catch (error) {
+        sendError(res, error);
+    }
+});
+
+router.post('/upgrade-request', protect, async (req, res) => {
+    try {
+        const planKey = req.body?.planKey ?? req.body?.plan ?? req.body?.key;
+        const platform = String(req.headers['x-client-platform'] || req.body?.platform || 'ios')
+            .trim()
+            .toLowerCase();
+        const request = await subscriptionService.createUpgradeRequest(req.user._id, planKey, platform);
+        res.status(201).json({
+            message: 'Upgrade request submitted.',
+            request,
+        });
     } catch (error) {
         sendError(res, error);
     }

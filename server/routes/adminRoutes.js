@@ -63,6 +63,8 @@ const {
     rejectSubscriptionPayment,
     refundTransaction,
     getUserPaymentDetail,
+    listUpgradeRequests,
+    updateUpgradeRequest,
 } = require('../controllers/adminPaymentController');
 const {
     listSubscriptionPlans,
@@ -139,5 +141,7 @@ router.post('/payments/transactions/:id/refund', adminProtect, refundTransaction
 router.get('/payments/webhooks', adminProtect, listWebhookEvents);
 router.get('/payments/users', adminProtect, listUsersWithSubscriptions);
 router.get('/payments/users/:userId', adminProtect, getUserPaymentDetail);
+router.get('/payments/upgrade-requests', adminProtect, listUpgradeRequests);
+router.patch('/payments/upgrade-requests/:id', adminProtect, updateUpgradeRequest);
 
 module.exports = router;

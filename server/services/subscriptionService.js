@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const User = require('../models/User');
 const SubscriptionPlan = require('../models/SubscriptionPlan');
 const Subscription = require('../models/Subscription');
+const SubscriptionUpgradeRequest = require('../models/SubscriptionUpgradeRequest');
 const Payment = require('../models/Payment');
 const PaymentEvent = require('../models/PaymentEvent');
 const WebhookEvent = require('../models/WebhookEvent');
@@ -324,6 +325,91 @@ function normalizePlanKey(planKey) {
     return String(planKey || '')
         .trim()
         .toLowerCase();
+}
+
+async function createUpgradeRequest(userId, planKey, platform = 'ios') {
+    const normalizedPlanKey = normalizePlanKey(planKey);
+    if (!PURCHASABLE_PLAN_KEYS.includes(normalizedPlanKey)) {
+        throw Object.assign(
+            new Error('Only Monthly, Quarterly, and Annually plans can be requested.'),
+            { statusCode: 400 }
+        );
+    }
+
+    const user = await User.findById(userId).select('name email phone');
+    if (!user) {
+        throw Object.assign(new Error('User not found'), { statusCode: 404 });
+    }
+
+    const snapshot = {
+        planKey: normalizedPlanKey,
+        platform: platform || 'ios',
+        userName: user.name || '',
+        userEmail: user.email || '',
+        userPhone: user.phone || '',
+    };
+
+    const existing = await SubscriptionUpgradeRequest.findOne({ userId, status: 'pending' });
+    if (existing) {
+        Object.assign(existing, snapshot);
+        await existing.save();
+        return existing;
+    }
+
+    return SubscriptionUpgradeRequest.create({
+        userId,
+        status: 'pending',
+        ...snapshot,
+    });
+}
+
+async function listUpgradeRequests({ page = 1, limit = 25, skip = 0, status } = {}) {
+    const filter = {};
+    if (status && status !== 'all') filter.status = status;
+
+    const [items, total] = await Promise.all([
+        SubscriptionUpgradeRequest.find(filter)
+            .sort({ updatedAt: -1 })
+            .skip(skip)
+            .limit(limit)
+            .populate('userId', 'name email phone role')
+            .populate('handledBy', 'name email')
+            .lean(),
+        SubscriptionUpgradeRequest.countDocuments(filter),
+    ]);
+
+    return { items, page, limit, total, pages: Math.ceil(total / limit) || 1 };
+}
+
+async function updateUpgradeRequestStatus(requestId, adminId, { status, notes }) {
+    const allowed = new Set(['contacted', 'resolved']);
+    if (!allowed.has(status)) {
+        throw Object.assign(new Error('Status must be contacted or resolved.'), { statusCode: 400 });
+    }
+
+    const request = await SubscriptionUpgradeRequest.findById(requestId);
+    if (!request) {
+        throw Object.assign(new Error('Upgrade request not found.'), { statusCode: 404 });
+    }
+
+    request.status = status;
+    request.handledBy = adminId;
+    if (typeof notes === 'string') {
+        request.notes = notes.trim();
+    }
+    if (status === 'contacted') {
+        request.contactedAt = new Date();
+    }
+    if (status === 'resolved') {
+        request.resolvedAt = new Date();
+    }
+
+    await request.save();
+    return request;
+}
+
+async function countPendingUpgradeRequests() {
+    return SubscriptionUpgradeRequest.countDocuments({ status: 'pending' });
 }
 
 async function createSubscriptionForUser(userId, planKey) {
@@ -1049,4 +1135,8 @@ module.exports = {
     getUserPaymentDetail,
     logPaymentEvent,
     countConversationUsage,
+    createUpgradeRequest,
+    listUpgradeRequests,
+    updateUpgradeRequestStatus,
+    countPendingUpgradeRequests,
 };

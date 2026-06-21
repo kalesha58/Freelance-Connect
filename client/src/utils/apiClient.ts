@@ -21,6 +21,7 @@ export const apiClient = async (endpoint: string, options: RequestOptions = {}) 
         'Cache-Control': 'no-cache',
         Pragma: 'no-cache',
         'X-Device-Id': deviceId,
+        'X-Client-Platform': Platform.OS,
         ...(options.headers as Record<string, string>),
     };
 

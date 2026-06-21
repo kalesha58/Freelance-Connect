@@ -3,6 +3,7 @@ const Payment = require('../models/Payment');
 const PaymentEvent = require('../models/PaymentEvent');
 const WebhookEvent = require('../models/WebhookEvent');
 const User = require('../models/User');
+const SubscriptionUpgradeRequest = require('../models/SubscriptionUpgradeRequest');
 const subscriptionService = require('../services/subscriptionService');
 
 function parsePagination(query) {
@@ -13,7 +14,7 @@ function parsePagination(query) {
 
 const getPaymentOverview = async (req, res) => {
     try {
-        const [totalRevenue, activeSubscriptions, failedPayments, recentWebhookFailures, pendingApprovals] = await Promise.all([
+        const [totalRevenue, activeSubscriptions, failedPayments, recentWebhookFailures, pendingApprovals, pendingUpgradeRequests] = await Promise.all([
             Payment.aggregate([
                 { $match: { status: 'captured' } },
                 { $group: { _id: null, amount: { $sum: '$amount' }, count: { $sum: 1 } } },
@@ -22,6 +23,7 @@ const getPaymentOverview = async (req, res) => {
             Payment.countDocuments({ status: 'failed' }),
             WebhookEvent.countDocuments({ status: 'failed' }),
             Subscription.countDocuments({ adminApprovalStatus: 'pending', status: { $in: ['authenticated', 'active', 'pending'] } }),
+            SubscriptionUpgradeRequest.countDocuments({ status: 'pending' }),
         ]);
 
         res.json({
@@ -31,6 +33,7 @@ const getPaymentOverview = async (req, res) => {
             failedPayments,
             failedWebhooks: recentWebhookFailures,
             pendingApprovals,
+            pendingUpgradeRequests,
         });
     } catch (error) {
         res.status(500).json({ message: error.message });
@@ -251,6 +254,39 @@ const getUserPaymentDetail = async (req, res) => {
     }
 };
 
+const listUpgradeRequests = async (req, res) => {
+    try {
+        const { page, limit, skip } = parsePagination(req.query);
+        const data = await subscriptionService.listUpgradeRequests({
+            page,
+            limit,
+            skip,
+            status: req.query.status,
+        });
+        res.json(data);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+const updateUpgradeRequest = async (req, res) => {
+    try {
+        const { status, notes } = req.body || {};
+        const request = await subscriptionService.updateUpgradeRequestStatus(
+            req.params.id,
+            req.user._id,
+            { status, notes }
+        );
+        const populated = await SubscriptionUpgradeRequest.findById(request._id)
+            .populate('userId', 'name email phone role')
+            .populate('handledBy', 'name email')
+            .lean();
+        res.json(populated);
+    } catch (error) {
+        res.status(error.statusCode || 400).json({ message: error.message });
+    }
+};
+
 module.exports = {
     getPaymentOverview,
     listSubscriptions,
@@ -264,4 +300,6 @@ module.exports = {
     rejectSubscriptionPayment,
     refundTransaction,
     getUserPaymentDetail,
+    listUpgradeRequests,
+    updateUpgradeRequest,
 };

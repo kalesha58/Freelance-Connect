@@ -87,6 +87,10 @@ const getPayButtonLabel = (plan: Plan, isActive: boolean, activePaid: boolean) =
     return `Pay for ${plan.name}`;
 };
 
+const getRequestButtonLabel = (plan: Plan) => `Request ${plan.name}`;
+
+const isIos = Platform.OS === "ios";
+
 const isPlanPaymentReady = (plan: Plan) =>
     plan.paymentReady ?? plan.razorpayPlanReady ?? (plan.amount > 0);
 
@@ -132,6 +136,26 @@ export default function SubscriptionScreen() {
         const byKey = Object.fromEntries(plans.map((plan) => [plan.key, plan]));
         return PAID_PLAN_ORDER.map((key) => byKey[key]).filter(Boolean) as Plan[];
     }, [plans]);
+
+    const handleUpgradeRequest = async (plan: Plan) => {
+        if (!PAID_PLAN_ORDER.includes(plan.key)) {
+            toast.info("Please choose Monthly, Quarterly, or Annually.");
+            return;
+        }
+
+        try {
+            setProcessingPlan(plan.key);
+            await apiClient("/subscriptions/upgrade-request", {
+                method: "POST",
+                body: { planKey: plan.key },
+            });
+            toast.info("Upgrade available on Android/Web");
+        } catch (err: any) {
+            toast.error(err?.message || "Could not submit your request.");
+        } finally {
+            setProcessingPlan(null);
+        }
+    };
 
     const handleSubscribe = async (plan: Plan) => {
         if (!PAID_PLAN_ORDER.includes(plan.key)) {
@@ -248,12 +272,21 @@ export default function SubscriptionScreen() {
                         </View>
                     </View>
 
+                    {isIos && (
+                        <Text style={[styles.iosNote, { color: colors.mutedForeground }]}>
+                            Payments are available on Android and Web. Request an upgrade and our team will contact you.
+                        </Text>
+                    )}
+
                     {displayPlans.map((plan) => {
                         const isActive = plan.key === activePlanKey;
                         const isBusy = processingPlan === plan.key;
                         const paymentReady = isPlanPaymentReady(plan);
                         const renewBlocked = isActive && pendingApproval && !activePaid;
                         const savingsText = formatSavings(plan);
+                        const actionDisabled = isIos
+                            ? isBusy || renewBlocked
+                            : isBusy || !paymentReady || renewBlocked;
 
                         return (
                             <View
@@ -302,19 +335,21 @@ export default function SubscriptionScreen() {
                                 <TouchableOpacity
                                     style={[
                                         styles.subscribeButton,
-                                        (isBusy || !paymentReady || renewBlocked) && styles.disabledButton,
+                                        actionDisabled && styles.disabledButton,
                                         {
                                             backgroundColor: renewBlocked ? colors.muted : colors.buttonPrimary,
                                         },
                                     ]}
-                                    disabled={isBusy || !paymentReady || renewBlocked}
-                                    onPress={() => handleSubscribe(plan)}
+                                    disabled={actionDisabled}
+                                    onPress={() => (isIos ? handleUpgradeRequest(plan) : handleSubscribe(plan))}
                                 >
                                     {isBusy ? (
                                         <ActivityIndicator color="#fff" />
                                     ) : (
                                         <Text style={[styles.subscribeButtonText, { color: colors.onButtonPrimary }]}>
-                                            {getPayButtonLabel(plan, isActive, activePaid)}
+                                            {isIos
+                                                ? getRequestButtonLabel(plan)
+                                                : getPayButtonLabel(plan, isActive, activePaid)}
                                         </Text>
                                     )}
                                 </TouchableOpacity>
@@ -351,6 +386,7 @@ const Feature = ({ label, colors }: { label: string; colors: any }) => (
 const styles = StyleSheet.create({
     root: { flex: 1 },
     scrollContent: { padding: 16, paddingBottom: 48, gap: 14 },
+    iosNote: { fontSize: 12, lineHeight: 18, marginBottom: 2 },
     summaryCard: { flexDirection: "row", gap: 12, padding: 16, borderRadius: 18, borderWidth: 1 },
     summaryIcon: { width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center" },
     summaryCopy: { flex: 1 },

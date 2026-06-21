@@ -13,7 +13,13 @@ import {
 import api from '../utils/api';
 import { PlanPricingPanel } from './SubscriptionPlanPricing';
 
-const VALID_TABS = new Set(['pending', 'activity', 'subscriptions', 'transactions', 'webhooks']);
+const VALID_TABS = new Set(['pending', 'ios-requests', 'activity', 'subscriptions', 'transactions', 'webhooks']);
+
+const PLAN_LABELS = {
+    monthly: 'Monthly',
+    quarterly: 'Quarterly',
+    annually: 'Annually',
+};
 
 const money = (paise = 0, currency = 'INR') =>
     new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format((paise || 0) / 100);
@@ -34,6 +40,8 @@ const STATUS_COLORS = {
     received: ['var(--warning)', 'rgba(245,158,11,0.12)'],
     approved: ['var(--success)', 'rgba(34,197,94,0.12)'],
     rejected: ['var(--danger)', 'rgba(239,68,68,0.12)'],
+    contacted: ['var(--warning)', 'rgba(245,158,11,0.12)'],
+    resolved: ['var(--success)', 'rgba(34,197,94,0.12)'],
     none: ['var(--text-muted)', 'var(--bg-hover)'],
 };
 
@@ -113,6 +121,7 @@ export default function Payments() {
     const [subscriptions, setSubscriptions] = useState([]);
     const [transactions, setTransactions] = useState([]);
     const [webhooks, setWebhooks] = useState([]);
+    const [upgradeRequests, setUpgradeRequests] = useState([]);
     const [tab, setTab] = useState(VALID_TABS.has(initialTab) ? initialTab : 'pending');
     const [page, setPage] = useState(1);
     const [pages, setPages] = useState(1);
@@ -155,6 +164,10 @@ export default function Payments() {
         } else if (tab === 'webhooks') {
             const res = await api.get('/api/admin/payments/webhooks', { params });
             setWebhooks(res.data.items || []);
+            setPages(res.data.pages || 1);
+        } else if (tab === 'ios-requests') {
+            const res = await api.get('/api/admin/payments/upgrade-requests', { params });
+            setUpgradeRequests(res.data.items || []);
             setPages(res.data.pages || 1);
         }
     }, [tab, page, statusFilter]);
@@ -248,13 +261,26 @@ export default function Payments() {
         }
     };
 
+    const handleUpgradeRequestStatus = async (requestId, status) => {
+        setBusyId(requestId);
+        try {
+            await api.patch(`/api/admin/payments/upgrade-requests/${requestId}`, { status });
+            await load();
+        } catch (err) {
+            alert(err?.response?.data?.message || 'Update failed');
+        } finally {
+            setBusyId('');
+        }
+    };
+
     const currentRows = useMemo(() => {
         if (tab === 'pending') return pendingApprovals;
+        if (tab === 'ios-requests') return upgradeRequests;
         if (tab === 'activity') return events;
         if (tab === 'transactions') return transactions;
         if (tab === 'webhooks') return webhooks;
         return subscriptions;
-    }, [tab, pendingApprovals, events, subscriptions, transactions, webhooks]);
+    }, [tab, pendingApprovals, upgradeRequests, events, subscriptions, transactions, webhooks]);
 
     const filterOptions = useMemo(() => {
         if (tab === 'activity') {
@@ -274,6 +300,14 @@ export default function Payments() {
                 ['pending', 'Pending'],
                 ['approved', 'Approved'],
                 ['rejected', 'Rejected'],
+            ];
+        }
+        if (tab === 'ios-requests') {
+            return [
+                ['all', 'All status'],
+                ['pending', 'Pending'],
+                ['contacted', 'Contacted'],
+                ['resolved', 'Resolved'],
             ];
         }
         if (tab === 'transactions' || tab === 'webhooks') {
@@ -344,6 +378,7 @@ export default function Payments() {
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem', alignItems: 'center' }}>
                 {[
                     ['pending', 'Pending Approvals'],
+                    ['ios-requests', 'iOS Requests'],
                     ['activity', 'Activity Log'],
                     ['subscriptions', 'Subscriptions'],
                     ['transactions', 'Transactions'],
@@ -354,6 +389,11 @@ export default function Payments() {
                         {id === 'pending' && overview?.pendingApprovals > 0 && (
                             <span style={{ marginLeft: 6, background: 'var(--danger)', color: '#fff', borderRadius: 999, padding: '0 6px', fontSize: '0.7rem' }}>
                                 {overview.pendingApprovals}
+                            </span>
+                        )}
+                        {id === 'ios-requests' && overview?.pendingUpgradeRequests > 0 && (
+                            <span style={{ marginLeft: 6, background: 'var(--danger)', color: '#fff', borderRadius: 999, padding: '0 6px', fontSize: '0.7rem' }}>
+                                {overview.pendingUpgradeRequests}
                             </span>
                         )}
                     </button>
@@ -383,6 +423,8 @@ export default function Payments() {
                     </div>
                 ) : tab === 'pending' ? (
                     <PendingTable rows={pendingApprovals} busyId={busyId} onApprove={handleApprove} onReject={(id) => setRejectModal(id)} />
+                ) : tab === 'ios-requests' ? (
+                    <UpgradeRequestsTable rows={upgradeRequests} busyId={busyId} onUpdateStatus={handleUpgradeRequestStatus} />
                 ) : tab === 'activity' ? (
                     <ActivityTable rows={events} />
                 ) : tab === 'subscriptions' ? (
@@ -435,6 +477,65 @@ export default function Payments() {
                 </div>
             )}
         </div>
+    );
+}
+
+function UpgradeRequestsTable({ rows, busyId, onUpdateStatus }) {
+    return (
+        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+                <tr style={{ background: 'var(--bg-hover)' }}>
+                    <th style={th}>USER</th>
+                    <th style={th}>PHONE</th>
+                    <th style={th}>PLAN</th>
+                    <th style={th}>REQUESTED</th>
+                    <th style={th}>STATUS</th>
+                    <th style={th}>ACTIONS</th>
+                </tr>
+            </thead>
+            <tbody>
+                {rows.map((row) => {
+                    const userId = row.userId?._id || row.userId;
+                    const phone = row.userPhone || row.userId?.phone || '';
+                    return (
+                        <tr key={row._id}>
+                            <td style={td}><UserCell user={row.userId || { _id: userId, name: row.userName, email: row.userEmail }} /></td>
+                            <td style={td}>
+                                {phone ? (
+                                    <a href={`tel:${phone}`} style={{ color: 'var(--primary)', fontWeight: 700, textDecoration: 'none' }}>
+                                        {phone}
+                                    </a>
+                                ) : (
+                                    <span style={{ color: 'var(--text-muted)' }}>-</span>
+                                )}
+                            </td>
+                            <td style={td}>{PLAN_LABELS[row.planKey] || row.planKey}</td>
+                            <td style={td}>{date(row.updatedAt || row.createdAt)}</td>
+                            <td style={td}><Badge value={row.status} /></td>
+                            <td style={td}>
+                                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                    {userId && (
+                                        <Link to={`/users/${userId}`} className="btn btn-secondary" style={{ fontSize: '0.75rem', padding: '0.35rem 0.75rem', textDecoration: 'none' }}>
+                                            View user
+                                        </Link>
+                                    )}
+                                    {row.status === 'pending' && (
+                                        <button className="btn btn-primary" style={{ fontSize: '0.75rem', padding: '0.35rem 0.75rem' }} disabled={busyId === row._id} onClick={() => onUpdateStatus(row._id, 'contacted')}>
+                                            Mark contacted
+                                        </button>
+                                    )}
+                                    {row.status !== 'resolved' && (
+                                        <button className="btn btn-secondary" style={{ fontSize: '0.75rem', padding: '0.35rem 0.75rem' }} disabled={busyId === row._id} onClick={() => onUpdateStatus(row._id, 'resolved')}>
+                                            Mark resolved
+                                        </button>
+                                    )}
+                                </div>
+                            </td>
+                        </tr>
+                    );
+                })}
+            </tbody>
+        </table>
     );
 }
 
