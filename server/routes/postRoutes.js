@@ -242,12 +242,24 @@ router.post('/:id/like', protect, async (req, res) => {
 // ─────────────────────────────────────────────
 // GET /api/posts/:id/comments  — Get comments (Public)
 // ─────────────────────────────────────────────
-router.get('/:id/comments', async (req, res) => {
+router.get('/:id/comments', optionalAuth, async (req, res) => {
     try {
         const post = await Post.findById(req.params.id).select('comments userId');
         if (!post) return res.status(404).json({ message: 'Post not found' });
 
-        res.json({ comments: post.comments, postOwnerId: post.userId });
+        // Hide comments and replies from people the viewer blocked or who blocked them
+        const blocked = req.user?._id ? new Set(await getBlockedUserIdsFor(req.user._id)) : new Set();
+        const comments = blocked.size
+            ? post.comments
+                .filter((c) => !blocked.has(String(c.userId)))
+                .map((c) => {
+                    const plain = c.toObject();
+                    plain.replies = (plain.replies || []).filter((r) => !blocked.has(String(r.userId)));
+                    return plain;
+                })
+            : post.comments;
+
+        res.json({ comments, postOwnerId: post.userId });
     } catch (err) {
         res.status(500).json({ message: err.message });
     }
@@ -347,5 +359,35 @@ router.delete('/:id', protect, async (req, res) => {
     }
 });
 
+
+// ─────────────────────────────────────────────
+// DELETE /api/posts/:id/comments/:commentId[/replies/:replyId]
+// The comment's author or the post's owner can remove it.
+// ─────────────────────────────────────────────
+async function deleteCommentOrReply(req, res) {
+    try {
+        const post = await Post.findById(req.params.id);
+        if (!post) return res.status(404).json({ message: 'Post not found' });
+        const comment = post.comments.id(req.params.commentId);
+        if (!comment) return res.status(404).json({ message: 'Comment not found' });
+
+        const me = String(req.user._id);
+        const isPostOwner = String(post.userId) === me || req.user.role === 'admin';
+        const target = req.params.replyId ? comment.replies.id(req.params.replyId) : comment;
+        if (!target) return res.status(404).json({ message: 'Reply not found' });
+        if (String(target.userId) !== me && !isPostOwner) {
+            return res.status(403).json({ message: 'Not authorized to delete this comment' });
+        }
+
+        target.deleteOne();
+        await post.save();
+        res.json({ message: 'Deleted' });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+}
+
+router.delete('/:id/comments/:commentId', protect, deleteCommentOrReply);
+router.delete('/:id/comments/:commentId/replies/:replyId', protect, deleteCommentOrReply);
 
 module.exports = router;

@@ -4,6 +4,7 @@ import {
     Platform,
     StatusBar,
     StyleSheet,
+    Text,
     TextInput,
     TouchableOpacity,
     View,
@@ -16,12 +17,15 @@ import { useApp } from "@/context/AppContext";
 import { useFirebase } from "@/context/FirebaseContext";
 import { useMainSearch } from "@/context/MainSearchContext";
 import { useColors } from "@/hooks/useColors";
+import { Fonts } from "@/theme";
 
 interface MainAppHeaderProps {
     onAvatarPress?: () => void;
+    /** Shows a screen title in place of the search field (for tabs where search isn't useful). */
+    title?: string;
 }
 
-export function MainAppHeader({ onAvatarPress }: MainAppHeaderProps) {
+export function MainAppHeader({ onAvatarPress, title }: MainAppHeaderProps) {
     const colors = useColors();
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
@@ -56,24 +60,30 @@ export function MainAppHeader({ onAvatarPress }: MainAppHeaderProps) {
                     )}
                 </TouchableOpacity>
 
-                <View style={[styles.searchPill, { backgroundColor: colors.muted, borderColor: colors.border }]}>
-                    <Feather name="search" size={16} color={colors.mutedForeground} />
-                    <TextInput
-                        style={[styles.searchInput, { color: colors.foreground }]}
-                        placeholder={searchPlaceholder}
-                        placeholderTextColor={colors.mutedForeground}
-                        value={searchQuery}
-                        onChangeText={setSearchQuery}
-                        returnKeyType="search"
-                        autoCorrect={false}
-                        clearButtonMode="while-editing"
-                    />
-                    {searchQuery.length > 0 && Platform.OS === "android" ? (
-                        <TouchableOpacity onPress={() => setSearchQuery("")} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                            <Feather name="x" size={16} color={colors.mutedForeground} />
-                        </TouchableOpacity>
-                    ) : null}
-                </View>
+                {title ? (
+                    <Text style={[styles.title, { color: colors.foreground }]} numberOfLines={1}>
+                        {title}
+                    </Text>
+                ) : (
+                    <View style={[styles.searchPill, { backgroundColor: colors.muted, borderColor: colors.border }]}>
+                        <Feather name="search" size={16} color={colors.mutedForeground} />
+                        <TextInput
+                            style={[styles.searchInput, { color: colors.foreground }]}
+                            placeholder={searchPlaceholder}
+                            placeholderTextColor={colors.mutedForeground}
+                            value={searchQuery}
+                            onChangeText={setSearchQuery}
+                            returnKeyType="search"
+                            autoCorrect={false}
+                            clearButtonMode="while-editing"
+                        />
+                        {searchQuery.length > 0 && Platform.OS === "android" ? (
+                            <TouchableOpacity onPress={() => setSearchQuery("")} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                <Feather name="x" size={16} color={colors.mutedForeground} />
+                            </TouchableOpacity>
+                        ) : null}
+                    </View>
+                )}
 
                 <TouchableOpacity
                     style={styles.iconBtn}
@@ -91,7 +101,7 @@ export function MainAppHeader({ onAvatarPress }: MainAppHeaderProps) {
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
                     <Feather name="message-circle" size={22} color={colors.foreground} />
-                    {messageUnreadTotal > 0 ? <View style={styles.msgDot} /> : null}
+                    {messageUnreadTotal > 0 ? <View style={[styles.msgDot, { backgroundColor: colors.destructive, borderColor: colors.card }]} /> : null}
                 </TouchableOpacity>
             </View>
         </View>
@@ -109,6 +119,13 @@ const styles = StyleSheet.create({
         paddingHorizontal: 12,
         paddingBottom: 10,
         gap: 8,
+    },
+    title: {
+        flex: 1,
+        fontSize: 22,
+        fontFamily: Fonts.headingHeavy,
+        letterSpacing: -0.3,
+        marginLeft: 4,
     },
     avatarBtn: {
         flexShrink: 0,
@@ -154,8 +171,6 @@ const styles = StyleSheet.create({
         width: 8,
         height: 8,
         borderRadius: 4,
-        backgroundColor: "#EF4444",
         borderWidth: 1.5,
-        borderColor: "#FFFFFF",
     },
 });

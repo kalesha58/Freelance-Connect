@@ -35,7 +35,7 @@ const { width } = Dimensions.get('window');
 type UserProfileRouteProp = RouteProp<RootStackParamList, 'UserProfile'>;
 
 /**
- * UserProfileScreen provides a modern public view of a user's professional identity.
+ * UserProfileScreen shows another user's public profile.
  * Displays their bio, stats, portfolio pieces, and communal posts.
  */
 export default function UserProfileScreen() {
@@ -248,6 +248,25 @@ export default function UserProfileScreen() {
                         {targetUser.tagline && (
                             <Text style={[styles.tagline, { color: colors.primary }]}>{targetUser.tagline}</Text>
                         )}
+                        {(targetUser.role === 'hiring' || targetUser.role === 'requester') && (
+                            <View style={styles.companyInfoRow}>
+                                <Feather name="briefcase" size={14} color={colors.mutedForeground} />
+                                <Text style={[styles.companyText, { color: colors.foreground }]}>
+                                    {targetUser.companyName || "Independent Hirer"} {targetUser.industry ? `• ${targetUser.industry}` : ""}
+                                </Text>
+                                {targetUser.companyWebsite ? (
+                                    <>
+                                        <Text style={{ color: colors.mutedForeground }}>•</Text>
+                                        <TouchableOpacity onPress={() => {
+                                            const url = normalizeHttpUrl(targetUser.companyWebsite);
+                                            if (url) Linking.openURL(url).catch(err => console.error("Couldn't open URL", err));
+                                        }}>
+                                            <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '600' }}>Website</Text>
+                                        </TouchableOpacity>
+                                    </>
+                                ) : null}
+                            </View>
+                        )}
                         <Text style={[styles.bioText, { color: colors.foreground }]}>
                             {targetUser.bio || "No bio available."}
                         </Text>
@@ -402,6 +421,8 @@ const styles = StyleSheet.create({
     location: { fontSize: 11, fontWeight: "400" },
     tagline: { fontSize: 13, fontWeight: "600", marginBottom: 6 },
     bioText: { fontSize: 13, lineHeight: 18 },
+    companyInfoRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, marginBottom: 8, flexWrap: 'wrap' },
+    companyText: { fontSize: 12, fontWeight: '600' },
     actionRow: { flexDirection: "row", gap: 8 },
     primaryBtn: { flex: 1.2, height: 40, borderRadius: 10, alignItems: "center", justifyContent: "center" },
     secondaryBtn: { flex: 1, height: 40, borderRadius: 10, alignItems: "center", justifyContent: "center", borderWidth: 1 },

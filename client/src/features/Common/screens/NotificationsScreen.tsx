@@ -19,6 +19,7 @@ import {
     NotificationFilterChips,
 } from "@/features/Common/components/NotificationFilterChips";
 import { NotificationRow } from "@/features/Common/components/NotificationRow";
+import { hapticSuccess } from "@/utils/haptics";
 
 const JOB_FILTER_TYPES = new Set([
     "job_application",
@@ -63,7 +64,7 @@ export default function NotificationsScreen() {
     const [refreshing, setRefreshing] = useState(false);
     const [activeFilter, setActiveFilter] = useState<NotificationFilter>("all");
 
-    const showBack = navigation.canGoBack();
+    const unreadCount = useMemo(() => items.filter((n) => !n.read).length, [items]);
 
     const filteredItems = useMemo(() => {
         const byChip = items.filter((item) => matchesFilter(item, activeFilter));
@@ -145,6 +146,7 @@ export default function NotificationsScreen() {
     const handleMarkAll = async () => {
         const hadUnread = items.some((n) => !n.read);
         if (!hadUnread) return;
+        hapticSuccess();
         setItems((prev) => prev.map((n) => ({ ...n, read: true })));
         try {
             await markAllNotificationsRead();
@@ -155,13 +157,23 @@ export default function NotificationsScreen() {
 
     return (
         <View style={[styles.root, { backgroundColor: colors.background }]}>
-            <View style={[styles.filterChipsRow, { borderBottomColor: colors.border }]}>
-                <View style={styles.chipsWrapper}>
-                    <NotificationFilterChips active={activeFilter} onChange={setActiveFilter} />
-                </View>
-                <TouchableOpacity onPress={handleMarkAll} style={styles.markAllBtn}>
-                    <Text style={[styles.markAllText, { color: colors.primary }]}>Mark all read</Text>
-                </TouchableOpacity>
+            <View style={[styles.filterHeader, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+                {unreadCount > 0 ? (
+                    <View style={styles.titleRow}>
+                        <Text style={[styles.title, { color: colors.mutedForeground }]}>
+                            {unreadCount} unread
+                        </Text>
+                        <TouchableOpacity
+                            onPress={handleMarkAll}
+                            style={[styles.markAllBtn, { backgroundColor: colors.primaryLight }]}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        >
+                            <Feather name="check-circle" size={13} color={colors.primary} />
+                            <Text style={[styles.markAllText, { color: colors.primary }]}>Mark all read</Text>
+                        </TouchableOpacity>
+                    </View>
+                ) : null}
+                <NotificationFilterChips active={activeFilter} onChange={setActiveFilter} />
             </View>
 
             {loading ? (
@@ -173,8 +185,8 @@ export default function NotificationsScreen() {
                     <Feather name="bell-off" size={32} color={colors.mutedForeground} />
                     <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
                         {activeFilter === "all" && !searchQuery.trim()
-                            ? "You're all caught up."
-                            : "No notifications in this filter."}
+                            ? "Nothing new right now."
+                            : "Nothing here yet."}
                     </Text>
                 </View>
             ) : (
@@ -193,19 +205,30 @@ export default function NotificationsScreen() {
 
 const styles = StyleSheet.create({
     root: { flex: 1 },
-    filterChipsRow: {
+    filterHeader: {
+        paddingHorizontal: 16,
+        paddingTop: 12,
+        paddingBottom: 12,
+        gap: 10,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+    },
+    titleRow: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        borderBottomWidth: StyleSheet.hairlineWidth,
+        minHeight: 28,
     },
-    chipsWrapper: {
-        flex: 1,
+    title: {
+        fontSize: 13,
+        fontWeight: "600",
     },
     markAllBtn: {
-        paddingRight: 16,
-        paddingVertical: 12,
-        justifyContent: "center",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 14,
     },
     markAllText: {
         fontSize: 12,
@@ -219,6 +242,5 @@ const styles = StyleSheet.create({
     },
     emptyText: {
         fontSize: 14,
-        fontStyle: "italic",
-    },
+            },
 });

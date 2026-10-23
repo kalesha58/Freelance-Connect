@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { Typography, Spacing, BorderRadius } from '../theme';
 import { useColors } from '../hooks/useColors';
+import { hapticLight } from '../utils/haptics';
 
 type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
 
@@ -39,11 +40,14 @@ const Button: React.FC<Props> = ({
                 styles.button,
                 isPrimary && { backgroundColor: colors.buttonPrimary },
                 isOutline && { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border },
-                isDestructive && { backgroundColor: '#FEE2E2', borderWidth: 1, borderColor: '#FECACA' },
+                isDestructive && { backgroundColor: colors.destructive + '14', borderWidth: 1, borderColor: colors.destructive + '40' },
                 disabled && { opacity: 0.5 },
                 style,
             ]}
-            onPress={onPress}
+            onPress={() => {
+                hapticLight();
+                onPress();
+            }}
             disabled={disabled || loading}
             activeOpacity={0.8}
         >

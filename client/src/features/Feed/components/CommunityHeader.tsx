@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'r
 import Feather from 'react-native-vector-icons/Feather';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useColors } from '@/hooks/useColors';
+import { Fonts } from "@/theme";
 
 interface CommunityHeaderProps {
     paddingTop: number;
@@ -54,7 +55,7 @@ export function CommunityHeader({
                             accessibilityLabel="Messages"
                         >
                             <Feather name="message-circle" size={20} color="#fff" />
-                            <View style={styles.unreadDot} />
+                            <View style={[styles.unreadDot, { backgroundColor: colors.destructive, borderColor: colors.card }]} />
                         </TouchableOpacity>
                     </View>
                 </View>
@@ -114,7 +115,7 @@ const styles = StyleSheet.create({
     },
     title: {
         fontSize: 26,
-        fontWeight: '800',
+        fontFamily: Fonts.headingHeavy,
         letterSpacing: -0.6,
         color: '#fff',
     },
@@ -144,9 +145,7 @@ const styles = StyleSheet.create({
         width: 8,
         height: 8,
         borderRadius: 4,
-        backgroundColor: '#F87171',
         borderWidth: 1.5,
-        borderColor: 'rgba(255,255,255,0.9)',
     },
     searchRow: {
         flexDirection: 'row',

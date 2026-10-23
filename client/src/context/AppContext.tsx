@@ -300,7 +300,7 @@ interface AppContextType {
     forgotPassword: (emailOrPhone: string) => Promise<void>;
     verifyOTP: (email: string, otp: string) => Promise<void>;
     resetPassword: (emailOrPhone: string, otp: string, password: string) => Promise<void>;
-    applyToJob: (jobId: string, coverLetter: string) => Promise<void>;
+    applyToJob: (jobId: string, coverLetter: string, proposal?: { bidAmount?: number; deliveryDays?: number }) => Promise<void>;
     fetchApplicants: (jobId: string) => Promise<any[]>;
     updateApplicationStatus: (applicationId: string, status: string) => Promise<void>;
     searchFreelancers: (query?: string, category?: string) => Promise<any[]>;
@@ -984,11 +984,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
     };
 
-    const applyToJob = async (jobId: string, coverLetter: string) => {
+    const applyToJob = async (jobId: string, coverLetter: string, proposal?: { bidAmount?: number; deliveryDays?: number }) => {
         try {
             await apiClient(`/jobs/${jobId}/apply`, {
                 method: "POST",
-                body: { coverLetter },
+                body: { coverLetter, ...proposal },
             });
             setAppliedJobIds(prev => [...prev, jobId]);
             toast.success("Job applied successfully!");

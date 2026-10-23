@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
 const User = require('../models/User');
+const Application = require('../models/Application');
 const { protect } = require('../middleware/authMiddleware');
 
 const summarize = (reviews) => {
@@ -59,7 +60,7 @@ router.get('/:userId', async (req, res) => {
     }
 });
 
-// POST /api/reviews/:userId — leave a review for a freelancer
+// POST /api/reviews/:userId — review the other side of a completed job (body: rating, comment, applicationId)
 router.post('/:userId', protect, async (req, res) => {
     try {
         if (!mongoose.Types.ObjectId.isValid(req.params.userId)) {
@@ -76,13 +77,37 @@ router.post('/:userId', protect, async (req, res) => {
 
         const target = await User.findById(req.params.userId);
         if (!target) return res.status(404).json({ message: 'User not found' });
-        if (target.role !== 'freelancer') {
-            return res.status(400).json({ message: 'Reviews can only be left for freelancers.' });
+
+        // A review must come from someone who finished a job with this person, once per side.
+        const applicationId = req.body?.applicationId;
+        if (!applicationId || !mongoose.Types.ObjectId.isValid(applicationId)) {
+            return res.status(400).json({ message: 'Reviews can only be left after completing a job together.' });
+        }
+        const application = await Application.findById(applicationId).populate('jobId', 'clientId title');
+        if (!application || !application.jobId || application.workStatus !== 'completed') {
+            return res.status(400).json({ message: 'Reviews can only be left after the job is completed.' });
+        }
+        const me = String(req.user._id);
+        const clientId = String(application.jobId.clientId);
+        const freelancerId = String(application.applicantId);
+        const iAmClient = me === clientId && String(target._id) === freelancerId;
+        const iAmFreelancer = me === freelancerId && String(target._id) === clientId;
+        if (!iAmClient && !iAmFreelancer) {
+            return res.status(403).json({ message: 'You can only review people you worked with on this job.' });
+        }
+        const flag = iAmClient ? 'reviewedByClient' : 'reviewedByFreelancer';
+        // Claim the review slot atomically so double taps can't post twice
+        const claimed = await Application.updateOne({ _id: application._id, [flag]: { $ne: true } }, { $set: { [flag]: true } });
+        if (!claimed.modifiedCount) {
+            return res.status(409).json({ message: 'You already reviewed this job.' });
         }
 
         target.freelancerReviews = target.freelancerReviews || [];
         target.freelancerReviews.push({
-            clientName: req.user.name || 'Anonymous Client',
+            clientName: req.user.name || 'Kaam Hub user',
+            reviewerId: req.user._id,
+            applicationId: application._id,
+            jobTitle: application.jobId.title || '',
             rating: Math.round(rating),
             comment,
             createdAt: new Date()

@@ -19,7 +19,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '@/navigation/types';
 import { BrowseScreenHeader } from '@/components/BrowseScreenHeader';
 import { BrowseHeaderIconButton } from '@/features/Jobs/components';
-import { Typography, Spacing, BorderRadius } from '@/theme';
+import { Typography, Spacing, BorderRadius, Fonts } from '@/theme';
 import { useColors } from '@/hooks/useColors';
 import { ReferralHistoryItem, ReferralSummary, useApp } from '@/context/AppContext';
 import Feather from 'react-native-vector-icons/Feather';
@@ -291,7 +291,7 @@ const ReferralScreen: React.FC<Props> = ({ navigation }) => {
                                 onChangeText={setApplyCode}
                                 autoCapitalize="none"
                                 autoCorrect={false}
-                                placeholder="e.g. johnsmith1234"
+                                placeholder="Enter referral code"
                                 placeholderTextColor={colors.textSecondary}
                                 style={[
                                     styles.modalInput,
@@ -393,7 +393,7 @@ const styles = StyleSheet.create({
         alignItems: 'center', justifyContent: 'center',
         marginBottom: Spacing.md,
     },
-    title: { fontSize: Typography.xl, fontWeight: Typography.bold, marginBottom: Spacing.sm },
+    title: { fontSize: Typography.xl, fontFamily: Fonts.heading, marginBottom: Spacing.sm },
     description: { fontSize: Typography.sm, textAlign: 'center', marginBottom: Spacing.lg, lineHeight: 20 },
     codeContainer: {
         padding: Spacing.lg,
@@ -478,7 +478,7 @@ const styles = StyleSheet.create({
         padding: Spacing.lg,
         borderWidth: 1,
     },
-    modalTitle: { fontSize: Typography.lg, fontWeight: Typography.bold, marginBottom: Spacing.xs },
+    modalTitle: { fontSize: Typography.lg, fontFamily: Fonts.heading, marginBottom: Spacing.xs },
     modalSub: { fontSize: Typography.sm, marginBottom: Spacing.md },
     modalInput: {
         borderWidth: 1,

@@ -57,7 +57,7 @@ export function FreelancerCard({ freelancer, onPress }: IFreelancerCardProps) {
                     <Text style={[styles.statusText, { color: colors.mutedForeground }]}>{statusLabel}</Text>
                 </View>
                 <View style={styles.ratingWrap}>
-                    <Ionicons name="star" size={14} color="#FFB01F" />
+                    <Ionicons name="star" size={14} color={colors.warning} />
                     <Text style={[styles.ratingText, { color: colors.foreground }]}>{freelancer.rating.toFixed(1)}</Text>
                 </View>
             </View>
@@ -78,7 +78,7 @@ export function FreelancerCard({ freelancer, onPress }: IFreelancerCardProps) {
             <View style={styles.tagsWrapper}>
                 {freelancer.skills.slice(0, 3).map((skill, idx) => (
                     <View key={`skill-${skill}-${idx}`} style={[styles.skillChip, { backgroundColor: "#10b98118" }]}>
-                        <Feather name="arrow-up-circle" size={12} color="#10b981" />
+                        <Feather name="arrow-up-circle" size={12} color={colors.success} />
                         <Text style={[styles.chipText, { color: colors.foreground }]}>{skill}</Text>
                     </View>
                 ))}
@@ -91,13 +91,13 @@ export function FreelancerCard({ freelancer, onPress }: IFreelancerCardProps) {
 
             <View style={styles.tagsWrapper}>
                 <View style={[styles.industryChip, { backgroundColor: "#ef444418" }]}>
-                    <MaterialCommunityIcons name="office-building" size={12} color="#ef4444" />
+                    <MaterialCommunityIcons name="office-building" size={12} color={colors.mutedForeground} />
                     <Text style={[styles.chipText, { color: colors.foreground }]} numberOfLines={1}>
                         {freelancer.location}
                     </Text>
                 </View>
                 <View style={[styles.industryChip, { backgroundColor: "#ef444418" }]}>
-                    <MaterialCommunityIcons name="account" size={12} color="#ef4444" />
+                    <MaterialCommunityIcons name="account" size={12} color={colors.mutedForeground} />
                     <Text style={[styles.chipText, { color: colors.foreground }]}>Freelancer</Text>
                 </View>
             </View>

@@ -16,6 +16,7 @@ import MaterialCommunityIcons from "react-native-vector-icons/MaterialCommunityI
 import { StatsCard } from "@/components/StatsCard/StatsCard";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
+import { Fonts } from "@/theme";
 
 const FREELANCER_ACTIVITY = [
     { id: "1", title: "New job application received", time: "2h ago", icon: "briefcase" as const, colorKey: "primary" as const },
@@ -178,7 +179,7 @@ const styles = StyleSheet.create({
         justifyContent: "space-between",
         marginBottom: 20,
     },
-    dashboardHeading: { fontSize: 24, fontWeight: '700', marginBottom: 2 },
+    dashboardHeading: { fontSize: 24, fontFamily: Fonts.heading, marginBottom: 2 },
     dashboardSubtitle: { fontSize: 13, fontWeight: '400' },
     headerSolid: {
         marginHorizontal: -16,
@@ -215,7 +216,7 @@ const styles = StyleSheet.create({
         overflow: "hidden",
     },
     metricsLabelText: { color: "rgba(255,255,255,0.6)", fontSize: 12, fontWeight: '400', marginBottom: 4 },
-    metricsValueTitle: { color: "#fff", fontSize: 32, fontWeight: '700', marginBottom: 8 },
+    metricsValueTitle: { color: "#fff", fontSize: 32, fontFamily: Fonts.heading, marginBottom: 8 },
     growthIndicatorRow: { flexDirection: "row", alignItems: "center", gap: 5 },
     growthLabel: { fontSize: 12, fontWeight: '500' },
     earningsGhostIcon: { opacity: 0.5 },

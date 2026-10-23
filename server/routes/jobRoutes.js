@@ -11,7 +11,20 @@ const {
     notifyJobOwnerOnApply,
     notifyApplicantOnHire,
     notifyApplicantOnReject,
+    notifyApplicantOnProgress,
 } = require('../utils/notificationHelpers');
+
+const OWNER_LOGGED_EVENTS = new Set(['viewed', 'profile_viewed', 'resume_viewed', 'messaged']);
+const User = require('../models/User');
+
+/** Largest number in a budget string like "₹20,000" or "5000-8000". */
+function budgetToNumber(budget) {
+    const values = String(budget || '')
+        .match(/\d+(?:,\d+)*(?:\.\d+)?/g)
+        ?.map((v) => Number(v.replace(/,/g, '')))
+        .filter(Number.isFinite);
+    return values?.length ? Math.max(...values) : 0;
+}
 
 const HIRING_ROLES = new Set(['hiring', 'requester']);
 
@@ -120,7 +133,11 @@ router.get('/my/applied', protect, async (req, res) => {
             return {
                 ...app.jobId.toObject(),
                 applicationStatus: app.status,
-                appliedAt: app.createdAt
+                appliedAt: app.createdAt,
+                applicationTimeline: app.timeline || [],
+                applicationId: app._id,
+                workStatus: app.workStatus,
+                reviewedByFreelancer: !!app.reviewedByFreelancer,
             };
         }).filter(Boolean);
         res.json(jobs);
@@ -159,7 +176,12 @@ router.get('/my/hires', protect, async (req, res) => {
             skills: app.applicantId?.skills || [],
             rating: app.applicantId?.rating || 0,
             jobTitle: app.jobId?.title || 'Project',
-            hiredAt: app.createdAt
+            jobId: app.jobId?._id,
+            hiredAt: app.createdAt,
+            workStatus: app.workStatus || 'in_progress',
+            completedAt: app.completedAt,
+            reviewedByClient: !!app.reviewedByClient,
+            bidAmount: app.bidAmount,
         }));
 
         res.json(hires);
@@ -294,6 +316,14 @@ router.delete('/:id', protect, async (req, res) => {
 // @access  Private
 router.post('/:id/apply', protect, async (req, res) => {
     const { coverLetter } = req.body;
+    const bidAmount = req.body.bidAmount == null || req.body.bidAmount === '' ? undefined : Number(req.body.bidAmount);
+    const deliveryDays = req.body.deliveryDays == null || req.body.deliveryDays === '' ? undefined : Number(req.body.deliveryDays);
+    if (bidAmount !== undefined && (!Number.isFinite(bidAmount) || bidAmount <= 0 || bidAmount > 100000000)) {
+        return res.status(400).json({ message: 'Enter a valid price' });
+    }
+    if (deliveryDays !== undefined && (!Number.isInteger(deliveryDays) || deliveryDays < 1 || deliveryDays > 365)) {
+        return res.status(400).json({ message: 'Delivery time must be between 1 and 365 days' });
+    }
 
     if (req.user.role !== 'freelancer') {
         return res.status(403).json({ message: 'Only freelancers can apply to jobs' });
@@ -334,6 +364,9 @@ router.post('/:id/apply', protect, async (req, res) => {
             applicantName: req.user.name,
             applicantAvatar: req.user.avatar,
             coverLetter: letter,
+            bidAmount,
+            deliveryDays,
+            timeline: [{ type: 'applied', at: new Date() }],
         });
 
         job.applicants = (job.applicants || 0) + 1;
@@ -412,13 +445,132 @@ router.put('/applications/:id', protect, async (req, res) => {
             return res.json(updated);
         }
 
+        if (status !== 'pending' && status !== 'shortlisted') {
+            return res.status(400).json({ message: 'Invalid status' });
+        }
+        if (application.status === 'hired' || application.status === 'rejected') {
+            return res.status(409).json({ message: 'This application is already decided' });
+        }
         application.status = status;
         await application.save();
-        res.json(application);
+        if (status === 'shortlisted') {
+            const added = await Application.addTimelineEvent({ _id: application._id }, 'shortlisted');
+            if (added) {
+                notifyApplicantOnProgress({
+                    job: application.jobId,
+                    applicantId: application.applicantId,
+                    applicationId: application._id,
+                    type: 'shortlisted',
+                }).catch(() => {});
+            }
+        }
+        res.json(await Application.findById(application._id));
     } catch (error) {
         if (error instanceof HireError) {
             return res.status(error.statusCode).json({ message: error.message });
         }
+        res.status(500).json({ message: error.message });
+    }
+});
+
+// @desc    Hiring manager activity on an application (opened list, profile, resume)
+// @route   POST /api/jobs/applications/:id/events
+// @access  Private (Owner only)
+router.post('/applications/:id/events', protect, async (req, res) => {
+    const { type } = req.body || {};
+    if (!OWNER_LOGGED_EVENTS.has(type)) {
+        return res.status(400).json({ message: 'Invalid event type' });
+    }
+    try {
+        const application = await Application.findById(req.params.id).populate('jobId');
+        if (!application || !application.jobId) return res.status(404).json({ message: 'Application not found' });
+        if (application.jobId.clientId.toString() !== req.user._id.toString()) {
+            return res.status(401).json({ message: 'Not authorized' });
+        }
+        // Opening a profile or resume implies the application itself was seen
+        if (type !== 'viewed') {
+            await Application.addTimelineEvent({ _id: application._id }, 'viewed');
+        }
+        const added = await Application.addTimelineEvent({ _id: application._id }, type);
+        if (added && type === 'resume_viewed') {
+            notifyApplicantOnProgress({
+                job: application.jobId,
+                applicantId: application.applicantId,
+                applicationId: application._id,
+                type,
+            }).catch(() => {});
+        }
+        res.json({ ok: true, added });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+});
+
+// @desc    Client marks a hired job as completed
+// @route   PUT /api/jobs/applications/:id/complete
+// @access  Private (Owner only)
+router.put('/applications/:id/complete', protect, async (req, res) => {
+    try {
+        const application = await Application.findById(req.params.id).populate('jobId');
+        if (!application || !application.jobId) return res.status(404).json({ message: 'Application not found' });
+        if (application.jobId.clientId.toString() !== req.user._id.toString()) {
+            return res.status(401).json({ message: 'Not authorized' });
+        }
+        if (application.status !== 'hired') {
+            return res.status(409).json({ message: 'Only hired work can be completed' });
+        }
+        if (application.workStatus === 'completed') {
+            return res.json(application);
+        }
+        application.workStatus = 'completed';
+        application.completedAt = new Date();
+        await application.save();
+        await Application.addTimelineEvent({ _id: application._id }, 'completed');
+
+        // Feeds "Projects done" and "Earned" on the freelancer's profile
+        const amount = application.bidAmount || budgetToNumber(application.jobId.budget);
+        await User.updateOne(
+            { _id: application.applicantId },
+            { $inc: { projectsCompleted: 1, earnings: amount || 0 } }
+        );
+
+        notifyApplicantOnProgress({
+            job: application.jobId,
+            applicantId: application.applicantId,
+            applicationId: application._id,
+            type: 'completed',
+        }).catch(() => {});
+
+        res.json(await Application.findById(application._id));
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+});
+
+// @desc    The current freelancer's application for a job, with its timeline
+// @route   GET /api/jobs/:id/my-application
+// @access  Private
+router.get('/:id/my-application', protect, async (req, res) => {
+    try {
+        const application = await Application.findOne({ jobId: req.params.id, applicantId: req.user._id })
+            .select('status timeline createdAt coverLetter bidAmount deliveryDays workStatus completedAt reviewedByFreelancer');
+        if (!application) return res.status(404).json({ message: 'No application for this job' });
+        const timeline = application.timeline?.length
+            ? application.timeline
+            : [{ type: 'applied', at: application.createdAt }];
+        res.json({
+            _id: application._id,
+            status: application.status,
+            createdAt: application.createdAt,
+            coverLetter: application.coverLetter,
+            bidAmount: application.bidAmount,
+            deliveryDays: application.deliveryDays,
+            workStatus: application.workStatus,
+            completedAt: application.completedAt,
+            reviewedByFreelancer: !!application.reviewedByFreelancer,
+            timeline,
+        });
+    } catch (error) {
         res.status(500).json({ message: error.message });
     }
 });

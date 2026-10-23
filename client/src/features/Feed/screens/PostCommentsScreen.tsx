@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+    Alert,
     ActivityIndicator,
     Animated as RNAnimated,
     FlatList,
@@ -21,6 +22,7 @@ import MaterialCommunityIcons from "react-native-vector-icons/MaterialCommunityI
 import { useApp, Comment, Reply } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import { formatRelativeTime } from "@/utils/formatRelativeTime";
+import { apiClient } from "@/utils/apiClient";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -50,12 +52,13 @@ interface ReplyRowProps {
     reply: Reply;
     postOwnerId: string;
     colors: ReturnType<typeof useColors>;
+    onOptions: () => void;
 }
 
-function ReplyRow({ reply, postOwnerId, colors }: ReplyRowProps) {
+function ReplyRow({ reply, postOwnerId, colors, onOptions }: ReplyRowProps) {
     const isOwner = reply.userId?.toString() === postOwnerId?.toString();
     return (
-        <View style={replyStyles.container}>
+        <TouchableOpacity style={replyStyles.container} onLongPress={onOptions} activeOpacity={0.8} delayLongPress={300}>
             {reply.userAvatar ? (
                 <Image source={{ uri: reply.userAvatar }} style={replyStyles.avatar} />
             ) : (
@@ -75,7 +78,10 @@ function ReplyRow({ reply, postOwnerId, colors }: ReplyRowProps) {
                 </View>
                 <Text style={[replyStyles.text, { color: colors.foreground }]}>{reply.text}</Text>
             </View>
-        </View>
+            <TouchableOpacity onPress={onOptions} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel="Reply options">
+                <Feather name="more-horizontal" size={14} color={colors.mutedForeground} />
+            </TouchableOpacity>
+        </TouchableOpacity>
     );
 }
 
@@ -100,10 +106,11 @@ interface CommentRowProps {
     postOwnerId: string;
     colors: ReturnType<typeof useColors>;
     onReply: (commentId: string, userName: string) => void;
+    onOptions: (comment: Comment, reply?: Reply) => void;
     currentUserId?: string;
 }
 
-function CommentRow({ comment, postOwnerId, colors, onReply, currentUserId }: CommentRowProps) {
+function CommentRow({ comment, postOwnerId, colors, onReply, onOptions, currentUserId }: CommentRowProps) {
     const [showReplies, setShowReplies] = useState(false);
     const [localReplies, setLocalReplies] = useState<Reply[]>(comment.replies ?? []);
     const isOwner = comment.userId?.toString() === postOwnerId?.toString();
@@ -130,7 +137,12 @@ function CommentRow({ comment, postOwnerId, colors, onReply, currentUserId }: Co
                 )}
 
                 <View style={commentStyles.contentArea}>
-                    <View style={[commentStyles.bubble, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <TouchableOpacity
+                        style={[commentStyles.bubble, { backgroundColor: colors.card, borderColor: colors.border }]}
+                        onLongPress={() => onOptions(comment)}
+                        delayLongPress={300}
+                        activeOpacity={0.85}
+                    >
                         <View style={commentStyles.nameRow}>
                             <Text style={[commentStyles.name, { color: colors.foreground }]}>{comment.userName}</Text>
                             {isOwner && (
@@ -140,13 +152,16 @@ function CommentRow({ comment, postOwnerId, colors, onReply, currentUserId }: Co
                             )}
                         </View>
                         <Text style={[commentStyles.text, { color: colors.foreground }]}>{comment.text}</Text>
-                    </View>
+                    </TouchableOpacity>
 
                     {/* Action row */}
                     <View style={commentStyles.actionRow}>
                         <Text style={[commentStyles.time, { color: colors.mutedForeground }]}>{timeAgo(comment.createdAt)}</Text>
                         <TouchableOpacity onPress={() => onReply(comment._id, comment.userName)}>
                             <Text style={[commentStyles.replyBtn, { color: colors.primary }]}>Reply</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => onOptions(comment)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel="Comment options">
+                            <Feather name="more-horizontal" size={15} color={colors.mutedForeground} />
                         </TouchableOpacity>
                         {localReplies.length > 0 && (
                             <TouchableOpacity onPress={() => setShowReplies(v => !v)} style={commentStyles.repliesToggle}>
@@ -169,6 +184,7 @@ function CommentRow({ comment, postOwnerId, colors, onReply, currentUserId }: Co
                             reply={reply}
                             postOwnerId={postOwnerId}
                             colors={colors}
+                            onOptions={() => onOptions(comment, reply)}
                         />
                     ))}
                 </View>
@@ -270,15 +286,72 @@ export default function PostCommentsScreen() {
         }
     };
 
+    // Delete for your own comments (or any comment on your post); report / block for everyone else's.
+    // Native alerts: this screen is a full-screen modal, which hides the app's themed alerts.
+    const handleOptions = (comment: Comment, reply?: Reply) => {
+        const target = reply ?? comment;
+        const myId = String(user?._id ?? "");
+        const isMine = String(target.userId) === myId;
+        const canDelete = isMine || String(params.postOwnerId) === myId;
+        const buttons: { text: string; style?: "cancel" | "destructive"; onPress?: () => void }[] = [];
+        if (canDelete) {
+            buttons.push({
+                text: "Delete",
+                style: "destructive",
+                onPress: () =>
+                    Alert.alert(reply ? "Delete reply?" : "Delete comment?", undefined, [
+                        { text: "Cancel", style: "cancel" },
+                        {
+                            text: "Delete",
+                            style: "destructive",
+                            onPress: async () => {
+                                try {
+                                    const path = reply
+                                        ? `/posts/${params.postId}/comments/${comment._id}/replies/${reply._id}`
+                                        : `/posts/${params.postId}/comments/${comment._id}`;
+                                    await apiClient(path, { method: "DELETE" });
+                                    setComments((prev) =>
+                                        reply
+                                            ? prev.map((c) =>
+                                                c._id === comment._id ? { ...c, replies: (c.replies ?? []).filter((r) => r._id !== reply._id) } : c
+                                            )
+                                            : prev.filter((c) => c._id !== comment._id)
+                                    );
+                                } catch (e: unknown) {
+                                    Alert.alert("Couldn't delete", e instanceof Error ? e.message : "Please try again.");
+                                }
+                            },
+                        },
+                    ]),
+            });
+        }
+        if (!isMine) {
+            buttons.push({
+                text: "Report",
+                onPress: () =>
+                    navigation.navigate("Report", { targetId: target._id, targetType: "comment", targetName: target.userName }),
+            });
+            buttons.push({
+                text: `Block ${target.userName || "user"}`,
+                style: "destructive",
+                onPress: () =>
+                    navigation.navigate("Report", { targetId: String(target.userId), targetType: "user", targetName: target.userName }),
+            });
+        }
+        buttons.push({ text: "Cancel", style: "cancel" });
+        Alert.alert(reply ? "Reply" : "Comment", undefined, buttons);
+    };
+
     const renderItem = useCallback(({ item }: { item: Comment }) => (
         <CommentRow
             comment={item}
             postOwnerId={params.postOwnerId}
             colors={colors}
             onReply={handleReply}
+            onOptions={handleOptions}
             currentUserId={user?._id}
         />
-    ), [params.postOwnerId, colors, user?._id]);
+    ), [params.postOwnerId, colors, user?._id, params.postId]);
 
     // ── Render ────────────────────────────────────────────────────────────────
     return (

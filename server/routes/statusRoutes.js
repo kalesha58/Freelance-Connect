@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const router = express.Router();
 const Status = require('../models/Status');
 const { protect } = require('../middleware/authMiddleware');
+const { getBlockedUserIdsFor, toObjectId } = require('../utils/blocking');
 
 // ─── Helper: 24-h boundary ────────────────────────────────────────────────────
 const activeStatusFilter = () => ({ expiresAt: { $gt: new Date() } });
@@ -17,7 +18,12 @@ router.get('/', protect, async (req, res) => {
     try {
         const myId = String(req.user._id);
 
-        const statuses = await Status.find(activeStatusFilter())
+        // Hide statuses from people the viewer blocked or who blocked the viewer
+        const blockedIds = (await getBlockedUserIdsFor(req.user._id)).map(toObjectId).filter(Boolean);
+        const filter = activeStatusFilter();
+        if (blockedIds.length) filter.userId = { $nin: blockedIds };
+
+        const statuses = await Status.find(filter)
             .sort({ createdAt: -1 })
             .lean();
 

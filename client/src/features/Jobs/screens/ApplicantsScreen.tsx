@@ -18,6 +18,7 @@ import Ionicons from "react-native-vector-icons/Ionicons";
 import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
 import { formatSafeLocaleDate } from "@/utils/formatRelativeTime";
+import { logApplicationEvent } from "@/utils/applicationEvents";
 
 /**
  * Type for Applicants route parameters.
@@ -51,6 +52,10 @@ export default function ApplicantsScreen() {
         try {
             const data = await fetchApplicants(jobId);
             setApplicants(data);
+            // Opening the list counts as the hiring manager seeing each open application
+            (data || [])
+                .filter((a: any) => a.status === "pending" || a.status === "shortlisted")
+                .forEach((a: any) => logApplicationEvent(a._id, "viewed"));
         } catch (error) {
             console.error("Load Applicants Error:", error);
         } finally {
@@ -58,12 +63,12 @@ export default function ApplicantsScreen() {
         }
     };
 
-    const handleUpdateStatus = async (applicationId: string, status: 'hired' | 'rejected') => {
+    const handleUpdateStatus = async (applicationId: string, status: 'shortlisted' | 'rejected') => {
         try {
             await updateApplicationStatus(applicationId, status);
             loadApplicants(); // Refresh list
         } catch (error) {
-            Alert.alert("Error", "Updating status failed: " + error);
+            Alert.alert("Couldn't update", error instanceof Error ? error.message : "Please try again.");
         }
     };
 
@@ -109,61 +114,121 @@ export default function ApplicantsScreen() {
                     <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />
                 ) : (
                     <View style={styles.applicantListArea}>
-                        {applicants.map((item) => (
-                            <View key={item._id} style={[styles.proposalCardSurface, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                                <View style={styles.proposalCardHeader}>
-                                    <TouchableOpacity
-                                        style={[styles.proposalAvatarCircle, { backgroundColor: colors.headerBackground }]}
-                                        onPress={() => navigation.navigate("FreelancerProfile", { id: item.applicantId })}
-                                    >
-                                        <Text style={styles.proposalAvatarInitials}>{item.applicantName?.charAt(0)}</Text>
-                                    </TouchableOpacity>
-                                    <View style={{ flex: 1 }}>
-                                        <Text style={[styles.candidateNameLabel, { color: colors.foreground }]}>{item.applicantName}</Text>
-                                        <Text style={[styles.candidateProfessionalTitle, { color: colors.mutedForeground }]}>{item.status.toUpperCase()}</Text>
-                                        <View style={styles.ratingInfoRow}>
-                                            <Ionicons name="star" size={12} color={colors.warning} />
-                                            <Text style={[styles.ratingValCopy, { color: colors.foreground }]}>4.9</Text>
+                        {applicants.length === 0 ? (
+                            <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>No applications yet.</Text>
+                        ) : null}
+                        {applicants.map((item) => {
+                            const bids = applicants
+                                .filter((a) => (a.status === "pending" || a.status === "shortlisted") && a.bidAmount > 0)
+                                .map((a) => a.bidAmount as number);
+                            const lowestBid = bids.length > 1 ? Math.min(...bids) : null;
+                            const status: string = item.status;
+                            const statusMeta =
+                                status === "hired"
+                                    ? { label: "Hired", fg: colors.success, bg: colors.secondaryLight }
+                                    : status === "rejected"
+                                      ? { label: "Not selected", fg: colors.mutedForeground, bg: colors.muted }
+                                      : status === "shortlisted"
+                                        ? { label: "Shortlisted", fg: colors.primary, bg: colors.primaryLight }
+                                        : { label: "New", fg: colors.warning, bg: colors.muted };
+                            const openProfile = () =>
+                                navigation.navigate("FreelancerProfile", { id: item.applicantId, applicationId: item._id });
+                            const isOpen = status === "pending" || status === "shortlisted";
+                            return (
+                                <View key={item._id} style={[styles.proposalCardSurface, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                                    <TouchableOpacity style={styles.proposalCardHeader} onPress={openProfile} activeOpacity={0.7}>
+                                        <View style={[styles.proposalAvatarCircle, { backgroundColor: colors.primaryLight }]}>
+                                            <Text style={[styles.proposalAvatarInitials, { color: colors.primary }]}>
+                                                {item.applicantName?.charAt(0)?.toUpperCase()}
+                                            </Text>
                                         </View>
-                                    </View>
-                                    <View style={styles.bidContextBox}>
-                                        <Text style={[styles.submissionAgeLabel, { color: colors.mutedForeground }]}>{formatSafeLocaleDate(item.createdAt)}</Text>
-                                    </View>
-                                </View>
+                                        <View style={{ flex: 1 }}>
+                                            <Text style={[styles.candidateNameLabel, { color: colors.foreground }]}>{item.applicantName}</Text>
+                                            <Text style={[styles.submissionAgeLabel, { color: colors.mutedForeground }]}>
+                                                Applied {formatSafeLocaleDate(item.createdAt)}
+                                            </Text>
+                                        </View>
+                                        <View style={[styles.statusChip, { backgroundColor: statusMeta.bg }]}>
+                                            <Text style={[styles.statusChipText, { color: statusMeta.fg }]}>{statusMeta.label}</Text>
+                                        </View>
+                                    </TouchableOpacity>
 
-                                <View style={[styles.pitchTextContainer, { backgroundColor: colors.muted }]}>
-                                    <Text style={[styles.proposalBodyText, { color: colors.foreground }]} numberOfLines={3}>{item.coverLetter || "No cover letter provided."}</Text>
-                                </View>
+                                    {item.bidAmount || item.deliveryDays ? (
+                                        <View style={styles.offerRow}>
+                                            {item.bidAmount ? (
+                                                <Text style={[styles.offerAmount, { color: colors.foreground }]}>
+                                                    ₹{Number(item.bidAmount).toLocaleString("en-IN")}
+                                                </Text>
+                                            ) : null}
+                                            {item.deliveryDays ? (
+                                                <Text style={[styles.offerMeta, { color: colors.mutedForeground }]}>
+                                                    {item.bidAmount ? "· " : ""}{item.deliveryDays} {item.deliveryDays === 1 ? "day" : "days"}
+                                                </Text>
+                                            ) : null}
+                                            {lowestBid != null && item.bidAmount === lowestBid ? (
+                                                <View style={[styles.lowestBadge, { backgroundColor: colors.secondaryLight }]}>
+                                                    <Text style={[styles.lowestBadgeText, { color: colors.success }]}>Lowest offer</Text>
+                                                </View>
+                                            ) : null}
+                                        </View>
+                                    ) : null}
 
-                                {item.status === 'pending' && (
-                                    <View style={styles.proposalActionsRow}>
-                                        <TouchableOpacity
-                                            style={[styles.declineActionBtn, { borderColor: colors.destructive + "60" }]}
-                                            onPress={() => handleUpdateStatus(item._id, 'rejected')}
-                                        >
-                                            <Text style={[styles.declineActionLabel, { color: colors.destructive }]}>Decline</Text>
-                                        </TouchableOpacity>
-                                        <TouchableOpacity
-                                            style={[styles.reviewProfileBtn, { borderColor: colors.border }]}
-                                            onPress={() => navigation.navigate("FreelancerProfile", { id: item.applicantId })}
-                                        >
-                                            <Text style={[styles.reviewProfileLabel, { color: colors.foreground }]}>Profile</Text>
-                                        </TouchableOpacity>
-                                        <TouchableOpacity
-                                            style={[styles.acceptHireBtn, { backgroundColor: colors.success }]}
-                                            onPress={() => navigation.navigate("HireConfirm", { 
-                                                applicationId: item._id,
-                                                freelancerId: item.applicantId,
-                                                freelancerName: item.applicantName,
-                                                freelancerAvatar: item.applicantAvatar
-                                            })}
-                                        >
-                                            <Text style={styles.acceptHireLabel}>Hire</Text>
-                                        </TouchableOpacity>
-                                    </View>
-                                )}
-                            </View>
-                        ))}
+                                    {item.coverLetter ? (
+                                        <View style={[styles.pitchTextContainer, { backgroundColor: colors.muted }]}>
+                                            <Text style={[styles.proposalBodyText, { color: colors.foreground }]} numberOfLines={3}>{item.coverLetter}</Text>
+                                        </View>
+                                    ) : null}
+
+                                    {isOpen && (
+                                        <View style={styles.proposalActionsRow}>
+                                            <TouchableOpacity
+                                                style={[styles.messageBtn, { borderColor: colors.border }]}
+                                                accessibilityLabel={`Message ${item.applicantName}`}
+                                                onPress={() => {
+                                                    logApplicationEvent(item._id, "messaged");
+                                                    navigation.navigate("Chat", {
+                                                        participantId: item.applicantId,
+                                                        participantName: item.applicantName,
+                                                        participantAvatar: item.applicantAvatar,
+                                                    });
+                                                }}
+                                            >
+                                                <Feather name="message-circle" size={18} color={colors.primary} />
+                                            </TouchableOpacity>
+                                            <TouchableOpacity
+                                                style={[styles.declineActionBtn, { borderColor: colors.border }]}
+                                                onPress={() => handleUpdateStatus(item._id, "rejected")}
+                                            >
+                                                <Text style={[styles.declineActionLabel, { color: colors.mutedForeground }]}>Decline</Text>
+                                            </TouchableOpacity>
+                                            {status === "pending" ? (
+                                                <TouchableOpacity
+                                                    style={[styles.reviewProfileBtn, { borderColor: colors.primary }]}
+                                                    onPress={() => handleUpdateStatus(item._id, "shortlisted")}
+                                                >
+                                                    <Text style={[styles.reviewProfileLabel, { color: colors.primary }]}>Shortlist</Text>
+                                                </TouchableOpacity>
+                                            ) : (
+                                                <TouchableOpacity style={[styles.reviewProfileBtn, { borderColor: colors.border }]} onPress={openProfile}>
+                                                    <Text style={[styles.reviewProfileLabel, { color: colors.foreground }]}>Profile</Text>
+                                                </TouchableOpacity>
+                                            )}
+                                            <TouchableOpacity
+                                                style={[styles.acceptHireBtn, { backgroundColor: colors.buttonPrimary }]}
+                                                onPress={() => navigation.navigate("HireConfirm", {
+                                                    applicationId: item._id,
+                                                    freelancerId: item.applicantId,
+                                                    freelancerName: item.applicantName,
+                                                    freelancerAvatar: item.applicantAvatar,
+                                                })}
+                                            >
+                                                <Text style={[styles.acceptHireLabel, { color: colors.onButtonPrimary }]}>Hire</Text>
+                                            </TouchableOpacity>
+                                        </View>
+                                    )}
+                                </View>
+                            );
+                        })}
                     </View>
                 )}
             </ScrollView>
@@ -215,7 +280,7 @@ const styles = StyleSheet.create({
     proposalCardSurface: { borderRadius: 16, padding: 16, borderWidth: 1, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
     proposalCardHeader: { flexDirection: "row", alignItems: "flex-start", gap: 12, marginBottom: 12 },
     proposalAvatarCircle: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
-    proposalAvatarInitials: { color: "#fff", fontSize: 20, fontWeight: '700' },
+    proposalAvatarInitials: { fontSize: 20, fontWeight: '700' },
     candidateNameLabel: { fontSize: 15, fontWeight: '700', marginBottom: 1 },
     candidateProfessionalTitle: { fontSize: 12, fontWeight: '400', marginBottom: 3 },
     ratingInfoRow: { flexDirection: "row", alignItems: "center", gap: 3 },
@@ -233,5 +298,14 @@ const styles = StyleSheet.create({
     reviewProfileBtn: { flex: 1.2, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderRadius: 10, paddingVertical: 9 },
     reviewProfileLabel: { fontSize: 13, fontWeight: '600' },
     acceptHireBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, borderRadius: 10, paddingVertical: 9 },
-    acceptHireLabel: { color: "#fff", fontSize: 13, fontWeight: '600' },
+    acceptHireLabel: { fontSize: 13, fontWeight: '700' },
+    messageBtn: { width: 40, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderRadius: 10 },
+    offerRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10 },
+    offerAmount: { fontSize: 17, fontWeight: "800" },
+    offerMeta: { fontSize: 14, fontWeight: "500" },
+    lowestBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, marginLeft: 4 },
+    lowestBadgeText: { fontSize: 11, fontWeight: "700" },
+    statusChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
+    statusChipText: { fontSize: 12, fontWeight: '700' },
+    emptyText: { textAlign: 'center', fontSize: 14, marginTop: 24 },
 });

@@ -2,6 +2,8 @@ import React, { ReactNode } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";
+import { useColors } from "@/hooks/useColors";
+import { Fonts } from "@/theme";
 
 interface JobsBrowseHeaderProps {
     paddingTop: number;
@@ -52,12 +54,13 @@ export function JobsBrowseHeader({
     onCreateJobPress,
     notificationUnreadCount = 0,
 }: JobsBrowseHeaderProps) {
+    const colors = useColors();
     const defaultActions = (
         <>
             {onNotificationsPress ? (
                 <BrowseHeaderIconButton onPress={onNotificationsPress} accessibilityLabel="Notifications">
                     <Ionicons name="notifications-outline" size={20} color="#fff" />
-                    {notificationUnreadCount > 0 ? <View style={styles.notifDot} /> : null}
+                    {notificationUnreadCount > 0 ? <View style={[styles.notifDot, { backgroundColor: colors.destructive, borderColor: colors.card }]} /> : null}
                 </BrowseHeaderIconButton>
             ) : null}
             {isHiringRole && onCreateJobPress ? (
@@ -110,7 +113,7 @@ const styles = StyleSheet.create({
     },
     title: {
         fontSize: 26,
-        fontWeight: "800",
+        fontFamily: Fonts.headingHeavy,
         letterSpacing: -0.6,
         color: "#fff",
     },
@@ -140,8 +143,6 @@ const styles = StyleSheet.create({
         width: 8,
         height: 8,
         borderRadius: 4,
-        backgroundColor: "#F87171",
         borderWidth: 1.5,
-        borderColor: "rgba(255,255,255,0.9)",
     },
 });

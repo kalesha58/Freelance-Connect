@@ -80,7 +80,7 @@ export function JobsSearchRow({
                         />
                         {filterBadgeCount > 0 ? (
                             <View style={styles.embeddedBadge}>
-                                <Ionicons name="ellipse" size={10} color="#F87171" />
+                                <Ionicons name="ellipse" size={10} color={colors.destructive} />
                             </View>
                         ) : null}
                     </TouchableOpacity>
@@ -133,7 +133,7 @@ export function JobsSearchRow({
                         <Feather name="sliders" size={20} color="#fff" />
                         {filterBadgeCount > 0 ? (
                             <View style={styles.embeddedBadge}>
-                                <Ionicons name="ellipse" size={10} color="#F87171" />
+                                <Ionicons name="ellipse" size={10} color={colors.destructive} />
                             </View>
                         ) : null}
                     </TouchableOpacity>

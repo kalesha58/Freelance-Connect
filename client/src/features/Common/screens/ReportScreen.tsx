@@ -17,6 +17,7 @@ import { useApp } from "@/context/AppContext";
 import { apiClient } from "@/utils/apiClient";
 import { RootStackParamList } from "@/navigation/types";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat/KeyboardAwareScrollViewCompat";
+import { Fonts } from "@/theme";
 
 const REASONS = [
     "Spam or misleading content",
@@ -183,7 +184,7 @@ const styles = StyleSheet.create({
     reportFormRoot: { flex: 1 },
     successRoot: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 16 },
     successIconSurface: { width: 80, height: 80, borderRadius: 24, alignItems: "center", justifyContent: "center" },
-    successHeadingTitle: { fontSize: 22, fontWeight: '700' },
+    successHeadingTitle: { fontSize: 22, fontFamily: Fonts.heading},
     successContextDescription: { fontSize: 14, fontWeight: '400', textAlign: "center", lineHeight: 21 },
     reportHeaderBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 14, borderBottomWidth: 1 },
     circularNavBtn: { width: 40, height: 40, borderRadius: 14, alignItems: "center", justifyContent: "center" },

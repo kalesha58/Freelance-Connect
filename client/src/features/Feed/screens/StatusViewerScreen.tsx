@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+    Alert,
     Animated,
     Dimensions,
     Image,
@@ -18,6 +19,7 @@ import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";
 import { RootStackParamList, IStatus, IStatusViewer } from "@/navigation/types";
+import { apiClient } from "@/utils/apiClient";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 
@@ -43,7 +45,7 @@ export default function StatusViewerScreen() {
     const route = useRoute<StatusViewerRouteProp>();
     const colors = useColors();
     const { statuses: routeStatuses, initialIndex } = route.params ?? {};
-    const { user, markStatusViewed, statuses: liveStatuses, toggleStatusLike } = useApp();
+    const { user, markStatusViewed, statuses: liveStatuses, toggleStatusLike, loadStatuses } = useApp();
 
 
     // ── Guard ────────────────────────────────────────────────────────────────
@@ -158,6 +160,47 @@ export default function StatusViewerScreen() {
             setIsPaused(false);
             startProgress(pausedProgressValue.current);
         }
+    };
+
+    // ── Options: delete your own status, report or block for others ──────────
+    // Native alert: this screen is presented over the app, above the themed alert host.
+
+    const openOptions = () => {
+        if (!currentStatus) return;
+        progressAnimRef.current?.stop();
+        const resume = () => startProgress(pausedProgressValue.current);
+        const buttons: { text: string; style?: "cancel" | "destructive"; onPress?: () => void }[] = isMyStatus
+            ? [
+                {
+                    text: "Delete status",
+                    style: "destructive",
+                    onPress: async () => {
+                        try {
+                            await apiClient(`/statuses/${currentStatus.id}`, { method: "DELETE" });
+                            await loadStatuses();
+                            navigation.goBack();
+                        } catch (e: unknown) {
+                            Alert.alert("Couldn't delete", e instanceof Error ? e.message : "Please try again.");
+                            resume();
+                        }
+                    },
+                },
+            ]
+            : [
+                {
+                    text: "Report",
+                    onPress: () =>
+                        navigation.navigate("Report", { targetId: currentStatus.id, targetType: "status", targetName: currentStatus.userName }),
+                },
+                {
+                    text: `Block ${currentStatus.userName}`,
+                    style: "destructive",
+                    onPress: () =>
+                        navigation.navigate("Report", { targetId: currentStatus.userId, targetType: "user", targetName: currentStatus.userName }),
+                },
+            ];
+        buttons.push({ text: "Cancel", style: "cancel", onPress: resume });
+        Alert.alert(isMyStatus ? "Your status" : currentStatus.userName, undefined, buttons, { onDismiss: resume });
     };
 
     // ── Viewers panel ────────────────────────────────────────────────────────
@@ -286,8 +329,16 @@ export default function StatusViewerScreen() {
                         <Ionicons
                             name={currentStatus.likedByMe ? "heart" : "heart-outline"}
                             size={26}
-                            color={currentStatus.likedByMe ? "#FF3B30" : "#fff"}
+                            color={currentStatus.likedByMe ? colors.destructive : colors.white}
                         />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        onPress={openOptions}
+                        style={styles.headerBtn}
+                        hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+                        accessibilityLabel="Status options"
+                    >
+                        <Feather name="more-horizontal" size={24} color={colors.white} />
                     </TouchableOpacity>
                     <TouchableOpacity
                         onPress={() => navigation.goBack()}
@@ -457,7 +508,7 @@ export default function StatusViewerScreen() {
 
                                     {/* Eye icon or Heart icon */}
                                     {v.liked ? (
-                                        <Ionicons name="heart" size={18} color="#FF3B30" />
+                                        <Ionicons name="heart" size={18} color={colors.destructive} />
                                     ) : (
                                         <Ionicons name="eye" size={16} color={colors.primary} />
                                     )}

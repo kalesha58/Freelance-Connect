@@ -34,24 +34,29 @@ export default function TermsScreen() {
             body: "You are responsible for maintaining the confidentiality of your account credentials. You agree to notify us immediately of any unauthorized use of your account.",
         },
         {
-            title: "3. Payments & Fees",
+            title: "3. Community rules",
+            body:
+                "There is no tolerance for objectionable content or abusive users. You may not post or send content that is hateful, harassing, threatening, sexually explicit, violent, misleading, fraudulent, or that infringes someone else's rights, and you may not use the platform to spam or scam others. You can report any post, comment, status, job or user, and block anyone from their profile, post, comment, status or chat. We review reports within 24 hours, remove content that breaks these rules, and suspend or remove the accounts responsible.",
+        },
+        {
+            title: "4. Payments & Fees",
             body: "Kaam Hub Connect charges a platform fee of 10% on all completed transactions. Payments are processed through our secure escrow system.",
         },
         {
-            title: "4. Intellectual Property",
+            title: "5. Intellectual Property",
             body: "All work product created through Kaam Hub Connect projects remains the intellectual property of the hiring client upon full payment.",
         },
         {
-            title: "5. Privacy Policy",
+            title: "6. Privacy Policy",
             body: "Your privacy is important to us. We collect only the information necessary to provide our services. We do not sell your personal data to third parties.",
         },
         {
-            title: "6. Your data and account deletion",
+            title: "7. Your data and account deletion",
             body:
                 "You may delete your account and associated personal data at any time, whether you use Kaam Hub Connect as a freelancer or as a hiring partner. In the app, open Settings, tap Delete account, confirm, and enter your current password. Deletion takes effect immediately. More information is available at https://skill-link-portfolio.vercel.app/account-deletion-info. If you cannot access the app, you may email kaleshabox8@gmail.com for assistance. We may retain certain records only where required by law (for example, tax or accounting).",
         },
         {
-            title: "7. Limitation of Liability",
+            title: "8. Limitation of Liability",
             body: "Kaam Hub Connect is not liable for any indirect, incidental, or consequential damages resulting from your use of the service.",
         },
     ];

@@ -1,4 +1,4 @@
-package com.freelance.skill
+package com.kaamhubconnect.app
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate

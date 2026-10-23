@@ -370,7 +370,7 @@ export default function PaymentMethodsScreen() {
                             <TextInput
                                 style={[styles.standaloneInput, { backgroundColor: colors.muted + "10", borderColor: colors.border, color: colors.foreground }]}
                                 color={colors.foreground}
-                                placeholder="08/29"
+                                placeholder="MM/YY"
                                 placeholderTextColor={colors.mutedForeground}
                                 value={expiry}
                                 onChangeText={(v) => {

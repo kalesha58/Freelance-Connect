@@ -29,6 +29,7 @@ import { BrowseScreenHeader } from "@/components/BrowseScreenHeader";
 import { BrowseHeaderIconButton } from "@/features/Jobs/components";
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import CustomActionSheet from "@/components/CustomActionSheet";
+import { Fonts } from "@/theme";
 
 const COVER_HEIGHT = 160;
 
@@ -69,6 +70,9 @@ export default function EditProfileScreen() {
     const [services, setServices] = useState<string[]>(user?.services || []);
     const isFreelancer = user?.role === "freelancer";
     const [newService, setNewService] = useState("");
+    const [companyName, setCompanyName] = useState(user?.companyName || "");
+    const [companyWebsite, setCompanyWebsite] = useState(user?.companyWebsite || "");
+    const [industry, setIndustry] = useState(user?.industry || "");
 
     // Cover Photo State
     const [coverPhoto, setCoverPhoto] = useState(user?.coverPhoto || "");
@@ -209,14 +213,14 @@ export default function EditProfileScreen() {
                 bio,
                 tagline,
                 location,
-                education,
-                experience,
-                services,
-                portfolioUrl: portfolioUrl.trim(),
                 coverPhoto: coverPhoto.trim(),
                 socialLinks,
             };
             if (isFreelancer) {
+                payload.education = education;
+                payload.experience = experience;
+                payload.services = services;
+                payload.portfolioUrl = portfolioUrl.trim();
                 if (resumeUrl.trim()) {
                     payload.resumeUrl = resumeUrl.trim();
                     payload.resumePublicId = resumePublicId.trim();
@@ -226,6 +230,10 @@ export default function EditProfileScreen() {
                     payload.resumePublicId = "";
                     payload.resumeFileName = "";
                 }
+            } else {
+                payload.companyName = companyName.trim();
+                payload.companyWebsite = companyWebsite.trim();
+                payload.industry = industry.trim();
             }
             await updateProfile(payload);
             Alert.alert("Success", "Profile updated successfully!");
@@ -393,7 +401,7 @@ export default function EditProfileScreen() {
                         style={[styles.input, { color: colors.foreground, backgroundColor: colors.muted + "10", borderColor: colors.border }]}
                         value={tagline}
                         onChangeText={setTagline}
-                        placeholder="e.g. Senior Product Designer"
+                        placeholder="Your role or headline"
                         placeholderTextColor={colors.mutedForeground}
                     />
                     
@@ -402,7 +410,7 @@ export default function EditProfileScreen() {
                         style={[styles.input, { color: colors.foreground, backgroundColor: colors.muted + "10", borderColor: colors.border }]}
                         value={location}
                         onChangeText={setLocation}
-                        placeholder="e.g. New York, USA"
+                        placeholder="City, State"
                         placeholderTextColor={colors.mutedForeground}
                     />
 
@@ -418,41 +426,85 @@ export default function EditProfileScreen() {
                     />
                 </View>
 
-                <SectionHeader title="Portfolio link" icon="link" colors={colors} />
-                <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                    <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>
-                        Website (Behance, Dribbble, personal site)
-                    </Text>
-                    <View style={styles.portfolioInputRow}>
-                        <Feather name="globe" size={18} color={colors.mutedForeground} style={styles.inputIconLeft} />
-                        <TextInput
-                            style={[styles.input, { flex: 1, color: colors.foreground, backgroundColor: colors.muted + "10", borderColor: "transparent", paddingLeft: 40, marginBottom: 0 }]}
-                            value={portfolioUrl}
-                            onChangeText={setPortfolioUrl}
-                            placeholder="https://yourportfolio.com"
-                            placeholderTextColor={colors.mutedForeground}
-                            keyboardType="url"
-                            autoCapitalize="none"
-                            autoCorrect={false}
-                        />
-                        <TouchableOpacity
-                            style={[
-                                styles.portfolioEyeBtn,
-                                { opacity: portfolioPreviewUrl ? 1 : 0.45 },
-                            ]}
-                            onPress={handlePreviewPortfolio}
-                            disabled={!portfolioPreviewUrl}
-                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                            accessibilityLabel="Preview portfolio"
-                        >
-                            <Feather
-                                name="eye"
-                                size={20}
-                                color={portfolioPreviewUrl ? colors.primary : colors.mutedForeground}
+                {!isFreelancer && (
+                    <>
+                        <SectionHeader title="Company Details" icon="briefcase" colors={colors} />
+                        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                            <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>Company Name</Text>
+                            <TextInput
+                                style={[styles.input, { color: colors.foreground, backgroundColor: colors.muted + "10", borderColor: colors.border }]}
+                                value={companyName}
+                                onChangeText={setCompanyName}
+                                placeholder="Company name"
+                                placeholderTextColor={colors.mutedForeground}
                             />
-                        </TouchableOpacity>
-                    </View>
-                </View>
+                            
+                            <Text style={[styles.inputLabel, { color: colors.mutedForeground, marginTop: 12 }]}>Website Link</Text>
+                            <View style={styles.portfolioInputRow}>
+                                <Feather name="globe" size={18} color={colors.mutedForeground} style={styles.inputIconLeft} />
+                                <TextInput
+                                    style={[styles.input, { flex: 1, color: colors.foreground, backgroundColor: colors.muted + "10", borderColor: "transparent", paddingLeft: 40, marginBottom: 0 }]}
+                                    value={companyWebsite}
+                                    onChangeText={setCompanyWebsite}
+                                    placeholder="Company website"
+                                    placeholderTextColor={colors.mutedForeground}
+                                    keyboardType="url"
+                                    autoCapitalize="none"
+                                    autoCorrect={false}
+                                />
+                            </View>
+
+                            <Text style={[styles.inputLabel, { color: colors.mutedForeground, marginTop: 12 }]}>Industry</Text>
+                            <TextInput
+                                style={[styles.input, { color: colors.foreground, backgroundColor: colors.muted + "10", borderColor: colors.border }]}
+                                value={industry}
+                                onChangeText={setIndustry}
+                                placeholder="e.g. Technology, Healthcare, Finance"
+                                placeholderTextColor={colors.mutedForeground}
+                            />
+                        </View>
+                    </>
+                )}
+
+                {isFreelancer && (
+                    <>
+                        <SectionHeader title="Portfolio link" icon="link" colors={colors} />
+                        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                            <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>
+                                Website (Behance, Dribbble, personal site)
+                            </Text>
+                            <View style={styles.portfolioInputRow}>
+                                <Feather name="globe" size={18} color={colors.mutedForeground} style={styles.inputIconLeft} />
+                                <TextInput
+                                    style={[styles.input, { flex: 1, color: colors.foreground, backgroundColor: colors.muted + "10", borderColor: "transparent", paddingLeft: 40, marginBottom: 0 }]}
+                                    value={portfolioUrl}
+                                    onChangeText={setPortfolioUrl}
+                                    placeholder="https://yourportfolio.com"
+                                    placeholderTextColor={colors.mutedForeground}
+                                    keyboardType="url"
+                                    autoCapitalize="none"
+                                    autoCorrect={false}
+                                />
+                                <TouchableOpacity
+                                    style={[
+                                        styles.portfolioEyeBtn,
+                                        { opacity: portfolioPreviewUrl ? 1 : 0.45 },
+                                    ]}
+                                    onPress={handlePreviewPortfolio}
+                                    disabled={!portfolioPreviewUrl}
+                                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                                    accessibilityLabel="Preview portfolio"
+                                >
+                                    <Feather
+                                        name="eye"
+                                        size={20}
+                                        color={portfolioPreviewUrl ? colors.primary : colors.mutedForeground}
+                                    />
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+                    </>
+                )}
 
                 {isFreelancer ? (
                     <>
@@ -504,82 +556,90 @@ export default function EditProfileScreen() {
                     </>
                 ) : null}
 
-                <SectionHeader title="Your Services" icon="settings" colors={colors} />
-                <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                    <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>Add a service (e.g. Graphic Design)</Text>
-                    <View style={styles.addServiceRow}>
-                        <TextInput
-                            style={[styles.input, { flex: 1, color: colors.foreground, backgroundColor: colors.muted + "10", borderColor: colors.border }]}
-                            value={newService}
-                            onChangeText={setNewService}
-                            placeholder="Type a service..."
-                            placeholderTextColor={colors.mutedForeground}
-                        />
-                        <TouchableOpacity 
-                            style={[styles.addBtnSmall, { backgroundColor: colors.primary }]}
-                            onPress={() => {
-                                if (newService.trim()) {
-                                    if (!services.includes(newService.trim())) {
-                                        setServices([...services, newService.trim()]);
-                                    }
-                                    setNewService("");
-                                }
-                            }}
-                        >
-                            <Feather name="plus" size={20} color="#fff" />
-                        </TouchableOpacity>
-                    </View>
-                    
-                    {services.length > 0 && (
-                        <View style={styles.servicesChipContainer}>
-                            {services.map((s, idx) => (
-                                <View key={idx} style={[styles.serviceChip, { backgroundColor: colors.primary + "15", borderColor: colors.primary + "30" }]}>
-                                    <Text style={[styles.serviceChipText, { color: colors.primary }]}>{s}</Text>
-                                    <TouchableOpacity onPress={() => setServices(services.filter((_, i) => i !== idx))}>
-                                        <Feather name="x" size={14} color={colors.primary} />
+                {isFreelancer && (
+                    <>
+                        <SectionHeader title="Your Services" icon="settings" colors={colors} />
+                        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                            <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>Add a service (e.g. Graphic Design)</Text>
+                            <View style={styles.addServiceRow}>
+                                <TextInput
+                                    style={[styles.input, { flex: 1, color: colors.foreground, backgroundColor: colors.muted + "10", borderColor: colors.border }]}
+                                    value={newService}
+                                    onChangeText={setNewService}
+                                    placeholder="Type a service..."
+                                    placeholderTextColor={colors.mutedForeground}
+                                />
+                                <TouchableOpacity 
+                                    style={[styles.addBtnSmall, { backgroundColor: colors.primary }]}
+                                    onPress={() => {
+                                        if (newService.trim()) {
+                                            if (!services.includes(newService.trim())) {
+                                                setServices([...services, newService.trim()]);
+                                            }
+                                            setNewService("");
+                                        }
+                                    }}
+                                >
+                                    <Feather name="plus" size={20} color="#fff" />
+                                </TouchableOpacity>
+                            </View>
+                            
+                            {services.length > 0 && (
+                                <View style={styles.servicesChipContainer}>
+                                    {services.map((s, idx) => (
+                                        <View key={idx} style={[styles.serviceChip, { backgroundColor: colors.primary + "15", borderColor: colors.primary + "30" }]}>
+                                            <Text style={[styles.serviceChipText, { color: colors.primary }]}>{s}</Text>
+                                            <TouchableOpacity onPress={() => setServices(services.filter((_, i) => i !== idx))}>
+                                                <Feather name="x" size={14} color={colors.primary} />
+                                            </TouchableOpacity>
+                                        </View>
+                                    ))}
+                                </View>
+                            )}
+                        </View>
+                    </>
+                )}
+
+                {/* Social Links Section */}
+                {isFreelancer && (
+                    <>
+                        <SectionHeader title="Social Links" icon="link" colors={colors} />
+                        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                            <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>Add up to 5 social links to your profile</Text>
+                            {socialLinks.map((link, idx) => (
+                                <View key={`sl-${idx}`} style={[styles.socialLinkRow, { borderBottomColor: colors.border }]}>
+                                    <View style={[styles.socialLinkIconBox, { backgroundColor: colors.primary + '10' }]}>
+                                        <Ionicons
+                                            name={(SOCIAL_PLATFORMS.find(p => p.id === link.platform)?.icon || 'globe-outline') as any}
+                                            size={18}
+                                            color={colors.primary}
+                                        />
+                                    </View>
+                                    <View style={styles.socialLinkInfo}>
+                                        <Text style={[styles.socialLinkPlatform, { color: colors.foreground }]}>
+                                            {SOCIAL_PLATFORMS.find(p => p.id === link.platform)?.label || link.platform}
+                                        </Text>
+                                        <Text style={[styles.socialLinkUrl, { color: colors.mutedForeground }]} numberOfLines={1}>
+                                            {link.url}
+                                        </Text>
+                                    </View>
+                                    <TouchableOpacity onPress={() => removeSocialLink(idx)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                        <Feather name="trash-2" size={16} color={colors.destructive} />
                                     </TouchableOpacity>
                                 </View>
                             ))}
+                            {socialLinks.length < 5 && (
+                                <TouchableOpacity
+                                    style={[styles.addSocialBtn, { borderColor: colors.primary }]}
+                                    onPress={() => setIsSocialModalVisible(true)}
+                                >
+                                    <Feather name="plus" size={16} color={colors.primary} />
+                                    <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 14 }}>Add</Text>
+                                </TouchableOpacity>
+                            )}
                         </View>
-                    )}
-                </View>
-
-                {/* Social Links Section */}
-                <SectionHeader title="Social Links" icon="link" colors={colors} />
-                <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                    <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>Add up to 5 social links to your profile</Text>
-                    {socialLinks.map((link, idx) => (
-                        <View key={`sl-${idx}`} style={[styles.socialLinkRow, { borderBottomColor: colors.border }]}>
-                            <View style={[styles.socialLinkIconBox, { backgroundColor: colors.primary + '10' }]}>
-                                <Ionicons
-                                    name={(SOCIAL_PLATFORMS.find(p => p.id === link.platform)?.icon || 'globe-outline') as any}
-                                    size={18}
-                                    color={colors.primary}
-                                />
-                            </View>
-                            <View style={styles.socialLinkInfo}>
-                                <Text style={[styles.socialLinkPlatform, { color: colors.foreground }]}>
-                                    {SOCIAL_PLATFORMS.find(p => p.id === link.platform)?.label || link.platform}
-                                </Text>
-                                <Text style={[styles.socialLinkUrl, { color: colors.mutedForeground }]} numberOfLines={1}>
-                                    {link.url}
-                                </Text>
-                            </View>
-                            <TouchableOpacity onPress={() => removeSocialLink(idx)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                                <Feather name="trash-2" size={16} color={colors.destructive} />
-                            </TouchableOpacity>
-                        </View>
-                    ))}
-                    {socialLinks.length < 5 && (
-                        <TouchableOpacity
-                            style={[styles.addSocialBtn, { borderColor: colors.primary }]}
-                            onPress={() => setIsSocialModalVisible(true)}
-                        >
-                            <Feather name="plus" size={16} color={colors.primary} />
-                            <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 14 }}>Add</Text>
-                        </TouchableOpacity>
-                    )}
-                </View>
+                    </>
+                )}
 
 
                 {user?.role === "freelancer" && (
@@ -620,55 +680,63 @@ export default function EditProfileScreen() {
                 )}
 
                 {/* Education Section */}
-                <View style={styles.sectionHeaderRow}>
-                    <SectionHeader title="Education" icon="book" colors={colors} />
-                    <TouchableOpacity style={[styles.addInlineBtn, { backgroundColor: colors.primary + "10" }]} onPress={() => openEduModal()}>
-                        <Feather name="plus" size={16} color={colors.primary} />
-                        <Text style={[styles.addInlineLabel, { color: colors.primary }]}>Add</Text>
-                    </TouchableOpacity>
-                </View>
+                {isFreelancer && (
+                    <>
+                        <View style={styles.sectionHeaderRow}>
+                            <SectionHeader title="Education" icon="book" colors={colors} />
+                            <TouchableOpacity style={[styles.addInlineBtn, { backgroundColor: colors.primary + "10" }]} onPress={() => openEduModal()}>
+                                <Feather name="plus" size={16} color={colors.primary} />
+                                <Text style={[styles.addInlineLabel, { color: colors.primary }]}>Add</Text>
+                            </TouchableOpacity>
+                        </View>
 
-                {education.length > 0 ? (
-                    education.map((edu, idx) => (
-                        <HistoryItem 
-                            key={`edu-${idx}`}
-                            title={edu.degree}
-                            subtitle={edu.institution}
-                            date={`${edu.startYear} - ${edu.endYear}`}
-                            icon="book"
-                            colors={colors}
-                            onEdit={() => openEduModal(idx)}
-                            onDelete={() => deleteEducation(idx)}
-                        />
-                    ))
-                ) : (
-                    <EmptyHistory placeholder="No education history added yet." colors={colors} />
+                        {education.length > 0 ? (
+                            education.map((edu, idx) => (
+                                <HistoryItem 
+                                    key={`edu-${idx}`}
+                                    title={edu.degree}
+                                    subtitle={edu.institution}
+                                    date={`${edu.startYear} - ${edu.endYear}`}
+                                    icon="book"
+                                    colors={colors}
+                                    onEdit={() => openEduModal(idx)}
+                                    onDelete={() => deleteEducation(idx)}
+                                />
+                            ))
+                        ) : (
+                            <EmptyHistory placeholder="No education history added yet." colors={colors} />
+                        )}
+                    </>
                 )}
 
                 {/* Experience Section */}
-                <View style={styles.sectionHeaderRow}>
-                    <SectionHeader title="Experience" icon="award" colors={colors} />
-                    <TouchableOpacity style={[styles.addInlineBtn, { backgroundColor: colors.primary + "10" }]} onPress={() => openExpModal()}>
-                        <Feather name="plus" size={16} color={colors.primary} />
-                        <Text style={[styles.addInlineLabel, { color: colors.primary }]}>Add</Text>
-                    </TouchableOpacity>
-                </View>
+                {isFreelancer && (
+                    <>
+                        <View style={styles.sectionHeaderRow}>
+                            <SectionHeader title="Experience" icon="award" colors={colors} />
+                            <TouchableOpacity style={[styles.addInlineBtn, { backgroundColor: colors.primary + "10" }]} onPress={() => openExpModal()}>
+                                <Feather name="plus" size={16} color={colors.primary} />
+                                <Text style={[styles.addInlineLabel, { color: colors.primary }]}>Add</Text>
+                            </TouchableOpacity>
+                        </View>
 
-                {experience.length > 0 ? (
-                    experience.map((exp, idx) => (
-                        <HistoryItem 
-                            key={`exp-${idx}`}
-                            title={exp.role}
-                            subtitle={exp.company}
-                            date={`${exp.startYear} - ${exp.endYear}`}
-                            icon="award"
-                            colors={colors}
-                            onEdit={() => openExpModal(idx)}
-                            onDelete={() => deleteExperience(idx)}
-                        />
-                    ))
-                ) : (
-                    <EmptyHistory placeholder="No work experience added yet." colors={colors} />
+                        {experience.length > 0 ? (
+                            experience.map((exp, idx) => (
+                                <HistoryItem 
+                                    key={`exp-${idx}`}
+                                    title={exp.role}
+                                    subtitle={exp.company}
+                                    date={`${exp.startYear} - ${exp.endYear}`}
+                                    icon="award"
+                                    colors={colors}
+                                    onEdit={() => openExpModal(idx)}
+                                    onDelete={() => deleteExperience(idx)}
+                                />
+                            ))
+                        ) : (
+                            <EmptyHistory placeholder="No work experience added yet." colors={colors} />
+                        )}
+                    </>
                 )}
 
                 <View style={{ height: 40 }} />
@@ -695,7 +763,7 @@ export default function EditProfileScreen() {
                                     style={[styles.modalInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.muted + "05" }]} 
                                     value={eduForm.institution} 
                                     onChangeText={t => setEduForm({...eduForm, institution: t})}
-                                    placeholder="e.g. Stanford University"
+                                    placeholder="School, college or institute"
                                     placeholderTextColor={colors.mutedForeground}
                                 />
 
@@ -787,7 +855,7 @@ export default function EditProfileScreen() {
                                     style={[styles.modalInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.muted + "05" }]} 
                                     value={expForm.company} 
                                     onChangeText={t => setExpForm({...expForm, company: t})}
-                                    placeholder="e.g. Google"
+                                    placeholder="Company or client"
                                     placeholderTextColor={colors.mutedForeground}
                                 />
 
@@ -796,7 +864,7 @@ export default function EditProfileScreen() {
                                     style={[styles.modalInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.muted + "05" }]} 
                                     value={expForm.role} 
                                     onChangeText={t => setExpForm({...expForm, role: t})}
-                                    placeholder="e.g. Senior Product Designer"
+                                    placeholder="Your role or headline"
                                     placeholderTextColor={colors.mutedForeground}
                                 />
 
@@ -1044,7 +1112,7 @@ const styles = StyleSheet.create({
         elevation: 20,
     },
     modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 20 },
-    modalTitle: { fontSize: 20, fontWeight: "800" },
+    modalTitle: { fontSize: 20, fontFamily: Fonts.headingHeavy},
     modalLabel: { fontSize: 12, fontWeight: "700", marginBottom: 8, marginTop: 16, textTransform: "uppercase", letterSpacing: 0.5 },
     modalInput: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, fontSize: 15, borderWidth: 1 },
     modalRow: { flexDirection: "row" },

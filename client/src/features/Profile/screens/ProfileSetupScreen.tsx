@@ -1233,7 +1233,7 @@ export default function ProfileSetupScreen() {
                             {renderAvatarPicker()}
                             <TextInput
                                 style={[styles.input, { backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border }]}
-                                placeholder="Username (e.g. AcmeStudio)"
+                                placeholder="Username"
                                 placeholderTextColor={colors.mutedForeground}
                                 value={username}
                                 onChangeText={setUsername}
@@ -1338,7 +1338,7 @@ export default function ProfileSetupScreen() {
                         {renderAvatarPicker()}
                         <TextInput
                             style={[styles.input, { backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border, marginBottom: 4 }]}
-                            placeholder="Username (e.g. dev_Sara)"
+                            placeholder="Username"
                             placeholderTextColor={colors.mutedForeground}
                             value={username}
                             onChangeText={setUsername}
@@ -1361,7 +1361,7 @@ export default function ProfileSetupScreen() {
                         {renderPhoneInput()}
                         <TextInput
                             style={[styles.input, { backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border, marginBottom: 12 }]}
-                            placeholder="Professional Tagline (e.g. Senior Mobile Developer)"
+                            placeholder="What you do, in one line"
                             placeholderTextColor={colors.mutedForeground}
                             value={tagline}
                             onChangeText={setTagline}
@@ -1390,7 +1390,7 @@ export default function ProfileSetupScreen() {
                         <View style={styles.inputRow}>
                             <TextInput
                                 style={[styles.input, { flex: 1, backgroundColor: colors.muted + "10", color: colors.foreground, borderColor: colors.border, marginBottom: 0 }]}
-                                placeholder="e.g. Wedding Photography"
+                                placeholder="Service you offer"
                                 placeholderTextColor={colors.mutedForeground}
                                 value={newService}
                                 onChangeText={setNewService}

@@ -16,7 +16,6 @@ import Animated, {
 } from "react-native-reanimated";
 import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";
-import MaterialCommunityIcons from "react-native-vector-icons/MaterialCommunityIcons";
 import { useNavigation } from "@react-navigation/native";
 
 import { useColors } from "@/hooks/useColors";
@@ -26,6 +25,7 @@ import { useApp } from "@/context/AppContext";
 import { apiClient } from "@/utils/apiClient";
 import { ShareBottomSheet } from "@/components/ShareBottomSheet/ShareBottomSheet";
 import { showActionSheet, showAlert, toast } from "@/components/AppFeedback";
+import { hapticLight } from '@/utils/haptics';
 
 
 /**
@@ -65,7 +65,6 @@ interface IPostCardProps {
 
 /**
  * Component for rendering an Instagram-style community card.
- * Highlights visual content and follows modern social feed patterns.
  */
 function PostCardInner({ post, onLike, onFollowChanged, onSave }: IPostCardProps) {
     const colors = useColors();
@@ -74,6 +73,21 @@ function PostCardInner({ post, onLike, onFollowChanged, onSave }: IPostCardProps
     const [following, setFollowing] = React.useState(post.isFollowingAuthor ?? false);
     const [followLoading, setFollowLoading] = React.useState(false);
     const [showShareSheet, setShowShareSheet] = React.useState(false);
+    const [captionExpanded, setCaptionExpanded] = React.useState(false);
+    const imageUri = post.postImage || post.imageUrl;
+    /** width / height of the uploaded image, so it's shown whole instead of cropped to a square. */
+    const [imageRatio, setImageRatio] = React.useState<number | null>(null);
+
+    React.useEffect(() => {
+        if (!imageUri) return;
+        let cancelled = false;
+        Image.getSize(
+            imageUri,
+            (w, h) => { if (!cancelled && w > 0 && h > 0) setImageRatio(w / h); },
+            () => { if (!cancelled) setImageRatio(1); }
+        );
+        return () => { cancelled = true; };
+    }, [imageUri]);
 
 
     React.useEffect(() => {
@@ -107,6 +121,7 @@ function PostCardInner({ post, onLike, onFollowChanged, onSave }: IPostCardProps
     };
 
     const handleLikeInteraction = () => {
+        hapticLight();
         const isCurrentlyLiked = post.likedByMe ?? post.isLiked ?? false;
         
         // Only trigger big heart when liking (not unliking)
@@ -155,7 +170,6 @@ function PostCardInner({ post, onLike, onFollowChanged, onSave }: IPostCardProps
     };
 
     const formattedRoleLabel = post.userRole === "freelancer" ? "Freelancer" : "Hiring Partner";
-    const roleDisplayColor = post.userRole === "freelancer" ? colors.primary : colors.purpleAccent;
     const isLiked = post.likedByMe ?? post.isLiked ?? false;
     const isSaved = post.savedByMe ?? false;
     const postId = post.id || post._id || "";
@@ -174,6 +188,7 @@ function PostCardInner({ post, onLike, onFollowChanged, onSave }: IPostCardProps
 
     const handleFollowPress = async () => {
         if (!showFollow || followLoading || !authorId) return;
+        hapticLight();
         setFollowLoading(true);
         const next = !following;
         setFollowing(next);
@@ -266,117 +281,85 @@ function PostCardInner({ post, onLike, onFollowChanged, onSave }: IPostCardProps
         }
     };
 
+    // Very tall images are capped at 4:5 and letterboxed (never cropped), like Instagram's portrait limit.
+    const frameRatio = imageRatio ? Math.max(imageRatio, 0.8) : 1;
+    const isLongCaption = (post.caption?.length ?? 0) > 140;
+    const hasImage = !!imageUri;
+
+    const captionBlock = post.caption ? (
+        <Text
+            style={[hasImage ? styles.captionContent : styles.captionTextOnly, { color: colors.foreground }]}
+            numberOfLines={captionExpanded || !isLongCaption ? undefined : hasImage ? 2 : 5}
+            onPress={isLongCaption ? () => setCaptionExpanded((v) => !v) : undefined}
+        >
+            {hasImage ? <Text style={styles.captionUser}>{post.userName} </Text> : null}
+            {post.caption}
+        </Text>
+    ) : null;
+
     return (
-        <View style={[styles.cardSurface, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
-            {/* Header: User Info */}
+        <View style={[styles.cardSurface, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+            {/* Header */}
             <View style={styles.cardHeaderArea}>
-                <TouchableOpacity 
-                    style={styles.userInfoRow} 
-                    onPress={handleProfilePress}
-                    activeOpacity={0.7}
-                >
+                <TouchableOpacity style={styles.userInfoRow} onPress={handleProfilePress} activeOpacity={0.7}>
                     {post.userAvatar ? (
-                        <Image
-                            source={{ uri: post.userAvatar }}
-                            style={[styles.profileAvatarImg, { borderColor: colors.border }]}
-                        />
+                        <Image source={{ uri: post.userAvatar }} style={styles.profileAvatarImg} />
                     ) : (
-                        <View
-                            style={[
-                                styles.profileAvatarPlaceholder,
-                                { backgroundColor: colors.headerBackground, borderColor: colors.border },
-                            ]}
-                        >
-                            <Text style={styles.avatarLabel}>{post.userName.charAt(0)}</Text>
+                        <View style={[styles.profileAvatarPlaceholder, { backgroundColor: colors.primaryLight }]}>
+                            <Text style={[styles.avatarLabel, { color: colors.primary }]}>
+                                {post.userName.charAt(0).toUpperCase()}
+                            </Text>
                         </View>
                     )}
                     <View style={styles.headerMetaData}>
-                        <Text style={[styles.postAuthorName, { color: colors.foreground }]} numberOfLines={1}>
-                            {post.userName}
-                        </Text>
-                        <View style={styles.authorBadgeRow}>
-                            <View
-                                style={[
-                                    styles.rolePill,
-                                    { backgroundColor: roleDisplayColor + '18' },
-                                ]}
-                            >
-                                <Text style={[styles.rolePillText, { color: roleDisplayColor }]}>
-                                    {formattedRoleLabel}
-                                </Text>
-                            </View>
-                            <Text style={[styles.postTimestamp, { color: colors.mutedForeground }]}>
-                                {formatRelativeTime(post.createdAt)}
+                        <View style={styles.nameLine}>
+                            <Text style={[styles.postAuthorName, { color: colors.foreground }]} numberOfLines={1}>
+                                {post.userName}
                             </Text>
+                            {showFollow && !following ? (
+                                <>
+                                    <Text style={[styles.dot, { color: colors.mutedForeground }]}>·</Text>
+                                    <TouchableOpacity onPress={handleFollowPress} disabled={followLoading} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}>
+                                        {followLoading ? (
+                                            <ActivityIndicator size="small" color={colors.primary} />
+                                        ) : (
+                                            <Text style={[styles.followLink, { color: colors.primary }]}>Follow</Text>
+                                        )}
+                                    </TouchableOpacity>
+                                </>
+                            ) : null}
                         </View>
+                        <Text style={[styles.postSubline, { color: colors.mutedForeground }]} numberOfLines={1}>
+                            {formattedRoleLabel} · {formatRelativeTime(post.createdAt)}
+                        </Text>
                     </View>
                 </TouchableOpacity>
-                <View style={styles.headerRightCluster}>
-                    {showFollow && (
-                        <TouchableOpacity
-                            style={[
-                                styles.followPill,
-                                following
-                                    ? { borderColor: colors.border, backgroundColor: colors.card }
-                                    : { borderColor: colors.primary, backgroundColor: colors.card },
-                            ]}
-                            onPress={handleFollowPress}
-                            disabled={followLoading}
-                            activeOpacity={0.7}
-                        >
-                            {followLoading ? (
-                                <ActivityIndicator size="small" color={colors.primary} />
-                            ) : (
-                                <Text
-                                    style={[
-                                        styles.followPillText,
-                                        { color: following ? colors.mutedForeground : colors.primary },
-                                    ]}
-                                >
-                                    {following ? "Following" : "Follow"}
-                                </Text>
-                            )}
-                        </TouchableOpacity>
-                    )}
-                    <TouchableOpacity style={styles.moreBtn} onPress={handleMorePress}>
-                        <Feather name="more-horizontal" size={20} color={colors.mutedForeground} />
-                    </TouchableOpacity>
-                </View>
+                <TouchableOpacity style={styles.moreBtn} onPress={handleMorePress} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    <Feather name="more-horizontal" size={20} color={colors.foreground} />
+                </TouchableOpacity>
             </View>
 
-            {/* Post Content: Text Caption (First) */}
-            {post.caption ? (
-                <View style={[styles.captionSection, { paddingBottom: (post.postImage || post.imageUrl) ? 10 : 4 }]}>
-                    <Text style={[styles.captionContent, { color: colors.foreground }]}>
-                        {post.caption}
-                    </Text>
-                </View>
-            ) : null}
+            {/* Text-only posts read as text first */}
+            {!hasImage && captionBlock ? <View style={styles.textOnlyWrap}>{captionBlock}</View> : null}
 
-            {/* Post Content: Image (Instagram Style, now placed after text) */}
-            {!!(post.postImage || post.imageUrl) && (
+            {/* Image: full width, original proportions */}
+            {hasImage && (
                 <TouchableOpacity
                     activeOpacity={1}
                     onPress={handleImagePress}
-                    style={[styles.imageContainer, { backgroundColor: colors.muted }]}
+                    style={[styles.imageContainer, { aspectRatio: frameRatio, backgroundColor: colors.muted }]}
                 >
-                    <Image
-                        source={{ uri: post.postImage || post.imageUrl }}
-                        style={styles.postMediaImage}
-                        resizeMode="cover"
-                    />
-                    {/* Big Heart Popup Overlay */}
-                    <Animated.View style={[styles.bigHeartContainer, bigHeartStyle]}>
-                        <Ionicons name="heart" size={80} color="#fff" />
+                    <Image source={{ uri: imageUri }} style={styles.postMediaImage} resizeMode="contain" />
+                    <Animated.View style={[styles.bigHeartContainer, bigHeartStyle]} pointerEvents="none">
+                        <Ionicons name="heart" size={88} color={colors.white} />
                     </Animated.View>
                 </TouchableOpacity>
             )}
 
-
-            {/* Engagement Bar */}
+            {/* Actions */}
             <View style={styles.postEngagementActions}>
                 <View style={styles.actionGroupLeft}>
-                    <TouchableOpacity style={styles.actionItemBtn} onPress={handleLikeInteraction} activeOpacity={0.7}>
+                    <TouchableOpacity style={styles.actionItemBtn} onPress={handleLikeInteraction} activeOpacity={0.7} accessibilityLabel={isLiked ? "Unlike" : "Like"}>
                         <Animated.View style={heartAnimationStyle}>
                             <Ionicons
                                 name={isLiked ? "heart" : "heart-outline"}
@@ -385,58 +368,46 @@ function PostCardInner({ post, onLike, onFollowChanged, onSave }: IPostCardProps
                             />
                         </Animated.View>
                     </TouchableOpacity>
-
-                    <TouchableOpacity style={styles.actionItemBtn} activeOpacity={0.7} onPress={handleCommentPress}>
-                        <MaterialCommunityIcons name="comment-outline" size={24} color={colors.foreground} />
+                    <TouchableOpacity style={styles.actionItemBtn} activeOpacity={0.7} onPress={handleCommentPress} accessibilityLabel="Comment">
+                        <Ionicons name="chatbubble-outline" size={23} color={colors.foreground} />
                     </TouchableOpacity>
-
-                    <TouchableOpacity style={styles.actionItemBtn} activeOpacity={0.7} onPress={() => setShowShareSheet(true)}>
+                    <TouchableOpacity style={styles.actionItemBtn} activeOpacity={0.7} onPress={() => setShowShareSheet(true)} accessibilityLabel="Share">
                         <Feather name="send" size={22} color={colors.foreground} />
                     </TouchableOpacity>
-
                 </View>
-
                 <TouchableOpacity
+                    style={styles.actionItemBtn}
                     activeOpacity={0.7}
                     onPress={() => onSave?.(postId)}
                     accessibilityLabel={isSaved ? "Remove from saved" : "Save post"}
                 >
-                    <Ionicons
-                        name={isSaved ? "bookmark" : "bookmark-outline"}
-                        size={24}
-                        color={isSaved ? colors.primary : colors.foreground}
-                    />
+                    <Ionicons name={isSaved ? "bookmark" : "bookmark-outline"} size={24} color={colors.foreground} />
                 </TouchableOpacity>
             </View>
 
-            {/* Likes Count */}
-            <Text style={[styles.likesCountText, { color: colors.foreground }]}>
-                {likesCount.toLocaleString()} {likesCount === 1 ? 'like' : 'likes'}
-            </Text>
-
-            {/* Tags wrapper and comments (At the end) */}
             <View style={styles.captionSection}>
-                {post.tags && post.tags.length > 0 && (
-                    <View style={styles.postTagsWrapper}>
-                        {post.tags.map((tagName, idx) => (
-                            <View
-                                key={`${tagName}-${idx}`}
-                                style={[styles.tagChip, { backgroundColor: colors.primary + '14' }]}
-                            >
-                                <Text style={[styles.tagChipText, { color: colors.primary }]}>#{tagName}</Text>
-                            </View>
-                        ))}
-                    </View>
-                )}
+                {likesCount > 0 ? (
+                    <Text style={[styles.likesCountText, { color: colors.foreground }]}>
+                        {likesCount.toLocaleString()} {likesCount === 1 ? "like" : "likes"}
+                    </Text>
+                ) : null}
 
+                {hasImage ? captionBlock : null}
 
-                {commentsCount > 0 && (
+                {post.tags && post.tags.length > 0 ? (
+                    <Text style={[styles.tagsLine, { color: colors.primary }]} numberOfLines={2}>
+                        {/* Very long tags come from older posts where spaces were stripped into one word */}
+                        {post.tags.filter((t) => t.length <= 40).map((t) => `#${t}`).join(" ")}
+                    </Text>
+                ) : null}
+
+                {commentsCount > 0 ? (
                     <TouchableOpacity style={styles.viewCommentsBtn} onPress={handleCommentPress}>
                         <Text style={[styles.viewCommentsText, { color: colors.mutedForeground }]}>
-                            View all {commentsCount} {commentsCount === 1 ? 'comment' : 'comments'}
+                            {commentsCount === 1 ? "View 1 comment" : `View all ${commentsCount} comments`}
                         </Text>
                     </TouchableOpacity>
-                )}
+                ) : null}
             </View>
 
             {/* Share Bottom Sheet */}
@@ -457,13 +428,13 @@ export const PostCard = React.memo(PostCardInner);
 
 const styles = StyleSheet.create({
     cardSurface: {
-        paddingBottom: 16,
+        paddingBottom: 14,
+        marginBottom: 8,
         borderBottomWidth: StyleSheet.hairlineWidth,
     },
     cardHeaderArea: {
         flexDirection: "row",
         alignItems: "center",
-        justifyContent: "space-between",
         paddingHorizontal: 12,
         paddingVertical: 10,
     },
@@ -474,152 +445,49 @@ const styles = StyleSheet.create({
         gap: 10,
         minWidth: 0,
     },
-    headerRightCluster: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-        flexShrink: 0,
-    },
-    followPill: {
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: 8,
-        borderWidth: 1,
-        minWidth: 78,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    followPillText: {
-        fontSize: 12,
-        fontWeight: "700",
-    },
     profileAvatarPlaceholder: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        borderWidth: 1,
+        width: 36,
+        height: 36,
+        borderRadius: 18,
         alignItems: "center",
         justifyContent: "center",
     },
-    profileAvatarImg: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        borderWidth: 1,
-    },
-    avatarLabel: {
-        color: "#fff",
-        fontSize: 16,
-        fontWeight: '700',
-    },
-    headerMetaData: {
-        flex: 1,
-        minWidth: 0,
-        justifyContent: "center",
-    },
-    postAuthorName: {
-        fontSize: 15,
-        fontWeight: '700',
-    },
-    authorBadgeRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-        marginTop: 2,
-        flexWrap: "wrap",
-    },
-    rolePill: {
-        paddingHorizontal: 8,
-        paddingVertical: 2,
-        borderRadius: 6,
-    },
-    rolePillText: {
-        fontSize: 10,
-        fontWeight: '700',
-    },
-    postTimestamp: {
-        fontSize: 11,
-        fontWeight: '500',
-    },
-    moreBtn: {
-        padding: 4,
-    },
-    imageContainer: {
-        width: '100%',
-        aspectRatio: 1,
-    },
-    postMediaImage: {
-        width: '100%',
-        height: '100%',
-        resizeMode: 'cover',
-    },
+    profileAvatarImg: { width: 36, height: 36, borderRadius: 18 },
+    avatarLabel: { fontSize: 15, fontWeight: "700" },
+    headerMetaData: { flex: 1, minWidth: 0 },
+    nameLine: { flexDirection: "row", alignItems: "center", gap: 5 },
+    postAuthorName: { fontSize: 14, fontWeight: "700", flexShrink: 1 },
+    dot: { fontSize: 14, fontWeight: "700" },
+    followLink: { fontSize: 14, fontWeight: "700" },
+    postSubline: { fontSize: 12, marginTop: 1 },
+    moreBtn: { padding: 4 },
+
+    textOnlyWrap: { paddingHorizontal: 14, paddingBottom: 4 },
+    captionTextOnly: { fontSize: 16, lineHeight: 23 },
+
+    imageContainer: { width: "100%" },
+    postMediaImage: { width: "100%", height: "100%" },
     bigHeartContainer: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 10,
+        ...StyleSheet.absoluteFillObject,
+        alignItems: "center",
+        justifyContent: "center",
     },
+
     postEngagementActions: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        paddingHorizontal: 12,
-        paddingTop: 8,
-        paddingBottom: 4,
+        paddingHorizontal: 4,
+        paddingTop: 2,
     },
-    actionGroupLeft: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 4,
-    },
-    actionItemBtn: {
-        width: 44,
-        height: 44,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    likesCountText: {
-        fontSize: 14,
-        fontWeight: '700',
-        paddingHorizontal: 12,
-        marginBottom: 4,
-    },
-    captionSection: {
-        paddingHorizontal: 12,
-        paddingBottom: 4,
-    },
-    captionContent: {
-        fontSize: 14,
-        lineHeight: 20,
-        fontWeight: '400',
-    },
-    captionUser: {
-        fontWeight: '700',
-    },
-    postTagsWrapper: {
-        flexDirection: "row",
-        flexWrap: "wrap",
-        gap: 8,
-        marginTop: 8,
-    },
-    tagChip: {
-        paddingHorizontal: 10,
-        paddingVertical: 4,
-        borderRadius: 8,
-    },
-    tagChipText: {
-        fontSize: 12,
-        fontWeight: '600',
-    },
-    viewCommentsBtn: {
-        marginTop: 8,
-    },
-    viewCommentsText: {
-        fontSize: 13,
-        fontWeight: '400',
-    },
+    actionGroupLeft: { flexDirection: "row", alignItems: "center" },
+    actionItemBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+
+    captionSection: { paddingHorizontal: 14, gap: 4 },
+    likesCountText: { fontSize: 14, fontWeight: "700" },
+    captionContent: { fontSize: 14, lineHeight: 20 },
+    captionUser: { fontWeight: "700" },
+    tagsLine: { fontSize: 14, lineHeight: 20 },
+    viewCommentsBtn: { marginTop: 2 },
+    viewCommentsText: { fontSize: 14 },
 });

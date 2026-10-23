@@ -4,7 +4,8 @@ import { MainTabParamList } from "@/navigation/types";
 const SEARCH_PLACEHOLDERS: Record<keyof MainTabParamList, string> = {
     Feed: "Search posts, users, tags...",
     Jobs: "Search jobs, skills, categories...",
-    MyJobs: "Search projects...",
+    CreateTab: "Search posts, users, tags...",
+    MyJobs: "Search my jobs",
     Notifications: "Search notifications...",
 };
 

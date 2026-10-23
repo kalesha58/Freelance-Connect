@@ -98,7 +98,7 @@ const ResetPasswordScreen: React.FC<Props> = ({ navigation, route }) => {
             style={[styles.container, { backgroundColor: colors.background }]}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
-            <StatusBar barStyle={colors.background === '#F8FAFC' ? 'dark-content' : 'light-content'} backgroundColor={colors.background} />
+            <StatusBar barStyle={colors.background === '#F5F7FA' ? 'dark-content' : 'light-content'} backgroundColor={colors.background} />
 
             <Header onBack={() => navigation.goBack()} title="New Password" />
 
@@ -149,8 +149,8 @@ const ResetPasswordScreen: React.FC<Props> = ({ navigation, route }) => {
                 />
 
                 {/* Requirements checklist */}
-                <View style={[styles.requirementsBox, { backgroundColor: colors.secondaryLight }]}>
-                    <Text style={[styles.requirementsTitle, { color: colors.secondary }]}>Password requirements</Text>
+                <View style={[styles.requirementsBox, { backgroundColor: colors.secondaryLight }, { backgroundColor: colors.secondaryLight }]}>
+                    <Text style={[styles.requirementsTitle, { color: colors.success }, { color: colors.secondary }]}>Password requirements</Text>
                     {requirements.map((req, i) => (
                         <View key={i} style={styles.reqRow}>
                             <View style={[styles.reqDot, req.met && styles.reqDotMet]}>
@@ -204,7 +204,6 @@ const styles = StyleSheet.create({
         lineHeight: Typography.base * 1.6,
     },
     requirementsBox: {
-        backgroundColor: '#F0FDF4', // Success light
         borderRadius: BorderRadius.md,
         padding: Spacing.base,
         marginBottom: Spacing.lg,
@@ -213,7 +212,6 @@ const styles = StyleSheet.create({
     requirementsTitle: {
         fontSize: Typography.sm,
         fontWeight: Typography.semibold,
-        color: '#15803D',
         marginBottom: 4,
     },
     reqRow: {
@@ -238,7 +236,6 @@ const styles = StyleSheet.create({
         fontSize: Typography.sm,
     },
     reqLabelMet: {
-        color: '#166534',
         fontWeight: Typography.medium,
     },
     spacer: { flex: 1, minHeight: Spacing.lg },

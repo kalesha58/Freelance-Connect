@@ -1,6 +1,7 @@
 import React from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useColors } from "@/hooks/useColors";
+import { hapticSelection } from "@/utils/haptics";
 
 export type NotificationFilter = "all" | "jobs" | "myPosts" | "community";
 
@@ -16,62 +17,69 @@ interface NotificationFilterChipsProps {
     onChange: (filter: NotificationFilter) => void;
 }
 
+/**
+ * Segmented control for notification filters. Segments share the width equally,
+ * so labels never get clipped or pushed off-screen.
+ */
 export function NotificationFilterChips({ active, onChange }: NotificationFilterChipsProps) {
     const colors = useColors();
 
     return (
-        <View style={styles.wrapper}>
-            <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.row}
-            >
-                {FILTERS.map((filter) => {
-                    const isActive = active === filter.key;
-                    return (
-                        <TouchableOpacity
-                            key={filter.key}
+        <View style={[styles.track, { backgroundColor: colors.muted }]}>
+            {FILTERS.map((filter) => {
+                const isActive = active === filter.key;
+                return (
+                    <TouchableOpacity
+                        key={filter.key}
+                        style={[styles.segment, isActive && [styles.segmentActive, { backgroundColor: colors.card }]]}
+                        onPress={() => {
+                            if (!isActive) hapticSelection();
+                            onChange(filter.key);
+                        }}
+                        activeOpacity={0.8}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: isActive }}
+                    >
+                        <Text
+                            numberOfLines={1}
                             style={[
-                                styles.chip,
-                                isActive
-                                    ? { backgroundColor: colors.primary, borderColor: colors.primary }
-                                    : { backgroundColor: colors.card, borderColor: colors.border },
+                                styles.segmentLabel,
+                                {
+                                    color: isActive ? colors.primary : colors.mutedForeground,
+                                    fontWeight: isActive ? "700" : "500",
+                                },
                             ]}
-                            onPress={() => onChange(filter.key)}
-                            activeOpacity={0.8}
                         >
-                            <Text
-                                style={[
-                                    styles.chipLabel,
-                                    { color: isActive ? "#fff" : colors.mutedForeground },
-                                ]}
-                            >
-                                {filter.label}
-                            </Text>
-                        </TouchableOpacity>
-                    );
-                })}
-            </ScrollView>
+                            {filter.label}
+                        </Text>
+                    </TouchableOpacity>
+                );
+            })}
         </View>
     );
 }
 
 const styles = StyleSheet.create({
-    wrapper: {
-        paddingVertical: 10,
+    track: {
+        flexDirection: "row",
+        borderRadius: 12,
+        padding: 3,
     },
-    row: {
-        paddingHorizontal: 16,
-        gap: 8,
-    },
-    chip: {
-        paddingHorizontal: 16,
+    segment: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
         paddingVertical: 8,
-        borderRadius: 20,
-        borderWidth: 1,
+        borderRadius: 9,
     },
-    chipLabel: {
+    segmentActive: {
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.08,
+        shadowRadius: 3,
+        elevation: 2,
+    },
+    segmentLabel: {
         fontSize: 13,
-        fontWeight: "600",
     },
 });

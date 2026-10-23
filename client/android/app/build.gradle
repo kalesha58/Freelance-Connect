@@ -83,13 +83,13 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace "com.freelance.skill"
+    namespace "com.kaamhubconnect.app"
     defaultConfig {
-        applicationId "com.freelance.skill"
+        applicationId "com.kaamhubconnect.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 9
-        versionName "1.5.0"
+        versionCode 1
+        versionName "1.0"
     }
     signingConfigs {
         debug {

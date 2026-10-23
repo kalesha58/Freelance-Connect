@@ -18,6 +18,7 @@ import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
 import { buildJobPayload, type CreateJobForm } from "@/utils/jobValidation";
 import { toast } from "@/components/AppFeedback";
+import { Fonts } from "@/theme";
 
 type JobPreviewParams = {
     title: string;
@@ -236,7 +237,7 @@ const styles = StyleSheet.create({
     simulationJobCard: { borderRadius: 20, padding: 20, borderWidth: 1, marginBottom: 14, shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.06, shadowRadius: 12, elevation: 4 },
     projectTypeBadge: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, alignSelf: "flex-start", marginBottom: 10 },
     projectTypeLabel: { fontSize: 11, fontWeight: "600" },
-    previewJobTitle: { fontSize: 20, fontWeight: "700", lineHeight: 28, marginBottom: 14 },
+    previewJobTitle: { fontSize: 20, fontFamily: Fonts.heading, lineHeight: 28, marginBottom: 14 },
     metricsSummaryGrid: { flexDirection: "row", gap: 10, marginBottom: 16 },
     metricDisplayCell: { flex: 1, borderRadius: 12, padding: 12, gap: 4 },
     metricIconSurface: { width: 30, height: 30, borderRadius: 8, alignItems: "center", justifyContent: "center", marginBottom: 2 },

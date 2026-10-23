@@ -211,7 +211,7 @@ const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
                     <View style={styles.form}>
                         <Input
                             label="Full Name"
-                            placeholder="John Smith"
+                            placeholder="Your full name"
                             value={name}
                             onChangeText={(t) => { setName(t); clearError('name'); }}
                             error={errors.name}
@@ -284,7 +284,7 @@ const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
 
                         <Input
                             label="Referral Code (Optional)"
-                            placeholder="E.g. johnsmith1234"
+                            placeholder="Pick a username"
                             value={referredByCode}
                             onChangeText={setReferredByCode}
                             leftIcon="user-plus"

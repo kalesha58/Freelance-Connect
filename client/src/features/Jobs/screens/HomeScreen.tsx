@@ -23,11 +23,63 @@ import {
 import { useApp } from "@/context/AppContext";
 import { useMainSearch } from "@/context/MainSearchContext";
 import { useColors } from "@/hooks/useColors";
+import { Fonts } from "@/theme";
 import { toast } from "@/components/AppFeedback";
 
-const CATEGORIES_HIRING = ["Mobile Dev", "Web Dev", "Design", "Data Science"];
-const SKILL_CHIPS = ["React Native", "UI/UX Design", "Python", "Swift", "Branding"];
-const BUDGET_FILTER_STEPS = [0, 25000, 50000, 100000, 150000, 250000];
+/** Most common categories/skills in what's loaded, so chips always match real results. */
+const MAX_FILTER_CHIPS = 8;
+
+function skillMatchCount(skills: string[] | undefined, mine: Set<string>): number {
+    return (skills ?? []).filter((sk) => mine.has(sk.trim().toLowerCase())).length;
+}
+
+function topFilterOptions(groups: (string | undefined)[][]): string[] {
+    const counts = new Map<string, { label: string; count: number }>();
+    for (const values of groups) {
+        // Count each label once per job/person so one long skill list can't dominate
+        const seen = new Set<string>();
+        for (const raw of values) {
+            const label = raw?.trim();
+            if (!label) continue;
+            const key = label.toLowerCase();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const entry = counts.get(key);
+            if (entry) entry.count += 1;
+            else counts.set(key, { label, count: 1 });
+        }
+    }
+    return [...counts.values()]
+        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+        .slice(0, MAX_FILTER_CHIPS)
+        .map((e) => e.label);
+}
+const NICE_BUDGET_BREAKS = [1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000];
+
+type BudgetRange = { min: number; max: number | null; label: string };
+
+const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+
+/** Up to four budget ranges whose edges fall inside the budgets actually posted. */
+function budgetRangesFor(budgets: number[]): BudgetRange[] {
+    const values = budgets.filter((b) => b > 0);
+    if (values.length < 2) return [];
+    const lo = Math.min(...values);
+    const hi = Math.max(...values);
+    let breaks = NICE_BUDGET_BREAKS.filter((b) => b > lo && b < hi);
+    if (breaks.length === 0) return [];
+    if (breaks.length > 3) {
+        const step = (breaks.length - 1) / 2;
+        breaks = [breaks[0], breaks[Math.round(step)], breaks[breaks.length - 1]];
+    }
+    const ranges: BudgetRange[] = [{ min: 0, max: breaks[0], label: `Up to ${inr(breaks[0])}` }];
+    for (let i = 1; i < breaks.length; i++) {
+        ranges.push({ min: breaks[i - 1], max: breaks[i], label: `${inr(breaks[i - 1])} – ${inr(breaks[i])}` });
+    }
+    const last = breaks[breaks.length - 1];
+    ranges.push({ min: last, max: null, label: `${inr(last)} and above` });
+    return ranges;
+}
 
 function parseJobBudget(budget?: string): number {
     const values = String(budget || "")
@@ -175,8 +227,12 @@ export default function HomeScreen() {
         return () => clearTimeout(delayDebounceFn);
     }, [searchQuery, activeFilter, isHiringRole]);
 
+    const mySkills = useMemo(
+        () => new Set(user?.role === "freelancer" ? (user?.skills ?? []).map((sk: string) => sk.trim().toLowerCase()) : []),
+        [user?.role, user?.skills]
+    );
     const filteredJobs = useMemo(() => {
-        return jobs.filter((j) => {
+        const matches = jobs.filter((j) => {
             const jobId = String(j._id || j.id);
             const query = searchQuery.toLowerCase();
             const isSearchMatch =
@@ -202,7 +258,13 @@ export default function HomeScreen() {
 
             return isSearchMatch && isFilterMatch && isSavedMatch && isRemoteMatch && isHourlyMatch && isBudgetMatch && isOpenMatch;
         });
-    }, [jobs, searchQuery, activeFilter, showSavedOnly, remoteOnly, hourlyOnly, savedJobIds, budgetMinFilter, budgetMaxFilter]);
+        if (mySkills.size === 0) return matches;
+        // Recommended: most matching skills first; the server's newest-first order breaks ties
+        return matches
+            .map((j, idx) => ({ j, idx, score: skillMatchCount(j.skills, mySkills) }))
+            .sort((x, y) => y.score - x.score || x.idx - y.idx)
+            .map((x) => x.j);
+    }, [jobs, searchQuery, activeFilter, showSavedOnly, remoteOnly, hourlyOnly, savedJobIds, budgetMinFilter, budgetMaxFilter, mySkills]);
 
     const countJobsForFilters = useCallback(
         (opts: {
@@ -306,7 +368,21 @@ export default function HomeScreen() {
         }
     }, [isHiringRole, clearSearch]);
 
-    const filterOptions = isHiringRole ? CATEGORIES_HIRING : SKILL_CHIPS;
+    // Chips come from the unfiltered results; freeze them while a chip is active so the row doesn't shrink to one.
+    const [filterOptions, setFilterOptions] = useState<string[]>([]);
+    useEffect(() => {
+        if (activeFilter !== "All" || searchQuery.trim()) return;
+        const next = isHiringRole
+            ? topFilterOptions(freelancers.map((f) => f.skills ?? []))
+            : topFilterOptions(jobs.map((j) => [j.category, ...(j.skills ?? [])]));
+        setFilterOptions(next);
+    }, [jobs, freelancers, isHiringRole, activeFilter, searchQuery]);
+    const visibleFilterOptions =
+        activeFilter !== "All" && !filterOptions.some((o) => o.toLowerCase() === activeFilter.toLowerCase())
+            ? [activeFilter, ...filterOptions]
+            : filterOptions;
+    const showFilterChips = visibleFilterOptions.length >= 2 || activeFilter !== "All";
+    const budgetRanges = useMemo(() => budgetRangesFor(jobs.map((j) => parseJobBudget(j.budget))), [jobs]);
 
     const openFilters = useCallback(() => {
         setDraftActiveFilter(activeFilter);
@@ -355,7 +431,7 @@ export default function HomeScreen() {
     const hasBaseDataLoaded = isHiringRole ? freelancers.length > 0 : jobs.length > 0;
     const quickStatsText = isHiringRole
         ? `${filteredFreelancers.length} freelancers`
-        : `${filteredJobs.length} open jobs`;
+        : `${filteredJobs.length} open ${filteredJobs.length === 1 ? "job" : "jobs"}${mySkills.size > 0 ? " · best skill match first" : ""}`;
 
     const renderItem = useCallback(
         ({ item }: { item: any }) => {
@@ -442,27 +518,17 @@ export default function HomeScreen() {
 
     return (
         <View style={[styles.mainView, { backgroundColor: colors.background }]}>
-            <View style={[styles.toolbar, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
+            <View style={[styles.toolbar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
                 <View style={styles.toolbarTitleRow}>
                     <View style={styles.titleContainer}>
                         <Text style={[styles.toolbarTitle, { color: colors.foreground }]}>
-                            {isHiringRole ? "Find Talent" : "Job Search"}
+                            {isHiringRole ? "Find talent" : "Jobs for you"}
                         </Text>
                         <Text style={[styles.toolbarSubtitle, { color: colors.mutedForeground }]}>
                             {quickStatsText}
                         </Text>
                     </View>
                     <View style={styles.toolbarActions}>
-                        {isHiringRole ? (
-                            <TouchableOpacity
-                                style={[styles.actionBtn, { borderColor: colors.primary, backgroundColor: colors.primary + '08' }]}
-                                onPress={() => navigation.navigate("CreateJob")}
-                                accessibilityLabel="Post a job"
-                                activeOpacity={0.8}
-                            >
-                                <Feather name="plus" size={20} color={colors.primary} />
-                            </TouchableOpacity>
-                        ) : null}
                         <TouchableOpacity
                             style={[
                                 styles.actionBtn,
@@ -478,7 +544,7 @@ export default function HomeScreen() {
                                 color={hasActiveFilters ? colors.primary : colors.foreground}
                             />
                             {activeFilterCount > 0 ? (
-                                <View style={styles.actionBadge}>
+                                <View style={[styles.actionBadge, { backgroundColor: colors.destructive }]}>
                                     <Text style={styles.actionBadgeText}>{activeFilterCount}</Text>
                                 </View>
                             ) : null}
@@ -486,7 +552,8 @@ export default function HomeScreen() {
                     </View>
                 </View>
 
-                {/* Horizontal scrollable filter chips */}
+                {/* Filter chips built from the loaded jobs */}
+                {showFilterChips ? (
                 <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
@@ -509,7 +576,7 @@ export default function HomeScreen() {
                         style={[
                             styles.chip,
                             {
-                                backgroundColor: activeFilter === "All" ? colors.primary + "15" : colors.card,
+                                backgroundColor: activeFilter === "All" ? colors.primary : colors.card,
                                 borderColor: activeFilter === "All" ? colors.primary : colors.border,
                             }
                         ]}
@@ -520,7 +587,7 @@ export default function HomeScreen() {
                             style={[
                                 styles.chipText,
                                 {
-                                    color: activeFilter === "All" ? colors.primary : colors.foreground,
+                                    color: activeFilter === "All" ? colors.onButtonPrimary : colors.foreground,
                                     fontWeight: activeFilter === "All" ? "700" : "500",
                                 }
                             ]}
@@ -530,7 +597,7 @@ export default function HomeScreen() {
                     </TouchableOpacity>
 
                     {/* Skill / Category Chips */}
-                    {filterOptions.map((option) => {
+                    {visibleFilterOptions.map((option) => {
                         const isSelected = activeFilter === option;
                         return (
                             <TouchableOpacity
@@ -538,7 +605,7 @@ export default function HomeScreen() {
                                 style={[
                                     styles.chip,
                                     {
-                                        backgroundColor: isSelected ? colors.primary + "15" : colors.card,
+                                        backgroundColor: isSelected ? colors.primary : colors.card,
                                         borderColor: isSelected ? colors.primary : colors.border,
                                     }
                                 ]}
@@ -549,7 +616,7 @@ export default function HomeScreen() {
                                     style={[
                                         styles.chipText,
                                         {
-                                            color: isSelected ? colors.primary : colors.foreground,
+                                            color: isSelected ? colors.onButtonPrimary : colors.foreground,
                                             fontWeight: isSelected ? "700" : "500",
                                         }
                                     ]}
@@ -642,6 +709,7 @@ export default function HomeScreen() {
                         </TouchableOpacity>
                     )}
                 </ScrollView>
+                ) : null}
             </View>
             <FlatList
                 style={[styles.list, { backgroundColor: listBg }]}
@@ -672,6 +740,8 @@ export default function HomeScreen() {
                         </TouchableOpacity>
                     </View>
                     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetBody}>
+                        {showFilterChips ? (
+                        <>
                         <Text style={[styles.sheetSectionLabel, { color: colors.foreground }]}>Category / Skill</Text>
                         <View style={styles.sheetChipWrap}>
                             <TouchableOpacity
@@ -693,7 +763,7 @@ export default function HomeScreen() {
                                     All
                                 </Text>
                             </TouchableOpacity>
-                            {filterOptions.map((option) => (
+                            {visibleFilterOptions.map((option) => (
                                 <TouchableOpacity
                                     key={option}
                                     style={[
@@ -718,6 +788,8 @@ export default function HomeScreen() {
                                 </TouchableOpacity>
                             ))}
                         </View>
+                        </>
+                        ) : null}
 
                         <Text style={[styles.sheetSectionLabel, { color: colors.foreground }]}>Type</Text>
                         <View style={styles.sheetToggleRow}>
@@ -749,76 +821,36 @@ export default function HomeScreen() {
                             </TouchableOpacity>
                         </View>
 
-                        <Text style={[styles.sheetSectionLabel, { color: colors.foreground }]}>Budget</Text>
-                        <Text style={[styles.budgetSummary, { color: colors.mutedForeground }]}>
-                            Min: ₹{draftBudgetMinFilter.toLocaleString()} · Max:{" "}
-                            {draftBudgetMaxFilter == null ? "Any" : `₹${draftBudgetMaxFilter.toLocaleString()}`}
-                        </Text>
-                        <View style={styles.sheetChipWrap}>
-                            {BUDGET_FILTER_STEPS.map((step) => (
-                                <TouchableOpacity
-                                    key={`min-${step}`}
-                                    style={[
-                                        styles.sheetChip,
-                                        {
-                                            backgroundColor: draftBudgetMinFilter === step ? colors.primary : colors.background,
-                                            borderColor: draftBudgetMinFilter === step ? colors.primary : colors.border,
-                                        },
-                                    ]}
-                                    onPress={() => setDraftBudgetMinFilter(step)}
-                                >
-                                    <Text
-                                        style={[
-                                            styles.sheetChipText,
-                                            { color: draftBudgetMinFilter === step ? colors.onButtonPrimary : colors.foreground },
-                                        ]}
-                                    >
-                                        Min ₹{Math.round(step / 1000)}k
-                                    </Text>
-                                </TouchableOpacity>
-                            ))}
-                            <TouchableOpacity
-                                style={[
-                                    styles.sheetChip,
-                                    {
-                                        backgroundColor: draftBudgetMaxFilter == null ? colors.primary : colors.background,
-                                        borderColor: draftBudgetMaxFilter == null ? colors.primary : colors.border,
-                                    },
-                                ]}
-                                onPress={() => setDraftBudgetMaxFilter(null)}
-                            >
-                                <Text
-                                    style={[
-                                        styles.sheetChipText,
-                                        { color: draftBudgetMaxFilter == null ? colors.onButtonPrimary : colors.foreground },
-                                    ]}
-                                >
-                                    Max Any
-                                </Text>
-                            </TouchableOpacity>
-                            {BUDGET_FILTER_STEPS.filter((step) => step > 0).map((step) => (
-                                <TouchableOpacity
-                                    key={`max-${step}`}
-                                    style={[
-                                        styles.sheetChip,
-                                        {
-                                            backgroundColor: draftBudgetMaxFilter === step ? colors.primary : colors.background,
-                                            borderColor: draftBudgetMaxFilter === step ? colors.primary : colors.border,
-                                        },
-                                    ]}
-                                    onPress={() => setDraftBudgetMaxFilter(step)}
-                                >
-                                    <Text
-                                        style={[
-                                            styles.sheetChipText,
-                                            { color: draftBudgetMaxFilter === step ? colors.onButtonPrimary : colors.foreground },
-                                        ]}
-                                    >
-                                        Max ₹{Math.round(step / 1000)}k
-                                    </Text>
-                                </TouchableOpacity>
-                            ))}
-                        </View>
+                        {budgetRanges.length > 0 ? (
+                            <>
+                                <Text style={[styles.sheetSectionLabel, { color: colors.foreground }]}>Budget</Text>
+                                <View style={styles.sheetChipWrap}>
+                                    {[{ min: 0, max: null, label: "Any budget" } as BudgetRange, ...budgetRanges].map((range) => {
+                                        const selected = draftBudgetMinFilter === range.min && draftBudgetMaxFilter === range.max;
+                                        return (
+                                            <TouchableOpacity
+                                                key={range.label}
+                                                style={[
+                                                    styles.sheetChip,
+                                                    {
+                                                        backgroundColor: selected ? colors.primary : colors.background,
+                                                        borderColor: selected ? colors.primary : colors.border,
+                                                    },
+                                                ]}
+                                                onPress={() => {
+                                                    setDraftBudgetMinFilter(range.min);
+                                                    setDraftBudgetMaxFilter(range.max);
+                                                }}
+                                            >
+                                                <Text style={[styles.sheetChipText, { color: selected ? colors.onButtonPrimary : colors.foreground }]}>
+                                                    {range.label}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                </View>
+                            </>
+                        ) : null}
                     </ScrollView>
                     <View style={[styles.sheetFooter, { borderTopColor: colors.border }]}>
                         <TouchableOpacity
@@ -851,9 +883,8 @@ const styles = StyleSheet.create({
         paddingTop: 8,
     },
     toolbarTitle: {
-        fontSize: 20,
-        fontWeight: "800",
-        letterSpacing: -0.4,
+        fontSize: 22,
+        fontFamily: Fonts.heading,
     },
     toolbarActions: {
         flexDirection: "row",
@@ -861,9 +892,9 @@ const styles = StyleSheet.create({
         gap: 8,
     },
     actionBtn: {
-        width: 36,
-        height: 36,
-        borderRadius: 10,
+        width: 38,
+        height: 38,
+        borderRadius: 19,
         borderWidth: 1,
         alignItems: "center",
         justifyContent: "center",
@@ -873,7 +904,6 @@ const styles = StyleSheet.create({
         position: "absolute",
         top: -4,
         right: -4,
-        backgroundColor: "#EF4444",
         borderRadius: 8,
         minWidth: 16,
         height: 16,
@@ -909,9 +939,9 @@ const styles = StyleSheet.create({
     chip: {
         flexDirection: "row",
         alignItems: "center",
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: 999,
+        height: 34,
+        paddingHorizontal: 14,
+        borderRadius: 17,
         borderWidth: 1,
         gap: 6,
     },
@@ -919,8 +949,8 @@ const styles = StyleSheet.create({
         borderStyle: "dashed",
     },
     chipText: {
-        fontSize: 13,
-        fontWeight: "500",
+        fontSize: 14,
+        fontWeight: "600",
     },
     sheetBackdrop: {
         ...StyleSheet.absoluteFillObject,

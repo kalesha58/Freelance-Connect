@@ -106,7 +106,7 @@ const OTPVerificationScreen: React.FC<Props> = ({ navigation, route }) => {
             style={[styles.container, { backgroundColor: colors.background }]}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
-            <StatusBar barStyle={colors.background === '#F8FAFC' ? 'dark-content' : 'light-content'} backgroundColor={colors.background} />
+            <StatusBar barStyle={colors.background === '#F5F7FA' ? 'dark-content' : 'light-content'} backgroundColor={colors.background} />
 
             <Header
                 onBack={() => navigation.goBack()}

@@ -48,12 +48,16 @@ async function completeHire({ jobId, applicationId }) {
     }
 
     application.status = 'hired';
+    application.workStatus = 'in_progress';
     await application.save();
+    await Application.addTimelineEvent({ _id: application._id }, 'hired');
 
-    await Application.updateMany(
-        { jobId: job._id, status: 'pending', _id: { $ne: application._id } },
-        { status: 'rejected' }
-    );
+    const othersFilter = { jobId: job._id, status: { $in: ['pending', 'shortlisted'] }, _id: { $ne: application._id } };
+    const others = await Application.find(othersFilter).select('_id');
+    await Application.updateMany(othersFilter, { status: 'rejected' });
+    if (others.length) {
+        await Application.addTimelineEvent({ _id: { $in: others.map((a) => a._id) } }, 'rejected');
+    }
 
     job.status = 'closed';
     await job.save();
@@ -76,7 +80,8 @@ async function rejectApplication(applicationId) {
 
     application.status = 'rejected';
     await application.save();
-    return application;
+    await Application.addTimelineEvent({ _id: application._id }, 'rejected');
+    return Application.findById(application._id);
 }
 
 module.exports = { completeHire, rejectApplication, HireError };

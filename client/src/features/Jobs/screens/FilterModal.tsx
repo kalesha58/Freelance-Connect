@@ -21,7 +21,6 @@ const BUDGET_STEPS = [0, 25, 50, 75, 100, 150, 200];
 
 /**
  * FilterModal allows users to refine their job or freelancer search.
- * Redesigned for a modern, high-fidelity experience with interactive selectors.
  */
 export default function FilterModal() {
     const colors = useColors();
@@ -92,7 +91,7 @@ export default function FilterModal() {
             {/* Design handle for modal interaction */}
             <View style={[styles.modalGrabHandle, { backgroundColor: colors.border }]} />
 
-            {/* Header: Clean & Modern */}
+            {/* Header */}
             <View style={[styles.headerContainer, { borderBottomColor: colors.border }]}>
                 <TouchableOpacity
                     style={[styles.closeBtn, { backgroundColor: colors.muted + "40" }]}
@@ -212,7 +211,7 @@ export default function FilterModal() {
                         activeOpacity={0.6}
                     >
                         <View style={styles.optionLeft}>
-                            {r !== "Any Rating" && <Ionicons name="star" size={14} color="#FFB01F" style={{ marginRight: 8 }} />}
+                            {r !== "Any Rating" && <Ionicons name="star" size={14} color={colors.warning} style={{ marginRight: 8 }} />}
                             <Text style={[styles.optionLabel, { color: colors.foreground }]}>{r}</Text>
                         </View>
                         <View style={[styles.radioOutline, { borderColor: selectedRating === r ? colors.primary : colors.border }]}>

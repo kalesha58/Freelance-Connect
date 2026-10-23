@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
+    Image,
     Platform,
     ScrollView,
     StyleSheet,
@@ -19,14 +20,13 @@ import Feather from "react-native-vector-icons/Feather";
 import { useApp } from "@/context/AppContext";
 import { ThemeMode, useTheme } from "@/context/ThemeContext";
 import { useColors } from "@/hooks/useColors";
-import { BrowseHeaderIconButton, JobsBrowseChrome, JobsBrowseHeader } from "@/features/Jobs/components";
 import { apiClient } from "@/utils/apiClient";
 import { signOutFirebase } from "@/services/firebaseAuthBridge";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { Fonts } from "@/theme";
 
 /**
- * SettingsScreen provides account configuration and application preferences.
- * High-fidelity settings categories using native React components.
+ * SettingsScreen: account, plans, notifications, theme and support.
  */
 export default function SettingsScreen() {
     const colors = useColors();
@@ -122,149 +122,95 @@ export default function SettingsScreen() {
             ? Math.max(insets.top, StatusBar.currentHeight ?? 0)
             : insets.top;
 
-    const THEME_OPTIONS: { label: string; value: ThemeMode; icon: string; desc: string }[] = [
-        { label: "Light", value: "light", icon: "sun", desc: "Always light" },
-        { label: "Dark", value: "dark", icon: "moon", desc: "Always dark" },
-        { label: "System", value: "system", icon: "smartphone", desc: "Follow device" },
-    ];
+    const themeLabel = themeMode === "system" ? "System" : themeMode === "dark" ? "Dark" : "Light";
+    const openThemePicker = () => {
+        Alert.alert("Theme", undefined, [
+            { text: "Light", onPress: () => setThemeMode("light") },
+            { text: "Dark", onPress: () => setThemeMode("dark") },
+            { text: "Use device setting", onPress: () => setThemeMode("system") },
+            { text: "Cancel", style: "cancel" },
+        ]);
+    };
+    const avatarUri = user?.profilePic || user?.avatar;
+    const switchProps = { trackColor: { false: colors.border, true: colors.primary }, thumbColor: colors.white };
 
     return (
-        <View style={[styles.settingsRoot, { backgroundColor: colors.background }]}>
-            <StatusBar
-                barStyle="light-content"
-                backgroundColor={Platform.OS === "android" ? "transparent" : colors.headerBackground}
-                translucent
-            />
-            {Platform.OS === "android" && statusBarInset > 0 ? (
-                <View
-                    pointerEvents="none"
-                    style={[
-                        styles.statusBarFill,
-                        {
-                            height: statusBarInset,
-                            backgroundColor: colors.headerBackground,
-                        },
-                    ]}
-                />
-            ) : null}
+        <View style={[styles.settingsRoot, { backgroundColor: colors.card }]}>
+            <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={colors.card} />
 
-            <JobsBrowseChrome
-                header={
-                    <JobsBrowseHeader
-                        paddingTop={statusBarInset}
-                        paddingBottom={14}
-                        title="Settings"
-                        subtitle="Preferences & account"
-                        leftAction={
-                            <BrowseHeaderIconButton onPress={() => navigation.goBack()} accessibilityLabel="Go back">
-                                <Feather name="arrow-left" size={20} color="#fff" />
-                            </BrowseHeaderIconButton>
-                        }
-                    />
-                }
-            />
+            <View style={[styles.topBar, { paddingTop: statusBarInset + 4, borderBottomColor: colors.border }]}>
+                <TouchableOpacity
+                    onPress={() => navigation.goBack()}
+                    style={styles.topBarBtn}
+                    accessibilityLabel="Go back"
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                    <Feather name="chevron-left" size={28} color={colors.foreground} />
+                </TouchableOpacity>
+                <Text style={[styles.topBarTitle, { color: colors.foreground }]}>Settings</Text>
+                <View style={styles.topBarBtn} />
+            </View>
 
-            <ScrollView contentContainerStyle={[styles.settingsScrollPadding, { paddingBottom: 60 }]} showsVerticalScrollIndicator={false}>
+            <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }} showsVerticalScrollIndicator={false}>
                 {user && (
                     <TouchableOpacity
-                        style={[styles.profileBriefCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-                        activeOpacity={0.8}
+                        style={styles.profileRow}
+                        activeOpacity={0.6}
                         onPress={() => navigation.navigate("EditProfile")}
                     >
-                        <View style={[styles.bigAvatarCircle, { backgroundColor: colors.headerBackground }]}>
-                            <Text style={styles.bigAvatarLabel}>{user.name.charAt(0)}</Text>
+                        {avatarUri ? (
+                            <View style={[styles.profileAvatar, { overflow: "hidden" }]}>
+                                <ImageAvatar uri={avatarUri} />
+                            </View>
+                        ) : (
+                            <View style={[styles.profileAvatar, { backgroundColor: colors.primaryLight }]}>
+                                <Text style={[styles.profileInitial, { color: colors.primary }]}>{user.name.charAt(0).toUpperCase()}</Text>
+                            </View>
+                        )}
+                        <View style={styles.rowMainContent}>
+                            <Text style={[styles.profileName, { color: colors.foreground }]} numberOfLines={1}>{user.name}</Text>
+                            <Text style={[styles.profileEmail, { color: colors.mutedForeground }]} numberOfLines={1}>{user.email}</Text>
                         </View>
-                        <View style={{ flex: 1 }}>
-                            <Text style={[styles.briefProfileName, { color: colors.foreground }]}>{user.name}</Text>
-                            <Text style={[styles.briefProfileEmail, { color: colors.mutedForeground }]}>{user.email}</Text>
-                        </View>
-                        <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
+                        <Feather name="chevron-right" size={20} color={colors.textTertiary} />
                     </TouchableOpacity>
                 )}
 
-                <SettingSection title="APPEARANCE" colors={colors}>
-                    <View style={[styles.singleSettingRow, styles.rowWithBorder, { borderBottomColor: colors.border }]}>
-                        <View style={[styles.rowIconSurface, { backgroundColor: isDark ? colors.navyMid : colors.blueLight }]}>
-                            <Feather name={isDark ? "moon" : "sun"} size={18} color={colors.primary} />
-                        </View>
-                        <View style={styles.rowMainContent}>
-                            <Text style={[styles.rowPrimaryLabel, { color: colors.foreground }]}>{isDark ? "Dark Mode" : "Light Mode"}</Text>
-                            <Text style={[styles.rowSecondarySub, { color: colors.mutedForeground }]}>{themeMode === "system" ? "Follows system" : `Manual: ${themeMode}`}</Text>
-                        </View>
-                        <Switch
-                            value={isDark}
-                            onValueChange={val => setThemeMode(val ? "dark" : "light")}
-                            trackColor={{ false: colors.border, true: colors.primary }}
-                            thumbColor="#fff"
-                        />
-                    </View>
-                    <View style={styles.themePickerTogglesRow}>
-                        {THEME_OPTIONS.map(opt => {
-                            const isActive = themeMode === opt.value;
-                            return (
-                                <TouchableOpacity
-                                    key={opt.value}
-                                    style={[styles.individualThemeBox, { backgroundColor: isActive ? colors.primary : colors.muted, borderColor: isActive ? colors.primary : colors.border }]}
-                                    onPress={() => setThemeMode(opt.value)}
-                                    activeOpacity={0.8}
-                                >
-                                    <View style={[styles.themeBoxIconSurface, isActive ? styles.themeActiveIconBg : { backgroundColor: colors.background }]}>
-                                        <Feather name={opt.icon as any} size={16} color={isActive ? "#fff" : colors.mutedForeground} />
-                                    </View>
-                                    <Text style={[styles.themeBoxPrimaryLabel, { color: isActive ? "#fff" : colors.foreground }]}>{opt.label}</Text>
-                                    {isActive && <View style={styles.activeCheckmarkMarker}><Feather name="check" size={10} color="#fff" /></View>}
-                                </TouchableOpacity>
-                            );
-                        })}
-                    </View>
+                <SettingSection title="Your account" colors={colors}>
+                    <SettingRow icon="user" label="Edit profile" onPress={() => navigation.navigate("EditProfile")} colors={colors} />
+                    <SettingRow icon="layers" label="Profile setup" onPress={() => navigation.navigate("ProfileSetup")} colors={colors} />
+                    <SettingRow icon="shield" label="Password and security" onPress={() => navigation.navigate("Security")} colors={colors} />
+                    <SettingRow icon="star" label="Reviews" onPress={() => navigation.navigate("Ratings")} colors={colors} />
                 </SettingSection>
 
-                <SettingSection title="ACCOUNT" colors={colors}>
-                    <SettingRow
-                        icon="edit-3"
-                        label="Edit profile"
-                        sublabel="Photo, bio, skills & portfolio"
-                        onPress={() => navigation.navigate("EditProfile")}
-                        colors={colors}
-                    />
-                    <SettingRow
-                        icon="layers"
-                        label="Guided profile setup"
-                        sublabel="Step-by-step if you skipped steps"
-                        onPress={() => navigation.navigate("ProfileSetup")}
-                        colors={colors}
-                    />
-                    <SettingRow icon="user-plus" label="Refer a Friend" sublabel="Share your code" onPress={() => navigation.navigate("Referral")} colors={colors} />
-                    <SettingRow icon="zap" label="Subscription" sublabel="Monthly, Quarterly & Annual plans" onPress={() => navigation.navigate("Subscription")} colors={colors} />
-                    <SettingRow icon="credit-card" label="Payment Methods" sublabel="Manage cards & billing" onPress={() => navigation.navigate("PaymentMethods")} colors={colors} />
-                    <SettingRow icon="star" label="My Reviews" onPress={() => navigation.navigate("Ratings")} colors={colors} />
-                    <SettingRow icon="shield" label="Security" sublabel="Password & Verification" onPress={() => navigation.navigate("Security")} colors={colors} />
-                    <SettingRow
-                        icon="trash-2"
-                        label="Delete account"
-                        sublabel="Permanently remove your account and data"
-                        onPress={() => setShowDeleteAccountModal(true)}
-                        isDanger
-                        isLast
-                        colors={colors}
-                    />
+                <SettingSection title="Plans and payments" colors={colors}>
+                    <SettingRow icon="zap" label="Subscription" onPress={() => navigation.navigate("Subscription")} colors={colors} />
+                    <SettingRow icon="credit-card" label="Payment methods" onPress={() => navigation.navigate("PaymentMethods")} colors={colors} />
+                    <SettingRow icon="gift" label="Invite friends" onPress={() => navigation.navigate("Referral")} colors={colors} />
                 </SettingSection>
 
-                <SettingSection title="NOTIFICATIONS" colors={colors}>
-                    <SettingRow icon="briefcase" label="Job Alerts" rightElement={<Switch value={notifJobs} onValueChange={setNotifJobs} trackColor={{ true: colors.primary }} thumbColor="#fff" />} colors={colors} />
-                    <SettingRow icon="message-circle" label="Messages" rightElement={<Switch value={notifMessages} onValueChange={setNotifMessages} trackColor={{ true: colors.primary }} thumbColor="#fff" />} colors={colors} />
-                    <SettingRow icon="activity" label="Activity" rightElement={<Switch value={notifActivity} onValueChange={setNotifActivity} trackColor={{ true: colors.primary }} thumbColor="#fff" />} isLast colors={colors} />
+                <SettingSection title="Notifications" colors={colors}>
+                    <SettingRow icon="briefcase" label="Job alerts" rightElement={<Switch value={notifJobs} onValueChange={setNotifJobs} {...switchProps} />} colors={colors} />
+                    <SettingRow icon="message-circle" label="Messages" rightElement={<Switch value={notifMessages} onValueChange={setNotifMessages} {...switchProps} />} colors={colors} />
+                    <SettingRow icon="heart" label="Likes, comments and follows" rightElement={<Switch value={notifActivity} onValueChange={setNotifActivity} {...switchProps} />} colors={colors} />
                 </SettingSection>
 
-                <SettingSection title="LEGAL & SUPPORT" colors={colors}>
-                    <SettingRow icon="life-buoy" label="Help & Support" onPress={() => navigation.navigate("Help")} colors={colors} />
-
-                    <SettingRow icon="flag" label="Report an Issue" onPress={() => navigation.navigate("Report")} colors={colors} />
-                    <SettingRow icon="file-text" label="Terms of Service" onPress={() => navigation.navigate("Terms")} isLast colors={colors} />
+                <SettingSection title="App" colors={colors}>
+                    <SettingRow icon={isDark ? "moon" : "sun"} label="Theme" value={themeLabel} onPress={openThemePicker} colors={colors} />
                 </SettingSection>
 
-                <SettingSection title="ACTIONS" colors={colors}>
-                    <SettingRow icon="log-out" label="Sign Out" isDanger onPress={() => setShowLogoutModal(true)} isLast colors={colors} />
+                <SettingSection title="Help and legal" colors={colors}>
+                    <SettingRow icon="help-circle" label="Help" onPress={() => navigation.navigate("Help")} colors={colors} />
+                    <SettingRow icon="flag" label="Report a problem" onPress={() => navigation.navigate("Report")} colors={colors} />
+                    <SettingRow icon="file-text" label="Terms of service" onPress={() => navigation.navigate("Terms")} colors={colors} />
+                </SettingSection>
+
+                <SettingSection title="Login" colors={colors} last>
+                    <TouchableOpacity style={styles.textActionRow} onPress={() => setShowLogoutModal(true)} activeOpacity={0.6}>
+                        <Text style={[styles.textActionLabel, { color: colors.primary }]}>Log out</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.textActionRow} onPress={() => setShowDeleteAccountModal(true)} activeOpacity={0.6}>
+                        <Text style={[styles.textActionLabel, { color: colors.destructive }]}>Delete account</Text>
+                    </TouchableOpacity>
                 </SettingSection>
             </ScrollView>
 
@@ -368,32 +314,30 @@ export default function SettingsScreen() {
     );
 }
 
-const SettingSection = ({ title, children, colors }: { title: string; children: React.ReactNode; colors: any }) => (
-    <View style={styles.settingsSectionWrapper}>
-        <Text style={[styles.sectionHeadingLabel, { color: colors.mutedForeground }]}>{title}</Text>
-        <View style={[styles.sectionContentCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            {children}
-        </View>
+const ImageAvatar = ({ uri }: { uri: string }) => (
+    <Image source={{ uri }} style={StyleSheet.absoluteFillObject} />
+);
+
+const SettingSection = ({ title, children, colors, last }: { title: string; children: React.ReactNode; colors: any; last?: boolean }) => (
+    <View style={[styles.section, !last && { borderBottomColor: colors.muted, borderBottomWidth: 8 }]}>
+        <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>{title}</Text>
+        {children}
     </View>
 );
 
 const SettingRow = ({
-    icon, label, sublabel, onPress, rightElement, isDanger, isLast, colors,
-}: { icon: string; label: string; sublabel?: string; onPress?: () => void; rightElement?: React.ReactNode; isDanger?: boolean; isLast?: boolean; colors: any }) => (
+    icon, label, value, onPress, rightElement, colors,
+}: { icon: string; label: string; value?: string; onPress?: () => void; rightElement?: React.ReactNode; colors: any }) => (
     <TouchableOpacity
-        style={[styles.singleSettingRow, !isLast && styles.rowWithBorder, !isLast && { borderBottomColor: colors.border }]}
+        style={styles.row}
         onPress={onPress}
-        disabled={!onPress && !rightElement}
-        activeOpacity={0.7}
+        disabled={!onPress}
+        activeOpacity={0.6}
     >
-        <View style={[styles.rowIconSurface, { backgroundColor: isDanger ? colors.destructive + "15" : colors.muted }]}>
-            <Feather name={icon as any} size={18} color={isDanger ? colors.destructive : colors.foreground} />
-        </View>
-        <View style={styles.rowMainContent}>
-            <Text style={[styles.rowPrimaryLabel, { color: isDanger ? colors.destructive : colors.foreground }]}>{label}</Text>
-            {sublabel && <Text style={[styles.rowSecondarySub, { color: colors.mutedForeground }]}>{sublabel}</Text>}
-        </View>
-        {rightElement ?? (onPress && <Feather name="chevron-right" size={18} color={colors.mutedForeground} />)}
+        <Feather name={icon as any} size={22} color={colors.foreground} />
+        <Text style={[styles.rowLabel, { color: colors.foreground }]} numberOfLines={1}>{label}</Text>
+        {value ? <Text style={[styles.rowValue, { color: colors.mutedForeground }]}>{value}</Text> : null}
+        {rightElement ?? (onPress ? <Feather name="chevron-right" size={20} color={colors.textTertiary} /> : null)}
     </TouchableOpacity>
 );
 
@@ -406,28 +350,32 @@ const styles = StyleSheet.create({
         right: 0,
         zIndex: 10,
     },
-    settingsScrollPadding: { padding: 16 },
-    profileBriefCard: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16, borderRadius: 16, borderWidth: 1, marginBottom: 20 },
-    bigAvatarCircle: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
-    bigAvatarLabel: { color: "#fff", fontSize: 20, fontWeight: '700' },
-    briefProfileName: { fontSize: 15, fontWeight: '700' },
-    briefProfileEmail: { fontSize: 12, fontWeight: '400' },
-    settingsSectionWrapper: { marginBottom: 20 },
-    sectionHeadingLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8, marginBottom: 8, paddingLeft: 4 },
-    sectionContentCard: { borderRadius: 16, borderWidth: 1, overflow: "hidden" },
-    singleSettingRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
-    rowIconSurface: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-    rowPrimaryLabel: { fontSize: 14, fontWeight: '600' },
-    rowSecondarySub: { fontSize: 11, fontWeight: '400', marginTop: 1 },
-    themePickerTogglesRow: { flexDirection: "row", gap: 8, padding: 12 },
-    individualThemeBox: { flex: 1, borderRadius: 14, padding: 12, borderWidth: 1.5, alignItems: "center", gap: 6, position: "relative" },
-    themeBoxIconSurface: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-    themeBoxPrimaryLabel: { fontSize: 12, fontWeight: '700' },
-    activeCheckmarkMarker: { position: "absolute", top: 6, right: 6, width: 16, height: 16, borderRadius: 8, backgroundColor: "rgba(255,255,255,0.3)", alignItems: "center", justifyContent: "center" },
+    topBar: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        paddingHorizontal: 8,
+        paddingBottom: 10,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+    },
+    topBarBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+    topBarTitle: { fontSize: 17, fontWeight: "700" },
+    profileRow: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, paddingVertical: 16 },
+    profileAvatar: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
+    profileInitial: { fontSize: 22, fontWeight: "700" },
+    profileName: { fontSize: 17, fontWeight: "700" },
+    profileEmail: { fontSize: 13, marginTop: 2 },
+    section: { paddingTop: 14, paddingBottom: 6 },
+    sectionTitle: { fontSize: 13, fontWeight: "600", paddingHorizontal: 16, marginBottom: 4 },
+    row: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, minHeight: 52 },
+    rowLabel: { flex: 1, fontSize: 16 },
+    rowValue: { fontSize: 15 },
+    textActionRow: { paddingHorizontal: 16, paddingVertical: 14 },
+    textActionLabel: { fontSize: 16, fontWeight: "600" },
     modalBackdropOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center", zIndex: 100 },
     confirmationDialogBox: { width: "85%", borderRadius: 24, padding: 24, borderWidth: 1, alignItems: "center", gap: 12 },
     dangerIconSurface: { width: 64, height: 64, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-    dialogTitleHeading: { fontSize: 20, fontWeight: '700' },
+    dialogTitleHeading: { fontSize: 20, fontFamily: Fonts.heading},
     dialogContextCopy: { fontSize: 13, fontWeight: '400', textAlign: "center", lineHeight: 19 },
     deleteAccountDialog: { width: "92%", maxWidth: 400 },
     deletePasswordLabel: { fontSize: 13, fontWeight: "600", alignSelf: "stretch", marginTop: 4 },
@@ -447,7 +395,5 @@ const styles = StyleSheet.create({
     dismissActionLabel: { fontSize: 15, fontWeight: '600' },
     primaryLogoutActionBtn: { flex: 1, borderRadius: 14, paddingVertical: 13, alignItems: "center" },
     primaryLogoutActionLabel: { color: "#fff", fontSize: 15, fontWeight: '700' },
-    rowWithBorder: { borderBottomWidth: 1 },
     rowMainContent: { flex: 1 },
-    themeActiveIconBg: { backgroundColor: "rgba(255,255,255,0.2)" },
 });

@@ -139,6 +139,8 @@ router.post('/reports', protect, async (req, res) => {
             user: 'User',
             post: 'Post',
             job: 'Job',
+            comment: 'Comment',
+            status: 'Status',
         };
         const mappedType = targetTypeMap[normalizedTargetType];
         if (!mappedType) {

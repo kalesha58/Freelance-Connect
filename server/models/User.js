@@ -65,8 +65,13 @@ const userSchema = new mongoose.Schema({
         link: { type: String, default: '' }
     }],
     /** Reviews left by hiring partners / clients — shown on public freelancer profile */
+    // Reviews this user received (from clients for freelancers, from freelancers for hiring users).
+    // Name kept for compatibility with existing data and admin tools.
     freelancerReviews: [{
         clientName: { type: String, required: true },
+        reviewerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        applicationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Application' },
+        jobTitle: { type: String, default: '' },
         rating: { type: Number, min: 1, max: 5, required: true },
         comment: { type: String, default: '' },
         createdAt: { type: Date, default: Date.now }

@@ -15,6 +15,7 @@ import {
     RefreshControl,
     Linking,
     ImageBackground,
+    Share,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
@@ -26,6 +27,8 @@ const MCI = MaterialCommunityIcons;
 import { IPost, PostCard } from "@/components/PostCard/PostCard";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useColors } from "@/hooks/useColors";
+import { COLORS_LIGHT, ColorsType } from "@/theme/colors";
+import { Fonts } from "@/theme";
 import { PostCardSkeleton } from "@/components/SkeletonLoader";
 import CustomActionSheet from "@/components/CustomActionSheet";
 import { useApp } from "@/context/AppContext";
@@ -44,7 +47,7 @@ const SOCIAL_PLATFORM_META: Record<string, { icon: string; iconSet: 'feather' | 
     linkedin: { icon: 'logo-linkedin', iconSet: 'ionicons', color: '#0A66C2', label: 'LinkedIn' },
     twitter: { icon: 'logo-twitter', iconSet: 'ionicons', color: '#1DA1F2', label: 'Twitter' },
     instagram: { icon: 'logo-instagram', iconSet: 'ionicons', color: '#E4405F', label: 'Instagram' },
-    website: { icon: 'globe', iconSet: 'feather', color: '#6366F1', label: 'Website' },
+    website: { icon: 'globe', iconSet: 'feather', color: COLORS_LIGHT.primary, label: 'Website' },
     youtube: { icon: 'logo-youtube', iconSet: 'ionicons', color: '#FF0000', label: 'YouTube' },
     dribbble: { icon: 'dribbble', iconSet: 'feather', color: '#EA4C89', label: 'Dribbble' },
     behance: { icon: 'color-palette-outline', iconSet: 'ionicons', color: '#1769FF', label: 'Behance' },
@@ -84,22 +87,22 @@ interface Achievement {
     color: string;
 }
 
-function getAchievements(user: any, postCount: number): Achievement[] {
+function getAchievements(user: any, postCount: number, colors: ColorsType): Achievement[] {
     const achievements: Achievement[] = [];
     if (user?.isProfileComplete) {
-        achievements.push({ id: 'profile', icon: 'checkmark-circle', iconSet: 'ionicons', label: 'Profile Complete', color: '#10B981' });
+        achievements.push({ id: 'profile', icon: 'checkmark-circle', iconSet: 'ionicons', label: 'Profile Complete', color: colors.success });
     }
     if (user?.isVerified) {
-        achievements.push({ id: 'verified', icon: 'shield-checkmark', iconSet: 'ionicons', label: 'Verified', color: '#3B82F6' });
+        achievements.push({ id: 'verified', icon: 'shield-checkmark', iconSet: 'ionicons', label: 'Verified', color: colors.primary });
     }
     if (postCount > 0) {
-        achievements.push({ id: 'first_post', icon: 'create-outline', iconSet: 'ionicons', label: 'First Post', color: '#F59E0B' });
+        achievements.push({ id: 'first_post', icon: 'create-outline', iconSet: 'ionicons', label: 'First Post', color: colors.warning });
     }
     if ((user?.projectsCompleted || 0) >= 5) {
-        achievements.push({ id: 'projects5', icon: 'trophy', iconSet: 'ionicons', label: '5+ Projects', color: '#8B5CF6' });
+        achievements.push({ id: 'projects5', icon: 'trophy', iconSet: 'ionicons', label: '5+ Projects', color: colors.purpleAccent });
     }
     if ((user?.followers || 0) >= 10) {
-        achievements.push({ id: 'followers10', icon: 'people', iconSet: 'ionicons', label: '10+ Followers', color: '#EC4899' });
+        achievements.push({ id: 'followers10', icon: 'people', iconSet: 'ionicons', label: '10+ Followers', color: colors.primary });
     }
     return achievements;
 }
@@ -107,7 +110,6 @@ function getAchievements(user: any, postCount: number): Achievement[] {
 
 /**
  * ProfileScreen manages the user's professional profile, skills, and portfolio.
- * Redesigned to match Reddit-style reference with cover photo, tabs, social links, and achievements.
  */
 type ProfileRouteProp = RouteProp<{ Profile: { id?: string } }, 'Profile'>;
 
@@ -127,6 +129,7 @@ export default function ProfileScreen() {
     const [isCoverSheetVisible, setIsCoverSheetVisible] = useState(false);
     const [listRefreshing, setListRefreshing] = useState(false);
     const [activeTab, setActiveTab] = useState<'posts' | 'about'>('posts');
+    const [bioExpanded, setBioExpanded] = useState(false);
 
     // If viewing own profile, use currentUser, else use targetUser
     const isOwnProfile = !targetUserId || targetUserId === currentUser?._id;
@@ -169,14 +172,14 @@ export default function ProfileScreen() {
             id: post._id,
             userName: user?.name || "User",
             userRole: user?.role || "freelancer",
-            userAvatar: user?.avatar,
-            caption: post.caption || post.label || "Check out my latest work!",
+            userAvatar: user?.avatar || user?.profilePic,
+            caption: post.caption || post.label || "",
             postImage: post.imageUrl || post.image,
             likes: post.likes || 0,
             comments: post.comments || 0,
             isLiked: false,
             createdAt: post.createdAt || "Recently",
-            tags: post.tags || ["Work", "Design", "Freelance"]
+            tags: post.tags || []
         };
         setSelectedPost(fullPost);
         setIsSheetVisible(true);
@@ -271,7 +274,7 @@ export default function ProfileScreen() {
     const userPosts = user ? allPosts.filter(p => p.userId === user._id) : [];
 
     // Achievements
-    const achievements = useMemo(() => getAchievements(user, userPosts.length), [user, userPosts.length]);
+    const achievements = useMemo(() => getAchievements(user, userPosts.length, colors), [user, userPosts.length, colors]);
 
     const handlePostLongPress = (postId: string) => {
         // Mocking the delete/hide functionality
@@ -281,6 +284,31 @@ export default function ProfileScreen() {
 
         // Simple filter to simulate deletion (stubbed for now as we use context)
         console.log(`Deleting ${postId}`);
+    };
+
+    const profileStrength = useMemo(() => {
+        const checks: [boolean, string][] = [
+            [!!(user?.avatar || user?.profilePic), "A photo"],
+            [!!user?.tagline, "A headline"],
+            [!!user?.bio, "An about section"],
+            [!!user?.location, "A location"],
+            [!!user?.coverPhoto, "A cover photo"],
+            ...(user?.role === "freelancer"
+                ? ([[!!(user?.skills && user.skills.length > 0), "Skills"], [!!(user?.socialLinks && user.socialLinks.length > 0), "A portfolio link"]] as [boolean, string][])
+                : []),
+        ];
+        const done = checks.filter(([ok]) => ok).length;
+        return {
+            percent: Math.round((done / checks.length) * 100),
+            missing: checks.filter(([ok]) => !ok).map(([, label]) => label),
+        };
+    }, [user]);
+
+    const handleShareProfile = () => {
+        if (!user) return;
+        Share.share({
+            message: `${user.name}${user.tagline ? ` – ${user.tagline}` : ""} on Kaam Hub Connect`,
+        }).catch(() => undefined);
     };
 
     const statusBarInset =
@@ -318,6 +346,32 @@ export default function ProfileScreen() {
 
     return (
         <View style={[styles.mainContainer, { backgroundColor: colors.background }]}>
+            <StatusBar barStyle={colors.background === "#F5F7FA" ? "dark-content" : "light-content"} backgroundColor={colors.card} />
+            <View style={[styles.liTopBar, { paddingTop: statusBarInset + 4, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+                {navigation.canGoBack() ? (
+                    <TouchableOpacity
+                        style={styles.liTopBarBtn}
+                        onPress={() => navigation.goBack()}
+                        accessibilityLabel="Go back"
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                        <Feather name="chevron-left" size={28} color={colors.foreground} />
+                    </TouchableOpacity>
+                ) : (
+                    <View style={styles.liTopBarBtn} />
+                )}
+                <Text style={[styles.liTopBarTitle, { color: colors.foreground }]} numberOfLines={1}>
+                    {user.name}
+                </Text>
+                <TouchableOpacity
+                    style={styles.liTopBarBtn}
+                    onPress={handleShareProfile}
+                    accessibilityLabel="Share profile"
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                    <Feather name="share" size={20} color={colors.foreground} />
+                </TouchableOpacity>
+            </View>
             <ScrollView
                 style={styles.mainView}
                 contentContainerStyle={[
@@ -331,251 +385,242 @@ export default function ProfileScreen() {
                     ) : undefined
                 }
             >
-                {/* ===== COVER PHOTO BANNER ===== */}
-                <View style={styles.coverSection}>
-                    {navigation.canGoBack() && (
+                {/* ===== COVER ===== */}
+                <View style={styles.liCoverWrap}>
+                    {user.coverPhoto ? (
+                        <Image source={{ uri: user.coverPhoto }} style={styles.liCover} resizeMode="cover" />
+                    ) : (
+                        <View style={[styles.liCover, { backgroundColor: colors.primaryLight }]} />
+                    )}
+                    {isOwnProfile && (
                         <TouchableOpacity
-                            style={[
-                                styles.floatingBackBtn,
-                                { top: insets.top > 0 ? insets.top + 8 : 12 }
-                            ]}
-                            onPress={() => navigation.goBack()}
-                            accessibilityLabel="Go back"
+                            style={[styles.liCoverBtn, styles.liCoverBtnBottomRight, { backgroundColor: colors.card }]}
+                            onPress={handleUpdateCover}
+                            disabled={isCoverUploading}
+                            accessibilityLabel="Change cover photo"
                         >
-                            <Feather name="arrow-left" size={20} color="#fff" />
+                            {isCoverUploading ? (
+                                <ActivityIndicator size="small" color={colors.primary} />
+                            ) : (
+                                <Feather name="camera" size={16} color={colors.primary} />
+                            )}
                         </TouchableOpacity>
                     )}
+                </View>
 
-                    {user.coverPhoto ? (
-                        <ImageBackground
-                            source={{ uri: user.coverPhoto }}
-                            style={styles.coverImage}
-                            resizeMode="cover"
+                {/* ===== INTRO CARD ===== */}
+                <View style={[styles.liIntro, { backgroundColor: colors.card }]}>
+                    <View style={styles.liAvatarRow}>
+                        <TouchableOpacity
+                            activeOpacity={isOwnProfile ? 0.8 : 1}
+                            onPress={isOwnProfile ? handleUpdateAvatar : undefined}
+                            disabled={isUploading}
+                            style={[styles.liAvatarRing, { backgroundColor: colors.card }]}
+                            accessibilityLabel={isOwnProfile ? "Change profile photo" : undefined}
                         >
-                            <View style={styles.coverGradientOverlay} />
-                            {isOwnProfile && (
-                                <TouchableOpacity
-                                    style={[styles.coverEditBtn, { top: insets.top > 0 ? insets.top + 8 : 12 }]}
-                                    onPress={handleUpdateCover}
-                                    disabled={isCoverUploading}
-                                >
-                                    {isCoverUploading ? (
-                                        <ActivityIndicator size="small" color="#fff" />
-                                    ) : (
-                                        <Feather name="camera" size={16} color="#fff" />
-                                    )}
-                                </TouchableOpacity>
-                            )}
-                        </ImageBackground>
-                    ) : (
-                        <View style={[styles.coverPlaceholder, { backgroundColor: roleAccentColor + '25' }]}>
-                            <View style={[styles.coverPlaceholderGradient, { backgroundColor: roleAccentColor + '10' }]} />
-                            {isOwnProfile && (
-                                <TouchableOpacity
-                                    style={[styles.coverEditBtn, { backgroundColor: 'rgba(0,0,0,0.4)', top: insets.top > 0 ? insets.top + 8 : 12 }]}
-                                    onPress={handleUpdateCover}
-                                    disabled={isCoverUploading}
-                                >
-                                    {isCoverUploading ? (
-                                        <ActivityIndicator size="small" color="#fff" />
-                                    ) : (
-                                        <>
-                                            <Feather name="camera" size={16} color="#fff" />
-                                        </>
-                                    )}
-                                </TouchableOpacity>
-                            )}
-                            {!isOwnProfile && (
-                                <View style={styles.coverPlaceholderContent}>
-                                    <Feather name="image" size={32} color={roleAccentColor + '40'} />
-                                </View>
-                            )}
-                        </View>
-                    )}
-
-                    {/* Avatar overlapping cover photo */}
-                    <View style={styles.avatarOverlapWrapper}>
-                        <View style={[styles.avatarBorder, { borderColor: colors.card, backgroundColor: colors.card }]}>
                             {isUploading ? (
-                                <View style={[styles.mainAvatarImg, { backgroundColor: colors.muted + "20", alignItems: 'center', justifyContent: 'center' }]}>
+                                <View style={[styles.liAvatar, styles.liCenter, { backgroundColor: colors.muted }]}>
                                     <ActivityIndicator color={colors.primary} />
                                 </View>
                             ) : user.avatar || user.profilePic ? (
-                                <Image source={{ uri: user.avatar || user.profilePic }} style={styles.mainAvatarImg} />
+                                <Image source={{ uri: user.avatar || user.profilePic }} style={styles.liAvatar} />
                             ) : (
-                                <View style={[styles.avatarFallback, { backgroundColor: roleAccentColor }]}>
-                                    <Text style={styles.avatarInitialText}>{user.name.charAt(0)}</Text>
+                                <View style={[styles.liAvatar, styles.liCenter, { backgroundColor: colors.primaryLight }]}>
+                                    <Text style={[styles.liAvatarInitial, { color: colors.primary }]}>{user.name.charAt(0).toUpperCase()}</Text>
                                 </View>
                             )}
-                        </View>
-                        {isOwnProfile && (
-                            <TouchableOpacity 
-                                style={[styles.editAvatarBadge, { backgroundColor: colors.headerBackground }]}
-                                onPress={handleUpdateAvatar}
-                                disabled={isUploading}
+                            {isOwnProfile && !isUploading ? (
+                                <View style={[styles.liAvatarPlus, { backgroundColor: colors.primary, borderColor: colors.card }]}>
+                                    <Feather name="plus" size={14} color={colors.onButtonPrimary} />
+                                </View>
+                            ) : null}
+                        </TouchableOpacity>
+                        <View style={styles.flexFill} />
+                        {isOwnProfile ? (
+                            <TouchableOpacity
+                                style={styles.liPencil}
+                                onPress={() => navigation.navigate("EditProfile")}
+                                accessibilityLabel="Edit intro"
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                             >
-                                {isUploading ? (
-                                    <ActivityIndicator size="small" color="#fff" />
-                                ) : (
-                                    <Feather name="camera" size={12} color="#fff" />
-                                )}
+                                <Feather name="edit-2" size={20} color={colors.mutedForeground} />
                             </TouchableOpacity>
-                        )}
-                    </View>
-                </View>
-
-                {/* ===== IDENTITY CARD (below cover) ===== */}
-                <View style={[styles.identityCard, { backgroundColor: colors.card, borderBottomColor: colors.border, borderBottomWidth: 1 }]}>
-                    {/* Name + Verified + Edit */}
-                    <View style={styles.profileNameRow}>
-                        <Text style={[styles.profileNameBold, { color: colors.foreground }]}>{user.name}</Text>
-                        <VerifiedBadge isVerified={user.isVerified} size={18} style={styles.verifiedBadge} />
-                        {isOwnProfile && (
-                            <TouchableOpacity style={styles.editTextBtn} onPress={() => navigation.navigate("EditProfile")}>
-                                <Text style={[styles.editTextBtnLabel, { color: colors.mutedForeground }]}>Edit</Text>
-                            </TouchableOpacity>
-                        )}
-                    </View>
-
-                    {/* Username/handle */}
-                    {user.username ? (
-                        <Text style={[styles.usernameText, { color: colors.mutedForeground }]}>@{user.username}</Text>
-                    ) : null}
-
-                    {/* Follower count link */}
-                    <TouchableOpacity 
-                        style={styles.followersLink}
-                        onPress={() => navigation.navigate("FollowList", { mode: "followers" })}
-                    >
-                        <Text style={[styles.followersLinkText, { color: colors.mutedForeground }]}>
-                            {formatNumber(user.followers || 0)} Followers
-                        </Text>
-                        <Feather name="chevron-right" size={14} color={colors.mutedForeground} />
-                    </TouchableOpacity>
-
-                    {/* Tagline */}
-                    {user.tagline ? (
-                        <Text style={[styles.taglineText, { color: colors.primary }]}>{user.tagline}</Text>
-                    ) : null}
-
-                    {/* Role + Location */}
-                    <View style={styles.roleBadgeCompact}>
-                        <View style={[styles.roleDot, { backgroundColor: roleAccentColor }]} />
-                        <Text style={[styles.roleTextCompact, { color: roleAccentColor }]}>{roleName}</Text>
-                        {user.location ? (
-                            <Text style={[styles.locationText, { color: colors.mutedForeground }]}> • {user.location}</Text>
                         ) : null}
                     </View>
 
-                    {/* Company info for hiring role */}
-                    {user.role === 'hiring' || user.role === 'requester' ? (
-                        <View style={styles.companyInfoRow}>
-                            <Feather name="briefcase" size={14} color={colors.mutedForeground} />
-                            <Text style={[styles.companyText, { color: colors.foreground }]}>
-                                {user.companyName || "Independent Hirer"} {user.industry ? `• ${user.industry}` : ""}
-                            </Text>
-                        </View>
+                    <View style={styles.liNameRow}>
+                        <Text style={[styles.liName, { color: colors.foreground }]}>{user.name}</Text>
+                        <VerifiedBadge isVerified={user.isVerified} size={18} style={styles.verifiedBadge} />
+                    </View>
+                    {user.username ? (
+                        <Text style={[styles.liHandle, { color: colors.mutedForeground }]}>@{user.username}</Text>
                     ) : null}
 
-                    {/* Bio */}
-                    <Text style={[styles.bioBodyText, { color: colors.foreground }]} numberOfLines={3} ellipsizeMode="tail">
-                        {user.bio || (isOwnProfile 
-                            ? "You haven't added a bio yet. Tell the world about your skills!" 
-                            : "This user hasn't added a bio yet.")}
+                    {user.tagline ? (
+                        <Text style={[styles.liHeadline, { color: colors.foreground }]}>{user.tagline}</Text>
+                    ) : isOwnProfile ? (
+                        <TouchableOpacity onPress={() => navigation.navigate("EditProfile")}>
+                            <Text style={[styles.liHeadline, { color: colors.primary }]}>Add a headline</Text>
+                        </TouchableOpacity>
+                    ) : null}
+
+                    {isHiringRole && (user.companyName || user.industry) ? (
+                        <Text style={[styles.liMeta, { color: colors.foreground }]}>
+                            {[user.companyName, user.industry].filter(Boolean).join(" · ")}
+                        </Text>
+                    ) : null}
+
+                    <Text style={[styles.liMeta, { color: colors.mutedForeground }]}>
+                        {[roleName, user.location, `Joined ${getAccountAge(user.createdAt)} ago`.replace("Joined New ago", "New member").replace("Joined Today ago", "Joined today")].filter(Boolean).join(" · ")}
                     </Text>
 
-                    {/* Social Links Row */}
-                    {(user.socialLinks && user.socialLinks.length > 0) || isOwnProfile ? (
-                        <View style={styles.socialLinksSection}>
-                            {user.socialLinks && user.socialLinks.length > 0 ? (
-                                <View style={styles.socialLinksRow}>
-                                    {user.socialLinks.map((link: { platform: string; url: string }, idx: number) => (
-                                        <TouchableOpacity
-                                            key={`social-${idx}`}
-                                            style={[styles.socialLinkIcon, { backgroundColor: colors.muted + '15' }]}
-                                            onPress={() => handleOpenSocialLink(link.url)}
-                                        >
-                                            <SocialIcon platform={link.platform} size={18} />
-                                        </TouchableOpacity>
-                                    ))}
-                                    {isOwnProfile && user.socialLinks.length < 5 && (
-                                        <TouchableOpacity
-                                            style={[styles.addSocialBtn, { borderColor: colors.border }]}
-                                            onPress={() => navigation.navigate("EditProfile")}
-                                        >
-                                            <Feather name="plus" size={14} color={colors.mutedForeground} />
-                                        </TouchableOpacity>
-                                    )}
-                                </View>
-                            ) : isOwnProfile ? (
-                                <TouchableOpacity
-                                    style={styles.addSocialLinkRow}
-                                    onPress={() => navigation.navigate("EditProfile")}
-                                >
-                                    <Feather name="link" size={14} color={colors.primary} />
-                                    <Text style={[styles.addSocialLinkText, { color: colors.primary }]}>Add Social Link</Text>
-                                    <Feather name="chevron-right" size={14} color={colors.primary} />
-                                </TouchableOpacity>
-                            ) : null}
-                        </View>
-                    ) : null}
+                    <TouchableOpacity
+                        style={styles.liFollowersLine}
+                        onPress={() => navigation.navigate("FollowList", { mode: "followers" })}
+                    >
+                        <Text style={[styles.liFollowersText, { color: colors.primary }]}>
+                            {formatNumber(user.followers || 0)} {(user.followers || 0) === 1 ? "follower" : "followers"}
+                        </Text>
+                        {user.role === "freelancer" ? (
+                            <Text style={[styles.liFollowersText, { color: colors.mutedForeground }]}>
+                                {"  ·  "}{formatNumber(user.projectsCompleted || 0)} completed
+                            </Text>
+                        ) : null}
+                    </TouchableOpacity>
 
-                    {/* Achievements Row */}
-                    {achievements.length > 0 && (
-                        <View style={styles.achievementsSection}>
-                            <View style={styles.achievementsRow}>
-                                {achievements.slice(0, 4).map((ach) => (
-                                    <View key={ach.id} style={[styles.achievementBadge, { backgroundColor: ach.color + '15' }]}>
-                                        <Ionicons name={ach.icon as any} size={14} color={ach.color} />
-                                    </View>
-                                ))}
-                                <Text style={[styles.achievementsCountText, { color: colors.mutedForeground }]}>
-                                    {achievements.length} {achievements.length === 1 ? 'achievement' : 'achievements'}
-                                </Text>
-                                <Feather name="chevron-right" size={14} color={colors.mutedForeground} />
-                            </View>
-                        </View>
-                    )}
-
-                    {/* Stats Row */}
-                    <View style={styles.statsRow}>
-                        {[
-                            { label: "Followers", value: formatNumber(user.followers || 0) },
-                            { label: "Completed", value: formatNumber(user.projectsCompleted || 0) },
-                            { label: "Account Age", value: getAccountAge(user.createdAt) },
-                            { label: "Earnings", value: formatCurrency(user.earnings || 0) },
-                        ].map((stat) => (
-                            <View key={stat.label} style={styles.statItem}>
-                                <Text style={[styles.statValueCompact, { color: colors.foreground }]}>{stat.value}</Text>
-                                <Text style={[styles.statLabelCompact, { color: colors.mutedForeground }]}>{stat.label}</Text>
-                            </View>
-                        ))}
-                    </View>
-
-                    {/* Action Buttons */}
-                    <View style={styles.profileActionRow}>
+                    {/* Actions */}
+                    <View style={styles.liActions}>
                         {isOwnProfile ? (
                             <>
-                                <TouchableOpacity style={[styles.primaryActionBtn, { backgroundColor: colors.buttonPrimary }]} onPress={() => navigation.navigate("EditProfile")}>
-                                    <Text style={[styles.primaryActionBtnText, { color: colors.onButtonPrimary }]}>Edit Profile</Text>
+                                <TouchableOpacity
+                                    style={[styles.liBtn, { backgroundColor: colors.buttonPrimary, borderColor: colors.buttonPrimary }]}
+                                    onPress={() => navigation.navigate("EditProfile")}
+                                >
+                                    <Text style={[styles.liBtnText, { color: colors.onButtonPrimary }]}>Edit profile</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    style={[styles.liBtn, { borderColor: colors.primary }]}
+                                    onPress={handleShareProfile}
+                                >
+                                    <Text style={[styles.liBtnText, { color: colors.primary }]}>Share profile</Text>
                                 </TouchableOpacity>
                             </>
                         ) : (
                             <>
                                 <TouchableOpacity
-                                    style={[styles.primaryActionBtn, { backgroundColor: colors.buttonPrimary }]}
-                                    onPress={() => navigation.navigate("Messages")}
+                                    style={[styles.liBtn, { backgroundColor: colors.buttonPrimary, borderColor: colors.buttonPrimary }]}
+                                    onPress={() =>
+                                        navigation.navigate("Chat", {
+                                            participantId: user._id,
+                                            participantName: user.name,
+                                            participantAvatar: user.avatar || user.profilePic,
+                                        })
+                                    }
                                 >
-                                    <Text style={[styles.primaryActionBtnText, { color: colors.onButtonPrimary }]}>Message</Text>
+                                    <Feather name="send" size={15} color={colors.onButtonPrimary} />
+                                    <Text style={[styles.liBtnText, { color: colors.onButtonPrimary }]}>Message</Text>
                                 </TouchableOpacity>
-
-                                <TouchableOpacity style={[styles.secondaryActionBtn, { backgroundColor: colors.muted + "15", borderColor: colors.border }]}>
-                                    <Text style={[styles.secondaryActionBtnText, { color: colors.foreground }]}>Hire Now</Text>
+                                <TouchableOpacity style={[styles.liBtn, { borderColor: colors.primary }]} onPress={handleShareProfile}>
+                                    <Text style={[styles.liBtnText, { color: colors.primary }]}>Share</Text>
                                 </TouchableOpacity>
                             </>
                         )}
                     </View>
                 </View>
+
+                {/* ===== PROFILE STRENGTH (own profile, until complete) ===== */}
+                {isOwnProfile && profileStrength.missing.length > 0 ? (
+                    <View style={[styles.liCard, { backgroundColor: colors.card }]}>
+                        <View style={styles.liCardHeadRow}>
+                            <Text style={[styles.liCardTitle, { color: colors.foreground }]}>Profile strength</Text>
+                            <Text style={[styles.liStrengthPct, { color: colors.primary }]}>{profileStrength.percent}%</Text>
+                        </View>
+                        <View style={[styles.liBarTrack, { backgroundColor: colors.muted }]}>
+                            <View style={[styles.liBarFill, { width: `${profileStrength.percent}%`, backgroundColor: colors.primary }]} />
+                        </View>
+                        <Text style={[styles.liCardBody, { color: colors.mutedForeground }]}>
+                            Profiles with {profileStrength.missing.slice(0, 2).join(" and ").toLowerCase()} get noticed more by clients.
+                        </Text>
+                        <TouchableOpacity
+                            style={[styles.liBtnSmall, { borderColor: colors.border }]}
+                            onPress={() => navigation.navigate("EditProfile")}
+                        >
+                            <Feather name="plus" size={14} color={colors.foreground} />
+                            <Text style={[styles.liBtnSmallText, { color: colors.foreground }]}>Add {profileStrength.missing[0].toLowerCase()}</Text>
+                        </TouchableOpacity>
+                    </View>
+                ) : null}
+
+                {/* ===== AT A GLANCE ===== */}
+                {user.role === "freelancer" ? (
+                    <View style={[styles.liCard, { backgroundColor: colors.card }]}>
+                        <Text style={[styles.liCardTitle, { color: colors.foreground }]}>At a glance</Text>
+                        <View style={styles.liGlanceRow}>
+                            {[
+                                { icon: "check-circle", value: formatNumber(user.projectsCompleted || 0), label: "Projects done" },
+                                { icon: "image", value: formatNumber(userPosts.length), label: "Posts" },
+                                ...(isOwnProfile
+                                    ? [{ icon: "trending-up", value: formatCurrency(user.earnings || 0), label: "Earned" }]
+                                    : [{ icon: "award", value: String(achievements.length), label: "Badges" }]),
+                            ].map((stat) => (
+                                <View key={stat.label} style={[styles.liGlanceCell, { backgroundColor: colors.muted }]}>
+                                    <Feather name={stat.icon as any} size={16} color={colors.primary} />
+                                    <Text style={[styles.liGlanceValue, { color: colors.foreground }]}>{stat.value}</Text>
+                                    <Text style={[styles.liGlanceLabel, { color: colors.mutedForeground }]}>{stat.label}</Text>
+                                </View>
+                            ))}
+                        </View>
+                    </View>
+                ) : null}
+
+                {/* ===== ABOUT (bio + links) ===== */}
+                {user.bio || isOwnProfile || (user.socialLinks && user.socialLinks.length > 0) ? (
+                    <View style={[styles.liCard, { backgroundColor: colors.card }]}>
+                        <View style={styles.liCardHeadRow}>
+                            <Text style={[styles.liCardTitle, { color: colors.foreground }]}>About</Text>
+                            {isOwnProfile ? (
+                                <TouchableOpacity onPress={() => navigation.navigate("EditProfile")} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                    <Feather name="edit-2" size={18} color={colors.mutedForeground} />
+                                </TouchableOpacity>
+                            ) : null}
+                        </View>
+                        {user.bio ? (
+                            <Text
+                                style={[styles.liBio, { color: colors.foreground }]}
+                                numberOfLines={bioExpanded ? undefined : 4}
+                                onPress={() => setBioExpanded((v) => !v)}
+                            >
+                                {user.bio}
+                            </Text>
+                        ) : (
+                            <Text style={[styles.liCardBody, { color: colors.mutedForeground }]}>
+                                {isOwnProfile ? "Write a few lines about what you do and who you work with." : "No bio yet."}
+                            </Text>
+                        )}
+
+                        {user.socialLinks && user.socialLinks.length > 0 ? (
+                            <View style={styles.liLinksRow}>
+                                {user.socialLinks.map((link: { platform: string; url: string }, idx: number) => (
+                                    <TouchableOpacity
+                                        key={`social-${idx}`}
+                                        style={[styles.liLinkChip, { borderColor: colors.border }]}
+                                        onPress={() => handleOpenSocialLink(link.url)}
+                                    >
+                                        <SocialIcon platform={link.platform} size={16} />
+                                        <Text style={[styles.liLinkChipText, { color: colors.foreground }]}>
+                                            {SOCIAL_PLATFORM_META[link.platform]?.label || "Link"}
+                                        </Text>
+                                    </TouchableOpacity>
+                                ))}
+                            </View>
+                        ) : isOwnProfile && user.role === "freelancer" ? (
+                            <TouchableOpacity style={styles.liInlineLink} onPress={() => navigation.navigate("EditProfile")}>
+                                <Feather name="link" size={14} color={colors.primary} />
+                                <Text style={[styles.liInlineLinkText, { color: colors.primary }]}>Add your website or portfolio</Text>
+                            </TouchableOpacity>
+                        ) : null}
+                    </View>
+                ) : null}
 
                 {/* ===== TABS: Posts | About ===== */}
                 <View style={[styles.tabBar, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
@@ -639,7 +684,7 @@ export default function ProfileScreen() {
                                 )}
                             </View>
                         ) : (
-                            <View style={[styles.postsGrid, { marginHorizontal: -16 }]}>
+                            <View style={styles.postsGrid}>
                                 {userPosts.map((post) => (
                                     <TouchableOpacity
                                         key={post._id}
@@ -648,10 +693,15 @@ export default function ProfileScreen() {
                                         onPress={() => openPostDetail(post)}
                                         onLongPress={() => handlePostLongPress(post._id)}
                                     >
-                                        <Image 
-                                            source={{ uri: post.imageUrl || "https://images.unsplash.com/photo-1498050108023-c5249f4df085?q=80&w=1000&auto=format&fit=crop" }} 
-                                            style={styles.postGridImage} 
-                                        />
+                                        {post.imageUrl ? (
+                                            <Image source={{ uri: post.imageUrl }} style={styles.postGridImage} />
+                                        ) : (
+                                            <View style={[styles.postGridImage, styles.postGridTextTile, { backgroundColor: colors.primaryLight }]}>
+                                                <Text style={[styles.postGridTextTileText, { color: colors.foreground }]} numberOfLines={5}>
+                                                    {post.caption}
+                                                </Text>
+                                            </View>
+                                        )}
                                         {(post.likes || []).length > 0 && (
                                             <View style={styles.postGridStats}>
                                                 <View style={styles.postGridStatItem}>
@@ -668,8 +718,73 @@ export default function ProfileScreen() {
                 ) : (
                     /* ===== ABOUT TAB ===== */
                     <View style={styles.tabContent}>
+                        {/* Company Details (Hiring/Requester Only) */}
+                        {(user.role === "hiring" || user.role === "requester") && (
+                            <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                                <Text style={[styles.sectionHeader, { color: colors.foreground, marginBottom: 12 }]}>Company Details</Text>
+                                <View style={{ gap: 12 }}>
+                                    <View style={styles.socialLinkDetailRow}>
+                                        <View style={[styles.socialLinkDetailIcon, { backgroundColor: colors.primary + '15' }]}>
+                                            <Feather name="briefcase" size={18} color={colors.primary} />
+                                        </View>
+                                        <View style={styles.socialLinkDetailInfo}>
+                                            <Text style={[styles.socialLinkDetailLabel, { color: colors.foreground }]}>Company Name</Text>
+                                            <Text style={[styles.socialLinkDetailUrl, { color: colors.mutedForeground }]}>
+                                                {user.companyName || "Independent Hirer"}
+                                            </Text>
+                                        </View>
+                                    </View>
+
+                                    {user.companyWebsite ? (
+                                        <TouchableOpacity
+                                            style={styles.socialLinkDetailRow}
+                                            onPress={() => {
+                                                const url = normalizeHttpUrl(user.companyWebsite);
+                                                if (url) Linking.openURL(url).catch(err => console.error("Couldn't open URL", err));
+                                            }}
+                                        >
+                                            <View style={[styles.socialLinkDetailIcon, { backgroundColor: colors.primary + '15' }]}>
+                                                <Feather name="globe" size={18} color={colors.primary} />
+                                            </View>
+                                            <View style={styles.socialLinkDetailInfo}>
+                                                <Text style={[styles.socialLinkDetailLabel, { color: colors.foreground }]}>Company Website</Text>
+                                                <Text style={[styles.socialLinkDetailUrl, { color: colors.primary }]} numberOfLines={1}>
+                                                    {user.companyWebsite}
+                                                </Text>
+                                            </View>
+                                            <Feather name="external-link" size={16} color={colors.mutedForeground} />
+                                        </TouchableOpacity>
+                                    ) : (
+                                        <View style={styles.socialLinkDetailRow}>
+                                            <View style={[styles.socialLinkDetailIcon, { backgroundColor: colors.primary + '15' }]}>
+                                                <Feather name="globe" size={18} color={colors.primary} />
+                                            </View>
+                                            <View style={styles.socialLinkDetailInfo}>
+                                                <Text style={[styles.socialLinkDetailLabel, { color: colors.foreground }]}>Company Website</Text>
+                                                <Text style={[styles.socialLinkDetailUrl, { color: colors.mutedForeground }]}>
+                                                    Not specified
+                                                </Text>
+                                            </View>
+                                        </View>
+                                    )}
+
+                                    <View style={styles.socialLinkDetailRow}>
+                                        <View style={[styles.socialLinkDetailIcon, { backgroundColor: colors.primary + '15' }]}>
+                                            <Feather name="activity" size={18} color={colors.primary} />
+                                        </View>
+                                        <View style={styles.socialLinkDetailInfo}>
+                                            <Text style={[styles.socialLinkDetailLabel, { color: colors.foreground }]}>Industry</Text>
+                                            <Text style={[styles.socialLinkDetailUrl, { color: colors.mutedForeground }]}>
+                                                {user.industry || "Not specified"}
+                                            </Text>
+                                        </View>
+                                    </View>
+                                </View>
+                            </View>
+                        )}
+
                         {/* Services Section */}
-                        {user.services && user.services.length > 0 && (
+                        {user.role === "freelancer" && user.services && user.services.length > 0 && (
                             <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                                 <Text style={[styles.sectionHeader, { color: colors.foreground }]}>Services</Text>
                                 <View style={styles.servicesGrid}>
@@ -683,14 +798,15 @@ export default function ProfileScreen() {
                         )}
 
                         {/* Resume Section */}
-                        {!!(user.resumeUrl?.trim() || (isOwnProfile && user.role === "freelancer")) && (
+                        {user.role === "freelancer" && !!(user.resumeUrl?.trim() || isOwnProfile) && (
                             <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                                 <View style={styles.experienceHeaderRow}>
                                     <Text style={[styles.sectionHeader, { color: colors.foreground }]}>Resume</Text>
                                 </View>
                                 {user.resumeUrl?.trim() ? (
                                     <TouchableOpacity
-                                        style={[styles.viewPortfolioBtn, { borderColor: colors.primary }]}
+                                        style={styles.fileRow}
+                                        activeOpacity={0.6}
                                         onPress={() => {
                                             openPdfViewer(navigation, {
                                                 url: user.resumeUrl!.trim(),
@@ -700,10 +816,16 @@ export default function ProfileScreen() {
                                             });
                                         }}
                                     >
-                                        <Feather name="file-text" size={16} color={colors.primary} />
-                                        <Text style={[styles.viewPortfolioBtnText, { color: colors.primary }]}>
-                                            {user.resumeFileName?.trim() || "View resume (PDF)"}
-                                        </Text>
+                                        <View style={[styles.fileIcon, { backgroundColor: colors.primaryLight }]}>
+                                            <Feather name="file-text" size={22} color={colors.primary} />
+                                        </View>
+                                        <View style={styles.flexFill}>
+                                            <Text style={[styles.fileName, { color: colors.foreground }]} numberOfLines={1} ellipsizeMode="middle">
+                                                {user.resumeFileName?.trim() || "Resume"}
+                                            </Text>
+                                            <Text style={[styles.fileMeta, { color: colors.mutedForeground }]}>PDF · Tap to open</Text>
+                                        </View>
+                                        <Feather name="chevron-right" size={20} color={colors.textTertiary} />
                                     </TouchableOpacity>
                                 ) : (
                                     <Text style={{ color: colors.mutedForeground, fontSize: 13 }}>
@@ -714,7 +836,7 @@ export default function ProfileScreen() {
                         )}
 
                         {/* Professional Portfolio URL */}
-                        {!!(user.portfolioUrl?.trim() || isOwnProfile) && (
+                        {user.role === "freelancer" && !!(user.portfolioUrl?.trim() || isOwnProfile) && (
                             <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                                 <View style={styles.experienceHeaderRow}>
                                     <Text style={[styles.sectionHeader, { color: colors.foreground }]}>Online portfolio</Text>
@@ -748,61 +870,63 @@ export default function ProfileScreen() {
                         )}
 
                         {/* Education & Experience Section */}
-                        <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                            <View style={styles.experienceHeaderRow}>
-                                <Text style={[styles.sectionHeader, { color: colors.foreground }]}>Experience & Education</Text>
-                            </View>
+                        {user.role === "freelancer" && (
+                            <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                                <View style={styles.experienceHeaderRow}>
+                                    <Text style={[styles.sectionHeader, { color: colors.foreground }]}>Experience & Education</Text>
+                                </View>
 
-                            {!user.experience?.length && !user.education?.length ? (
-                                <Text style={{ color: colors.mutedForeground, fontSize: 13, marginBottom: 8 }}>
-                                    {isOwnProfile
-                                        ? "No experience or education yet. Tap Manage to add entries."
-                                        : "No experience or education listed yet."}
-                                </Text>
-                            ) : null}
+                                {!user.experience?.length && !user.education?.length ? (
+                                    <Text style={{ color: colors.mutedForeground, fontSize: 13, marginBottom: 8 }}>
+                                        {isOwnProfile
+                                            ? "No experience or education yet. Tap Manage to add entries."
+                                            : "No experience or education listed yet."}
+                                    </Text>
+                                ) : null}
 
-                            {user.experience && user.experience.map((exp: any, idx: number) => (
-                                <View key={`exp-${idx}`} style={styles.linkedinItem}>
-                                    <View style={styles.timelineColumn}>
-                                        <View style={[styles.timelineDot, { backgroundColor: colors.primary }]} />
-                                        {idx !== user.experience!.length - 1 && <View style={[styles.timelineLine, { backgroundColor: colors.border }]} />}
-                                    </View>
-                                    <View style={styles.linkedinContent}>
-                                        <Text style={[styles.linkedinTitle, { color: colors.foreground }]}>{exp.company}</Text>
-                                        <Text style={[styles.linkedinSubTitle, { color: colors.foreground, opacity: 0.9 }]}>{exp.role}</Text>
-                                        <Text style={[styles.linkedinDate, { color: colors.mutedForeground }]}>
-                                            {exp.startYear} — {exp.endYear === new Date().getFullYear().toString() ? "Present" : exp.endYear}
-                                        </Text>
-                                        {exp.description ? (
-                                            <Text style={[styles.linkedinDescription, { color: colors.foreground }]}>{exp.description}</Text>
-                                        ) : null}
-                                        <View style={styles.linkedinSkillsRow}>
-                                            <MCI name="diamond-outline" size={14} color={colors.foreground} style={{ opacity: 0.6 }} />
-                                            <Text style={[styles.linkedinSkillsText, { color: colors.foreground }]}>Professional Experience</Text>
+                                {user.experience && user.experience.map((exp: any, idx: number) => (
+                                    <View key={`exp-${idx}`} style={styles.linkedinItem}>
+                                        <View style={styles.timelineColumn}>
+                                            <View style={[styles.timelineDot, { backgroundColor: colors.primary }]} />
+                                            {idx !== user.experience!.length - 1 && <View style={[styles.timelineLine, { backgroundColor: colors.border }]} />}
+                                        </View>
+                                        <View style={styles.linkedinContent}>
+                                            <Text style={[styles.linkedinTitle, { color: colors.foreground }]}>{exp.company}</Text>
+                                            <Text style={[styles.linkedinSubTitle, { color: colors.foreground, opacity: 0.9 }]}>{exp.role}</Text>
+                                            <Text style={[styles.linkedinDate, { color: colors.mutedForeground }]}>
+                                                {exp.startYear} — {exp.endYear === new Date().getFullYear().toString() ? "Present" : exp.endYear}
+                                            </Text>
+                                            {exp.description ? (
+                                                <Text style={[styles.linkedinDescription, { color: colors.foreground }]}>{exp.description}</Text>
+                                            ) : null}
+                                            <View style={styles.linkedinSkillsRow}>
+                                                <MCI name="diamond-outline" size={14} color={colors.foreground} style={{ opacity: 0.6 }} />
+                                                <Text style={[styles.linkedinSkillsText, { color: colors.foreground }]}>Professional Experience</Text>
+                                            </View>
                                         </View>
                                     </View>
-                                </View>
-                            ))}
+                                ))}
 
-                            {user.education && user.education.map((edu: any, idx: number) => (
-                                <View key={`edu-${idx}`} style={styles.linkedinItem}>
-                                    <View style={styles.timelineColumn}>
-                                        <View style={[styles.timelineDot, { backgroundColor: colors.purpleAccent }]} />
-                                        {idx !== user.education!.length - 1 && <View style={[styles.timelineLine, { backgroundColor: colors.border }]} />}
+                                {user.education && user.education.map((edu: any, idx: number) => (
+                                    <View key={`edu-${idx}`} style={styles.linkedinItem}>
+                                        <View style={styles.timelineColumn}>
+                                            <View style={[styles.timelineDot, { backgroundColor: colors.purpleAccent }]} />
+                                            {idx !== user.education!.length - 1 && <View style={[styles.timelineLine, { backgroundColor: colors.border }]} />}
+                                        </View>
+                                        <View style={styles.linkedinContent}>
+                                            <Text style={[styles.linkedinTitle, { color: colors.foreground }]}>{edu.institution}</Text>
+                                            <Text style={[styles.linkedinSubTitle, { color: colors.foreground, opacity: 0.9 }]}>{edu.degree}</Text>
+                                            <Text style={[styles.linkedinDate, { color: colors.mutedForeground }]}>
+                                                {edu.startYear} — {edu.endYear === new Date().getFullYear().toString() ? "Present" : edu.endYear}
+                                            </Text>
+                                        </View>
                                     </View>
-                                    <View style={styles.linkedinContent}>
-                                        <Text style={[styles.linkedinTitle, { color: colors.foreground }]}>{edu.institution}</Text>
-                                        <Text style={[styles.linkedinSubTitle, { color: colors.foreground, opacity: 0.9 }]}>{edu.degree}</Text>
-                                        <Text style={[styles.linkedinDate, { color: colors.mutedForeground }]}>
-                                            {edu.startYear} — {edu.endYear === new Date().getFullYear().toString() ? "Present" : edu.endYear}
-                                        </Text>
-                                    </View>
-                                </View>
-                            ))}
-                        </View>
+                                ))}
+                            </View>
+                        )}
 
                         {/* Social Links (About tab detail) */}
-                        {user.socialLinks && user.socialLinks.length > 0 && (
+                        {user.role === 'freelancer' && user.socialLinks && user.socialLinks.length > 0 && (
                             <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                                 <Text style={[styles.sectionHeader, { color: colors.foreground }]}>Social Links</Text>
                                 {user.socialLinks.map((link: { platform: string; url: string }, idx: number) => (
@@ -811,7 +935,7 @@ export default function ProfileScreen() {
                                         style={[styles.socialLinkDetailRow, { borderBottomColor: idx < user.socialLinks!.length - 1 ? colors.border : 'transparent' }]}
                                         onPress={() => handleOpenSocialLink(link.url)}
                                     >
-                                        <View style={[styles.socialLinkDetailIcon, { backgroundColor: (SOCIAL_PLATFORM_META[link.platform]?.color || '#6366F1') + '15' }]}>
+                                        <View style={[styles.socialLinkDetailIcon, { backgroundColor: (SOCIAL_PLATFORM_META[link.platform]?.color || colors.primary) + '15' }]}>
                                             <SocialIcon platform={link.platform} size={18} />
                                         </View>
                                         <View style={styles.socialLinkDetailInfo}>
@@ -923,6 +1047,108 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
+    flexFill: { flex: 1, minWidth: 0 },
+    liTopBar: {
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 8,
+        paddingBottom: 8,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+    },
+    liTopBarBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+    liTopBarTitle: { flex: 1, textAlign: "center", fontSize: 16, fontWeight: "700" },
+    liCenter: { alignItems: "center", justifyContent: "center" },
+    liCoverWrap: { width: "100%", aspectRatio: 3 },
+    liCover: { width: "100%", height: "100%" },
+    liCoverBtn: {
+        position: "absolute",
+        width: 34,
+        height: 34,
+        borderRadius: 17,
+        alignItems: "center",
+        justifyContent: "center",
+        shadowColor: "#000",
+        shadowOpacity: 0.15,
+        shadowRadius: 4,
+        shadowOffset: { width: 0, height: 1 },
+        elevation: 2,
+    },
+    liCoverBtnLeft: { left: 12 },
+    liCoverBtnBottomRight: { right: 12, bottom: 12 },
+    liIntro: { paddingHorizontal: 16, paddingBottom: 16, marginBottom: 8 },
+    liAvatarRow: { flexDirection: "row", alignItems: "flex-end", marginTop: -52 },
+    liAvatarRing: { width: 112, height: 112, borderRadius: 56, padding: 4 },
+    liAvatar: { width: "100%", height: "100%", borderRadius: 52 },
+    liAvatarInitial: { fontSize: 40, fontFamily: Fonts.heading },
+    liAvatarPlus: {
+        position: "absolute",
+        right: 4,
+        bottom: 6,
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        borderWidth: 3,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    liPencil: { padding: 6, marginBottom: 8 },
+    liNameRow: { flexDirection: "row", alignItems: "center", marginTop: 10 },
+    liName: { fontSize: 24, fontFamily: Fonts.heading, flexShrink: 1 },
+    liHandle: { fontSize: 14, marginTop: 1 },
+    liHeadline: { fontSize: 16, lineHeight: 22, marginTop: 6 },
+    liMeta: { fontSize: 13, marginTop: 6 },
+    liFollowersLine: { flexDirection: "row", alignItems: "center", marginTop: 8 },
+    liFollowersText: { fontSize: 14, fontWeight: "600" },
+    liActions: { flexDirection: "row", gap: 8, marginTop: 16 },
+    liBtn: {
+        flex: 1,
+        height: 38,
+        borderRadius: 19,
+        borderWidth: 1.5,
+        flexDirection: "row",
+        gap: 6,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    liBtnText: { fontSize: 15, fontWeight: "700" },
+    liCard: { paddingHorizontal: 16, paddingVertical: 16, marginBottom: 8, gap: 10 },
+    liCardHeadRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    liCardTitle: { fontSize: 18, fontFamily: Fonts.heading },
+    liCardBody: { fontSize: 14, lineHeight: 20 },
+    liStrengthPct: { fontSize: 15, fontWeight: "700" },
+    liBarTrack: { height: 6, borderRadius: 3, overflow: "hidden" },
+    liBarFill: { height: "100%", borderRadius: 3 },
+    liBtnSmall: {
+        alignSelf: "flex-start",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        height: 32,
+        paddingHorizontal: 14,
+        borderRadius: 16,
+        borderWidth: 1,
+    },
+    liBtnSmallText: { fontSize: 13, fontWeight: "700" },
+    liGlanceRow: { flexDirection: "row", gap: 8 },
+    liGlanceCell: { flex: 1, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 10, gap: 4 },
+    liGlanceValue: { fontSize: 18, fontFamily: Fonts.heading },
+    liGlanceLabel: { fontSize: 12 },
+    liBio: { fontSize: 15, lineHeight: 22 },
+    liLinksRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    liLinkChip: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        height: 32,
+        paddingHorizontal: 12,
+        borderRadius: 16,
+        borderWidth: 1,
+    },
+    liLinkChipText: { fontSize: 13, fontWeight: "600" },
+    liInlineLink: { flexDirection: "row", alignItems: "center", gap: 6 },
+    liInlineLinkText: { fontSize: 14, fontWeight: "600" },
+    postGridTextTile: { padding: 8, justifyContent: "center" },
+    postGridTextTileText: { fontSize: 11, lineHeight: 14 },
     mainContainer: { flex: 1 },
     stackHeader: {
         flexDirection: "row",
@@ -1245,22 +1471,20 @@ const styles = StyleSheet.create({
         fontWeight: '700',
     },
     tabContent: {
-        paddingHorizontal: 16,
-        paddingTop: 16,
+        paddingTop: 8,
     },
 
     // ===== SECTION CARDS =====
+    // Full-width flat sections separated by the page background, like LinkedIn
     sectionCard: {
-        backgroundColor: '#fff',
-        borderRadius: 24,
-        padding: 20,
-        marginBottom: 20,
-        borderWidth: 1,
+        paddingHorizontal: 16,
+        paddingVertical: 16,
+        marginBottom: 8,
     },
     sectionHeader: {
-        fontSize: 16,
-        fontWeight: '800',
-        marginBottom: 16,
+        fontSize: 18,
+        fontFamily: Fonts.heading,
+        marginBottom: 12,
     },
     servicesGrid: {
         flexDirection: 'row',
@@ -1290,13 +1514,17 @@ const styles = StyleSheet.create({
     viewPortfolioBtn: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 8,
+        gap: 6,
         alignSelf: 'flex-start',
-        paddingVertical: 10,
-        paddingHorizontal: 14,
-        borderRadius: 12,
+        height: 34,
+        paddingHorizontal: 16,
+        borderRadius: 17,
         borderWidth: 1.5,
     },
+    fileRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    fileIcon: { width: 44, height: 52, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+    fileName: { fontSize: 15, fontWeight: '600' },
+    fileMeta: { fontSize: 12, marginTop: 2 },
     viewPortfolioBtnText: {
         fontSize: 14,
         fontWeight: '600',

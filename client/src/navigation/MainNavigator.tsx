@@ -1,9 +1,6 @@
 import React, { useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import Feather from 'react-native-vector-icons/Feather';
-import Ionicons from 'react-native-vector-icons/Ionicons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { createNativeBottomTabNavigator } from '@bottom-tabs/react-navigation';
 
 import { MainAppHeader } from '@/components/MainAppHeader';
 import { SideMenuDrawer } from '@/components/SideMenuDrawer';
@@ -15,64 +12,49 @@ import { MainSearchProvider } from '@/context/MainSearchContext';
 import { useColors } from '@/hooks/useColors';
 import { useApp } from '@/context/AppContext';
 import { MainTabParamList } from './types';
+import { hapticSelection } from '@/utils/haptics';
 
-const Tab = createBottomTabNavigator<MainTabParamList>();
+const Tab = createNativeBottomTabNavigator<MainTabParamList>();
 
 /**
  * MainTabNavigator provides the core tab-based navigation for the application.
- * Implements premium aesthetics with optional blur on iOS and centralized theming.
  */
 export const MainTabNavigator = () => {
-    const insets = useSafeAreaInsets();
     const colors = useColors();
     const { user, notificationUnreadCount } = useApp();
     const isIOS = Platform.OS === 'ios';
     const [activeTab, setActiveTab] = useState<keyof MainTabParamList>('Feed');
     const [drawerVisible, setDrawerVisible] = useState(false);
+    const isHiringRole = user?.role === 'hiring' || user?.role === 'requester';
 
     return (
         <MainSearchProvider activeTab={activeTab}>
             <View style={styles.shell}>
-                <MainAppHeader onAvatarPress={() => setDrawerVisible(true)} />
+                <MainAppHeader
+                    onAvatarPress={() => setDrawerVisible(true)}
+                    title={activeTab === 'Notifications' ? 'Notifications' : undefined}
+                />
                 <Tab.Navigator
                     initialRouteName="Feed"
                     screenListeners={{
+                        tabPress: () => hapticSelection(),
                         state: (e) => {
                             const state = e.data.state;
                             const name = state?.routes?.[state.index]?.name as keyof MainTabParamList | undefined;
                             if (name) setActiveTab(name);
                         },
                     }}
-                    screenOptions={{
-                        headerShown: false,
-                        tabBarActiveTintColor: colors.primary,
-                        tabBarInactiveTintColor: colors.mutedForeground,
-                        tabBarStyle: {
-                            backgroundColor: colors.card,
-                            borderTopWidth: 1,
-                            borderTopColor: colors.border,
-                            elevation: 8,
-                            shadowColor: '#000',
-                            shadowOffset: { width: 0, height: -2 },
-                            shadowOpacity: 0.05,
-                            shadowRadius: 10,
-                            height: (isIOS ? 64 : 60) + insets.bottom,
-                            paddingBottom: insets.bottom > 0 ? insets.bottom : (isIOS ? 12 : 8),
-                            paddingTop: 8,
-                        },
-                        tabBarLabelStyle: {
-                            fontSize: 11,
-                            fontWeight: '600',
-                            marginBottom: isIOS ? 0 : 4,
-                        },
-                    }}
+                    // iOS 26+: the tab bar shrinks to a compact pill while scrolling down and expands on scroll up (like Instagram)
+                    minimizeBehavior="onScrollDown"
+                    tabBarActiveTintColor={colors.primary}
+                    tabBarInactiveTintColor={colors.mutedForeground}
                 >
                     <Tab.Screen
                         name="Feed"
                         component={FeedScreen}
                         options={{
                             tabBarLabel: 'Community',
-                            tabBarIcon: ({ color, size }) => <Ionicons name="newspaper-outline" size={size - 1} color={color} />,
+                            tabBarIcon: () => isIOS ? { sfSymbol: 'newspaper' } : (undefined as any),
                         }}
                     />
                     <Tab.Screen
@@ -80,15 +62,31 @@ export const MainTabNavigator = () => {
                         component={HomeScreen}
                         options={{
                             tabBarLabel: 'Jobs',
-                            tabBarIcon: ({ color, size }) => <Feather name="briefcase" size={size - 2} color={color} />,
+                            tabBarIcon: () => isIOS ? { sfSymbol: 'briefcase' } : (undefined as any),
+                        }}
+                    />
+                    <Tab.Screen
+                        name="CreateTab"
+                        component={View}
+                        listeners={({ navigation }) => ({
+                            tabPress: (e) => {
+                                e.preventDefault();
+                                // Hiring roles post jobs from job tabs; everywhere else "+" creates a community post.
+                                const target = isHiringRole && activeTab !== 'Feed' ? 'CreateJob' : 'CreatePost';
+                                (navigation as any)?.navigate(target);
+                            },
+                        })}
+                        options={{
+                            tabBarLabel: 'Create',
+                            tabBarIcon: () => isIOS ? { sfSymbol: 'plus.circle.fill' } : (undefined as any),
                         }}
                     />
                     <Tab.Screen
                         name="MyJobs"
                         component={MyJobsScreen}
                         options={{
-                            tabBarLabel: (user?.role === 'hiring' || user?.role === 'requester') ? 'Postings' : 'Projects',
-                            tabBarIcon: ({ color, size }) => <Feather name="folder" size={size - 2} color={color} />,
+                            tabBarLabel: 'My jobs',
+                            tabBarIcon: () => isIOS ? { sfSymbol: 'folder' } : (undefined as any),
                         }}
                     />
                     <Tab.Screen
@@ -96,16 +94,10 @@ export const MainTabNavigator = () => {
                         component={NotificationsScreen}
                         options={{
                             tabBarLabel: 'Notifications',
-                            tabBarIcon: ({ color, size }) => <Ionicons name="notifications-outline" size={size - 1} color={color} />,
+                            tabBarIcon: () => isIOS ? { sfSymbol: 'bell' } : (undefined as any),
                             tabBarBadge: notificationUnreadCount > 0
-                                ? (notificationUnreadCount > 99 ? '99+' : notificationUnreadCount)
+                                ? (notificationUnreadCount > 99 ? '99+' : String(notificationUnreadCount))
                                 : undefined,
-                            tabBarBadgeStyle: {
-                                backgroundColor: '#EF4444',
-                                fontSize: 10,
-                                minWidth: 18,
-                                height: 18,
-                            },
                         }}
                     />
                 </Tab.Navigator>

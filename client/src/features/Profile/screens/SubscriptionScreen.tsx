@@ -149,7 +149,7 @@ export default function SubscriptionScreen() {
                 method: "POST",
                 body: { planKey: plan.key },
             });
-            toast.info("Upgrade available on Android/Web");
+            toast.success("Request received. An admin will contact you shortly.");
         } catch (err: any) {
             toast.error(err?.message || "Could not submit your request.");
         } finally {
@@ -274,7 +274,7 @@ export default function SubscriptionScreen() {
 
                     {isIos && (
                         <Text style={[styles.iosNote, { color: colors.mutedForeground }]}>
-                            Payments are available on Android and Web. Request an upgrade and our team will contact you.
+                            Request a plan below and our admin team will contact you to complete your upgrade.
                         </Text>
                     )}
 

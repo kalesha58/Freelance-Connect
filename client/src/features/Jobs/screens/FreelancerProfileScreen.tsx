@@ -25,12 +25,14 @@ import { apiClient } from "@/utils/apiClient";
 import { formatRelativeTime } from "@/utils/formatRelativeTime";
 import { normalizeHttpUrl } from "@/utils/urlHelpers";
 import { openPdfViewer } from "@/navigation/openPdfViewer";
+import { logApplicationEvent } from "@/utils/applicationEvents";
 import { formatFreelancerRates } from "@/utils/formatFreelancerRates";
 import type { IPublicFreelancerProfile } from "./FreelancerProfileScreen.interfaces";
 import { useFirebase, buildConversationId } from "@/context/FirebaseContext";
+import { Fonts } from "@/theme";
 
 
-type FreelancerProfileRouteProp = RouteProp<{ FreelancerProfile: { id: string } }, "FreelancerProfile">;
+type FreelancerProfileRouteProp = RouteProp<{ FreelancerProfile: { id: string; applicationId?: string } }, "FreelancerProfile">;
 
 /**
  * Loads a freelancer profile from the API by id (same data admins edit in User Management).
@@ -40,7 +42,11 @@ export default function FreelancerProfileScreen() {
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
     const route = useRoute<FreelancerProfileRouteProp>();
-    const { id } = route.params || {};
+    const { id, applicationId } = route.params || ({} as { id?: string; applicationId?: string });
+
+    useEffect(() => {
+        logApplicationEvent(applicationId, "profile_viewed");
+    }, [applicationId]);
     const { user: currentUser, refreshCurrentUser } = useApp();
 
     const [loading, setLoading] = useState(true);
@@ -140,6 +146,7 @@ export default function FreelancerProfileScreen() {
 
     const openResume = useCallback(
         (url: string, name?: string, resumePublicId?: string) => {
+            logApplicationEvent(applicationId, "resume_viewed");
             openPdfViewer(navigation, {
                 url,
                 publicId: resumePublicId,
@@ -147,7 +154,7 @@ export default function FreelancerProfileScreen() {
                 title: "Resume",
             });
         },
-        [navigation],
+        [navigation, applicationId],
     );
 
     const handleMessagePress = useCallback(async () => {
@@ -567,7 +574,7 @@ const styles = StyleSheet.create({
     pulseStatusDot: { width: 6, height: 6, borderRadius: 3 },
     availabilityBadgeLabel: { fontSize: 11, fontWeight: "600" },
     profileNameRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginBottom: 2 },
-    profileNameHeading: { fontSize: 20, fontWeight: "700" },
+    profileNameHeading: { fontSize: 20, fontFamily: Fonts.heading},
     verifiedBadge: { marginTop: 1 },
     professionalTitleLabel: { fontSize: 13, fontWeight: "400", marginBottom: 8 },
     metadataBriefRow: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 12, flexWrap: "wrap", justifyContent: "center" },

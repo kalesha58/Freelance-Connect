@@ -179,7 +179,36 @@ async function notifyApplicantOnReject({ job, applicant, applicationId }) {
     });
 }
 
+const APPLICATION_UPDATE_COPY = {
+    completed: 'The client marked this job as completed. Leave them a review.',
+    resume_viewed: 'The hiring manager viewed your resume.',
+    shortlisted: "You've been shortlisted.",
+};
+
+/** Lets the applicant know about progress that matters (resume viewed, shortlisted). */
+async function notifyApplicantOnProgress({ job, applicantId, applicationId, type }) {
+    const body = APPLICATION_UPDATE_COPY[type];
+    if (!body) return;
+    if (!(await shouldNotify(applicantId, job.clientId))) return;
+
+    await safeNotify({
+        userId: applicantId,
+        type: 'job',
+        title: `Update on ${job.title}`,
+        body,
+        data: {
+            actorId: String(job.clientId),
+            actorName: job.clientName || 'The hiring manager',
+            actorAvatar: job.clientAvatar || '',
+            jobId: String(job._id),
+            jobTitle: job.title,
+            applicationId: applicationId ? String(applicationId) : undefined,
+        },
+    });
+}
+
 module.exports = {
+    notifyApplicantOnProgress,
     notifyPostLike,
     notifyPostComment,
     notifyCommentReply,

@@ -8,7 +8,6 @@ import {
     Alert,
     RefreshControl,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";
@@ -16,19 +15,33 @@ import Ionicons from "react-native-vector-icons/Ionicons";
 import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
 import { useMainSearch } from "@/context/MainSearchContext";
-import { JobCard, IJob } from "@/components";
+import { Fonts } from "@/theme";
+import { ReviewSheet } from "@/components/ReviewSheet";
+import { completeWork } from "@/utils/workApi";
+import { hapticSuccess } from "@/utils/haptics";
 import { JobCardSkeleton } from "@/components/SkeletonLoader.tsx";
 import { jobsListContentBackground } from "@/features/Jobs/jobsListLayout";
 
 
 
 /**
- * MyJobsScreen mirrored from HomeScreen layout to show applied/posted jobs.
+ * MyJobsScreen: applied / saved jobs for freelancers; hires / postings / saved for hiring roles.
  */
+/** Latest step of an application, matching the timeline on Job Details. */
+function appliedStatusLabel(item: any): string {
+    if (item.applicationStatus === "hired") return item.workStatus === "completed" ? "Completed" : "Hired · Work in progress";
+    if (item.applicationStatus === "rejected") return "Not selected";
+    if (item.applicationStatus === "shortlisted") return "Shortlisted";
+    const types = new Set((item.applicationTimeline ?? []).map((e: any) => e.type));
+    if (types.has("resume_viewed")) return "Applied · Resume viewed";
+    if (types.has("profile_viewed")) return "Applied · Profile checked";
+    if (types.has("viewed")) return "Applied · Application viewed";
+    return "Applied";
+}
+
 export default function MyJobsScreen() {
     const colors = useColors();
-    const insets = useSafeAreaInsets();
-    const navigation = useNavigation<any>();
+        const navigation = useNavigation<any>();
     const { user, fetchMyPostings, fetchMyAppliedJobs, fetchMyHires, fetchJobsByIds, closeJob, savedJobIds, toggleSaveJob } = useApp();
     const { searchQuery } = useMainSearch();
     
@@ -36,6 +49,25 @@ export default function MyJobsScreen() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [fetchError, setFetchError] = useState<string | null>(null);
+    const [reviewTarget, setReviewTarget] = useState<{ userId: string; userName: string; applicationId: string; jobTitle?: string } | null>(null);
+
+    const handleComplete = (applicationId: string, name: string, jobTitle: string) => {
+        Alert.alert("Mark as completed?", `Confirm that ${name} finished "${jobTitle}". You can then leave a review.`, [
+            { text: "Cancel", style: "cancel" },
+            {
+                text: "Mark completed",
+                onPress: async () => {
+                    try {
+                        await completeWork(applicationId);
+                        hapticSuccess();
+                        await fetchData();
+                    } catch (e: unknown) {
+                        Alert.alert("Couldn't update", e instanceof Error ? e.message : "Please try again.");
+                    }
+                },
+            },
+        ]);
+    };
     const [activeTab, setActiveTab] = useState<"applied" | "saved" | "posted" | "hired">(
         (user?.role === 'hiring' || user?.role === 'requester') ? "hired" : "applied"
     );
@@ -105,432 +137,332 @@ export default function MyJobsScreen() {
         return isSearchMatch;
     });
 
+    const tabs: { key: typeof activeTab; label: string }[] = isHiringRole
+        ? [
+            { key: "hired", label: "Hires" },
+            { key: "posted", label: "Postings" },
+            { key: "saved", label: "Saved" },
+        ]
+        : [
+            { key: "applied", label: "Applied" },
+            { key: "saved", label: "Saved" },
+        ];
+
+    const EMPTY_COPY: Record<typeof activeTab, { icon: string; title: string; body: string; cta?: { label: string; onPress: () => void } }> = {
+        applied: {
+            icon: "send",
+            title: "No applications yet",
+            body: "Jobs you apply to will show up here with their status.",
+            cta: { label: "Find jobs", onPress: () => navigation.navigate("Jobs") },
+        },
+        saved: {
+            icon: "bookmark",
+            title: "No saved jobs",
+            body: "Tap the bookmark on any job to keep it here for later.",
+            cta: { label: "Find jobs", onPress: () => navigation.navigate("Jobs") },
+        },
+        posted: {
+            icon: "clipboard",
+            title: "No job posts yet",
+            body: "Post a job to start getting applications from freelancers.",
+            cta: { label: "Post a job", onPress: () => navigation.navigate("CreateJob") },
+        },
+        hired: {
+            icon: "users",
+            title: "No hires yet",
+            body: "People you hire from your job posts will appear here.",
+        },
+    };
+
     const renderHeader = () => (
-        <View style={styles.headerContainer}>
-            <View style={styles.contentPadding}>
-                <Text style={[styles.screenTitle, { color: colors.foreground }]}>
-                    {isHiringRole ? "Projects & Postings" : "My Projects"}
-                </Text>
-
-                <View style={styles.tabSwitcher}>
-                    <TouchableOpacity 
-                        style={[styles.tabBtn, (activeTab === 'applied' || activeTab === 'hired') && { backgroundColor: colors.primary }]} 
-                        onPress={() => setActiveTab((user?.role === 'hiring' || user?.role === 'requester') ? 'hired' : 'applied')}
-                    >
-                        <Text style={[styles.tabBtnText, { color: (activeTab === 'applied' || activeTab === 'hired') ? '#fff' : colors.foreground }]}>
-                            {(user?.role === 'hiring' || user?.role === 'requester') ? 'Hires' : 'Applied'}
-                        </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity 
-                        style={[styles.tabBtn, activeTab === 'saved' && { backgroundColor: colors.primary }]} 
-                        onPress={() => setActiveTab('saved')}
-                    >
-                        <Text style={[styles.tabBtnText, { color: activeTab === 'saved' ? '#fff' : colors.foreground }]}>Saved</Text>
-                    </TouchableOpacity>
-                    {(user?.role === 'hiring' || user?.role === 'requester') && (
-                        <TouchableOpacity 
-                            style={[styles.tabBtn, activeTab === 'posted' && { backgroundColor: colors.primary }]} 
-                            onPress={() => setActiveTab('posted')}
+        <View style={styles.headerBlock}>
+            <Text style={[styles.screenTitle, { color: colors.foreground }]}>
+                My jobs
+            </Text>
+            <View style={styles.pillRow}>
+                {tabs.map((tab) => {
+                    const active = activeTab === tab.key;
+                    return (
+                        <TouchableOpacity
+                            key={tab.key}
+                            onPress={() => setActiveTab(tab.key)}
+                            style={[
+                                styles.pill,
+                                active
+                                    ? { backgroundColor: colors.primary, borderColor: colors.primary }
+                                    : { backgroundColor: colors.card, borderColor: colors.border },
+                            ]}
+                            activeOpacity={0.8}
                         >
-                            <Text style={[styles.tabBtnText, { color: activeTab === 'posted' ? '#fff' : colors.foreground }]}>Postings</Text>
+                            <Text style={[styles.pillText, { color: active ? colors.onButtonPrimary : colors.mutedForeground }]}>
+                                {tab.label}
+                            </Text>
                         </TouchableOpacity>
-                    )}
-                </View>
-
-
-                <View style={styles.resultsHeaderRow}>
-                    <Text style={[styles.resultsLabel, { color: colors.foreground }]}>
-                        {filteredJobs.length} Jobs Found For You
-                    </Text>
-                    <TouchableOpacity>
-                        <Text style={[styles.sortText, { color: colors.primary }]}>Latest First</Text>
-                    </TouchableOpacity>
-                </View>
+                    );
+                })}
             </View>
+            {filteredJobs.length > 0 ? (
+                <Text style={[styles.countLine, { color: colors.mutedForeground }]}>
+                    {filteredJobs.length} {filteredJobs.length === 1 ? "job" : "jobs"}
+                </Text>
+            ) : null}
         </View>
     );
 
     const listBg = jobsListContentBackground(colors);
+    const empty = EMPTY_COPY[activeTab];
+
+    const renderSeparator = () => <View style={[styles.separator, { backgroundColor: colors.border }]} />;
 
     return (
         <View style={[styles.root, { backgroundColor: listBg }]}>
             <FlatList
                 style={{ backgroundColor: listBg }}
-                data={filteredJobs}
+                data={loading && !refreshing ? [] : filteredJobs}
                 keyExtractor={(item) => item._id || item.id}
                 ListHeaderComponent={renderHeader()}
-                refreshControl={
-                    <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-                }
-                contentContainerStyle={{ paddingBottom: 100 }}
+                ItemSeparatorComponent={renderSeparator}
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+                contentContainerStyle={{ paddingBottom: 100, flexGrow: 1 }}
                 renderItem={({ item }) => {
-                    if (activeTab === 'hired') {
+                    if (activeTab === "hired") {
                         return (
-                            <View style={styles.jobItemWrapper}>
-                                <View style={{ paddingHorizontal: 16 }}>
-                                    <View style={[styles.freelancerCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                                        <View style={styles.freelancerHeader}>
-                                            <View style={[styles.freelancerAvatar, { backgroundColor: colors.headerBackground }]}>
-                                                <Text style={styles.avatarInitials}>{item.name?.charAt(0)}</Text>
-                                            </View>
-                                            <View style={{ flex: 1 }}>
-                                                <Text style={[styles.freelancerName, { color: colors.foreground }]}>{item.name}</Text>
-                                                <Text style={[styles.freelancerTitle, { color: colors.mutedForeground }]}>{item.title}</Text>
-                                                <View style={styles.ratingRow}>
-                                                    <Ionicons name="star" size={12} color={colors.warning} />
-                                                    <Text style={[styles.ratingText, { color: colors.foreground }]}>{item.rating}</Text>
-                                                </View>
-                                            </View>
-                                            <TouchableOpacity 
-                                                style={[styles.convoBtn, { backgroundColor: colors.blueLight }]}
-                                                onPress={() => navigation.navigate("Chat", { 
-                                                    participantId: item.freelancerId, 
-                                                    participantName: item.name 
-                                                })}
-                                            >
-                                                <Feather name="message-circle" size={18} color={colors.primary} />
-                                            </TouchableOpacity>
-                                        </View>
-                                        
-                                        <View style={[styles.hireJobTag, { backgroundColor: colors.muted }]}>
-                                            <Text style={[styles.hireJobLabel, { color: colors.mutedForeground }]}>Hired for:</Text>
-                                            <Text style={[styles.hireJobValue, { color: colors.foreground }]} numberOfLines={1}>{item.jobTitle}</Text>
-                                        </View>
-
-                                        <View style={styles.skillBadgeRow}>
-                                            {(item.skills ?? []).slice(0, 3).map((skill: string) => (
-                                                <View key={skill} style={[styles.miniSkillBadge, { backgroundColor: colors.border + "40" }]}>
-                                                    <Text style={[styles.miniSkillText, { color: colors.mutedForeground }]}>{skill}</Text>
-                                                </View>
-                                            ))}
-                                        </View>
-                                    </View>
+                            <View>
+                            <View style={styles.row}>
+                                <View style={[styles.personAvatar, { backgroundColor: colors.primaryLight }]}>
+                                    <Text style={[styles.logoInitial, { color: colors.primary }]}>{item.name?.charAt(0)?.toUpperCase()}</Text>
                                 </View>
+                                <View style={styles.rowBody}>
+                                    <Text style={[styles.rowTitle, { color: colors.foreground }]} numberOfLines={1}>{item.name}</Text>
+                                    {item.title ? (
+                                        <Text style={[styles.rowSub, { color: colors.foreground }]} numberOfLines={1}>{item.title}</Text>
+                                    ) : null}
+                                    <Text style={[styles.rowMeta, { color: colors.mutedForeground }]} numberOfLines={1}>
+                                        Hired for {item.jobTitle}
+                                    </Text>
+                                </View>
+                                <TouchableOpacity
+                                    style={styles.rowIconBtn}
+                                    onPress={() => navigation.navigate("Chat", { participantId: item.freelancerId, participantName: item.name })}
+                                    accessibilityLabel={`Message ${item.name}`}
+                                >
+                                    <Feather name="message-circle" size={20} color={colors.primary} />
+                                </TouchableOpacity>
+                            </View>
+                            <View style={styles.postedActions}>
+                                {item.workStatus === "completed" ? (
+                                    <>
+                                        <View style={[styles.stateChip, { backgroundColor: colors.secondaryLight }]}>
+                                            <Feather name="check-circle" size={12} color={colors.success} />
+                                            <Text style={[styles.stateChipText, { color: colors.success }]}>Completed</Text>
+                                        </View>
+                                        {!item.reviewedByClient ? (
+                                            <TouchableOpacity
+                                                style={[styles.outlineBtn, { borderColor: colors.primary }]}
+                                                onPress={() =>
+                                                    setReviewTarget({ userId: item.freelancerId, userName: item.name, applicationId: item._id, jobTitle: item.jobTitle })
+                                                }
+                                            >
+                                                <Text style={[styles.outlineBtnText, { color: colors.primary }]}>Leave review</Text>
+                                            </TouchableOpacity>
+                                        ) : null}
+                                    </>
+                                ) : (
+                                    <>
+                                        <View style={[styles.stateChip, { backgroundColor: colors.primaryLight }]}>
+                                            <Text style={[styles.stateChipText, { color: colors.primary }]}>In progress</Text>
+                                        </View>
+                                        <TouchableOpacity
+                                            style={[styles.outlineBtn, { borderColor: colors.primary }]}
+                                            onPress={() => handleComplete(item._id, item.name, item.jobTitle)}
+                                        >
+                                            <Text style={[styles.outlineBtnText, { color: colors.primary }]}>Mark completed</Text>
+                                        </TouchableOpacity>
+                                    </>
+                                )}
+                            </View>
                             </View>
                         );
                     }
+
+                    const jobId = item._id || item.id;
+                    const isSaved = savedJobIds.includes(jobId);
+                    const isClosed = item.status === "closed";
+                    const place = [item.location, item.isRemote ? "Remote" : null].filter(Boolean).join(" · ");
                     return (
-                        <View style={styles.jobItemWrapper}>
-                            <JobCard
-                                job={item}
-                                isSaved={savedJobIds.includes(item._id || item.id)}
-                                onSave={toggleSaveJob}
-                                hasApplied={activeTab === "applied"}
-                            />
-                            {activeTab === "posted" ? (
+                        <View>
+                            <TouchableOpacity
+                                style={styles.row}
+                                activeOpacity={0.6}
+                                onPress={() => navigation.navigate("JobDetail", { id: jobId })}
+                            >
+                                <View style={[styles.logo, { backgroundColor: colors.primaryLight }]}>
+                                    <Text style={[styles.logoInitial, { color: colors.primary }]}>
+                                        {(item.clientName || item.title || "?").charAt(0).toUpperCase()}
+                                    </Text>
+                                </View>
+                                <View style={styles.rowBody}>
+                                    <Text style={[styles.rowTitle, { color: colors.foreground }]} numberOfLines={2}>{item.title}</Text>
+                                    {item.clientName ? (
+                                        <Text style={[styles.rowSub, { color: colors.foreground }]} numberOfLines={1}>{item.clientName}</Text>
+                                    ) : null}
+                                    {place ? (
+                                        <Text style={[styles.rowMeta, { color: colors.mutedForeground }]} numberOfLines={1}>{place}</Text>
+                                    ) : null}
+                                    <Text
+                                        style={[
+                                            styles.rowStatus,
+                                            { color: activeTab === "applied" && item.applicationStatus !== "rejected" ? colors.success : colors.mutedForeground },
+                                        ]}
+                                        numberOfLines={1}
+                                    >
+                                        {activeTab === "applied"
+                                            ? appliedStatusLabel(item)
+                                            : activeTab === "posted"
+                                                ? `${isClosed ? "Closed" : "Open"} · ${item.applicants ?? 0} ${item.applicants === 1 ? "applicant" : "applicants"}`
+                                                : item.postedAt || ""}
+                                    </Text>
+                                </View>
+                                {activeTab !== "posted" ? (
+                                    <TouchableOpacity
+                                        style={styles.rowIconBtn}
+                                        onPress={() => toggleSaveJob(jobId)}
+                                        accessibilityLabel={isSaved ? "Remove from saved" : "Save job"}
+                                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                    >
+                                        <Ionicons name={isSaved ? "bookmark" : "bookmark-outline"} size={20} color={isSaved ? colors.primary : colors.mutedForeground} />
+                                    </TouchableOpacity>
+                                ) : null}
+                            </TouchableOpacity>
+
+                            {activeTab === "applied" && item.workStatus === "completed" && !item.reviewedByFreelancer && item.clientId && item.applicationId ? (
                                 <View style={styles.postedActions}>
                                     <TouchableOpacity
-                                        style={[styles.applicantsBtn, { backgroundColor: colors.primary }]}
+                                        style={[styles.outlineBtn, { borderColor: colors.primary }]}
                                         onPress={() =>
-                                            navigation.navigate("Applicants", {
-                                                jobId: item._id || item.id,
+                                            setReviewTarget({
+                                                userId: String(item.clientId),
+                                                userName: item.clientName || "the client",
+                                                applicationId: String(item.applicationId),
                                                 jobTitle: item.title,
                                             })
                                         }
                                     >
-                                        <Feather name="users" size={16} color="#fff" />
-                                        <Text style={styles.applicantsBtnText}>
-                                            View Applicants ({item.applicants ?? 0})
-                                        </Text>
+                                        <Text style={[styles.outlineBtnText, { color: colors.primary }]}>Review client</Text>
                                     </TouchableOpacity>
-                                    {item.status !== "closed" ? (
+                                </View>
+                            ) : null}
+                            {activeTab === "posted" ? (
+                                <View style={styles.postedActions}>
+                                    <TouchableOpacity
+                                        style={[styles.outlineBtn, { borderColor: colors.primary }]}
+                                        onPress={() => navigation.navigate("Applicants", { jobId, jobTitle: item.title })}
+                                    >
+                                        <Text style={[styles.outlineBtnText, { color: colors.primary }]}>View applicants</Text>
+                                    </TouchableOpacity>
+                                    {!isClosed ? (
                                         <TouchableOpacity
-                                            style={[styles.closeBtn, { borderColor: colors.border }]}
-                                            onPress={() => handleCloseListing(item._id || item.id, item.title)}
+                                            style={[styles.outlineBtn, { borderColor: colors.border }]}
+                                            onPress={() => handleCloseListing(jobId, item.title)}
                                         >
-                                            <Text style={[styles.closeBtnText, { color: colors.destructive }]}>Close Listing</Text>
+                                            <Text style={[styles.outlineBtnText, { color: colors.mutedForeground }]}>Close job</Text>
                                         </TouchableOpacity>
-                                    ) : (
-                                        <View style={[styles.closedBadge, { backgroundColor: colors.muted }]}>
-                                            <Text style={[styles.closedBadgeText, { color: colors.mutedForeground }]}>Closed</Text>
-                                        </View>
-                                    )}
+                                    ) : null}
                                 </View>
                             ) : null}
                         </View>
                     );
                 }}
-                ListEmptyComponent={() => !loading && (
-                    <View style={styles.emptyContainer}>
-                        <Feather name="briefcase" size={48} color="#CBD5E1" />
-                        <Text style={styles.emptyTitle}>{fetchError || "No jobs found"}</Text>
-                        {fetchError ? (
-                            <TouchableOpacity onPress={fetchData} style={{ marginTop: 12 }}>
-                                <Text style={{ color: colors.primary, fontWeight: "600" }}>Retry</Text>
-                            </TouchableOpacity>
-                        ) : null}
-                    </View>
-                )}
+                ListEmptyComponent={() =>
+                    loading && !refreshing ? (
+                        <View style={{ padding: 16 }}>
+                            <JobCardSkeleton />
+                            <JobCardSkeleton />
+                            <JobCardSkeleton />
+                        </View>
+                    ) : (
+                        <View style={styles.emptyContainer}>
+                            <View style={[styles.emptyIcon, { backgroundColor: colors.primaryLight }]}>
+                                <Feather name={(fetchError ? "wifi-off" : empty.icon) as any} size={28} color={colors.primary} />
+                            </View>
+                            <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
+                                {fetchError ? "Couldn't load your jobs" : empty.title}
+                            </Text>
+                            <Text style={[styles.emptyBody, { color: colors.mutedForeground }]}>
+                                {fetchError ? "Check your connection and try again." : empty.body}
+                            </Text>
+                            {fetchError ? (
+                                <TouchableOpacity style={[styles.emptyCta, { borderColor: colors.primary }]} onPress={fetchData}>
+                                    <Text style={[styles.emptyCtaText, { color: colors.primary }]}>Try again</Text>
+                                </TouchableOpacity>
+                            ) : empty.cta ? (
+                                <TouchableOpacity style={[styles.emptyCta, { borderColor: colors.primary }]} onPress={empty.cta.onPress}>
+                                    <Text style={[styles.emptyCtaText, { color: colors.primary }]}>{empty.cta.label}</Text>
+                                </TouchableOpacity>
+                            ) : null}
+                        </View>
+                    )
+                }
             />
-            {loading && !refreshing && (
-                <View style={{ padding: 16 }}>
-                    <JobCardSkeleton />
-                    <JobCardSkeleton />
-                    <JobCardSkeleton />
-                </View>
-            )}
+            {reviewTarget ? (
+                <ReviewSheet
+                    visible
+                    onClose={() => setReviewTarget(null)}
+                    userId={reviewTarget.userId}
+                    userName={reviewTarget.userName}
+                    applicationId={reviewTarget.applicationId}
+                    jobTitle={reviewTarget.jobTitle}
+                    onSubmitted={fetchData}
+                />
+            ) : null}
         </View>
     );
 }
 
 const styles = StyleSheet.create({
     root: { flex: 1 },
-    headerContainer: { marginBottom: 8 },
-    screenTitle: {
-        fontSize: 20,
-        fontWeight: "800",
-        marginBottom: 12,
-        letterSpacing: -0.4,
-    },
-    contentPadding: {
+    headerBlock: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 },
+    screenTitle: { fontSize: 24, fontFamily: Fonts.heading, marginBottom: 12 },
+    pillRow: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
+    pill: {
+        height: 34,
         paddingHorizontal: 16,
-        paddingTop: 8,
-        paddingBottom: 12,
-    },
-    tabSwitcher: {
-        flexDirection: 'row',
-        gap: 10,
-        marginBottom: 16,
-    },
-    quickMetricsRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        gap: 12,
-        marginBottom: 24,
-    },
-    metricCard: {
-        flex: 1,
-        borderRadius: 18,
-        padding: 14,
+        borderRadius: 17,
         borderWidth: 1,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    pillText: { fontSize: 14, fontWeight: "600" },
+    countLine: { fontSize: 13, marginTop: 16 },
+
+    separator: { height: StyleSheet.hairlineWidth, marginLeft: 76 },
+    row: {
+        flexDirection: "row",
         alignItems: "flex-start",
-        gap: 4,
-    },
-    metricIconBox: {
-        width: 32,
-        height: 32,
-        borderRadius: 10,
-        alignItems: "center",
-        justifyContent: "center",
-        marginBottom: 4,
-    },
-    metricValText: { fontSize: 16, fontWeight: '700' },
-    metricLabelText: { fontSize: 11, fontWeight: '500' },
-    tabBtn: {
-        flex: 1,
-        paddingVertical: 10,
-        borderRadius: 12,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderWidth: 1,
-        borderColor: '#E2E8F0',
-    },
-    tabBtnText: {
-        fontSize: 14,
-        fontWeight: '700',
-    },
-    sectionHeading: { fontSize: 18, fontWeight: '700', marginBottom: 14 },
-    categoryListContent: { paddingBottom: 10, gap: 10 },
-    categoryChip: {
-        paddingHorizontal: 18,
-        paddingVertical: 10,
-        borderRadius: 12,
-        borderWidth: 1.5,
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    categoryChipLabel: { fontSize: 14, fontWeight: '600' },
-    resultsHeaderRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginTop: 24,
-        marginBottom: 16,
-    },
-    resultsLabel: { fontSize: 15, fontWeight: '700' },
-    sortText: { fontSize: 13, fontWeight: '600' },
-    jobItemWrapper: {
-        marginBottom: 20,
-    },
-    postedActions: {
+        gap: 12,
         paddingHorizontal: 16,
-        gap: 10,
-        marginTop: -8,
-        marginBottom: 8,
+        paddingVertical: 14,
     },
-    applicantsBtn: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        paddingVertical: 12,
-        borderRadius: 12,
-    },
-    applicantsBtnText: { color: "#fff", fontSize: 14, fontWeight: "700" },
-    closeBtn: {
-        alignItems: "center",
-        paddingVertical: 10,
-        borderRadius: 10,
-        borderWidth: 1,
-    },
-    closeBtnText: { fontSize: 13, fontWeight: "600" },
-    closedBadge: {
-        alignSelf: "center",
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: 8,
-    },
-    closedBadgeText: { fontSize: 12, fontWeight: "700" },
-    matcherReviewCard: {
-        flexDirection: "row",
-        alignItems: "center",
-        backgroundColor: '#FFF',
-        padding: 16,
-        borderRadius: 20,
-        marginBottom: -15,
-        marginHorizontal: 16,
-        zIndex: 1,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 10,
-        elevation: 2,
-        borderWidth: 1,
-        borderColor: '#F1F5F9',
-    },
-    reviewerIconWrap: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        backgroundColor: '#F1F5F9',
-        alignItems: "center",
-        justifyContent: "center",
-        marginRight: 12,
-    },
-    reviewContent: {
-        flex: 1,
-    },
-    reviewerName: {
-        fontSize: 15,
-        fontWeight: '700',
-        color: '#1E293B',
-    },
-    reviewSubText: {
-        fontSize: 13,
-        color: '#64748B',
-        marginTop: 2,
-    },
-    miniBadge: {
-        backgroundColor: '#F1F5F9',
-        width: 24,
-        height: 24,
-        borderRadius: 12,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    miniBadgeText: {
-        fontSize: 12,
-        fontWeight: '700',
-        color: '#64748B',
-    },
-    emptyContainer: {
-        alignItems: "center",
-        marginTop: 50,
-    },
-    emptyTitle: {
-        fontSize: 16,
-        fontWeight: '600',
-        color: '#94A3B8',
-        marginTop: 10,
-    },
-    loader: {
-        ...StyleSheet.absoluteFillObject,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: 'rgba(255,255,255,0.5)',
-    },
-    freelancerCard: {
-        padding: 16,
-        borderRadius: 20,
-        borderWidth: 1,
-        gap: 12,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.05,
-        shadowRadius: 10,
-        elevation: 3,
-    },
-    freelancerHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-    },
-    freelancerAvatar: {
-        width: 44,
-        height: 44,
-        borderRadius: 22,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    avatarInitials: {
-        color: '#fff',
-        fontSize: 18,
-        fontWeight: '700',
-    },
-    freelancerName: {
-        fontSize: 16,
-        fontWeight: '700',
-    },
-    freelancerTitle: {
-        fontSize: 12,
-        fontWeight: '400',
-    },
-    ratingRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-        marginTop: 2,
-    },
-    ratingText: {
-        fontSize: 12,
-        fontWeight: '600',
-    },
-    convoBtn: {
-        width: 40,
-        height: 40,
-        borderRadius: 12,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    hireJobTag: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        borderRadius: 8,
-    },
-    hireJobLabel: {
-        fontSize: 11,
-        fontWeight: '600',
-    },
-    hireJobValue: {
-        fontSize: 11,
-        fontWeight: '700',
-        flex: 1,
-    },
-    skillBadgeRow: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 6,
-    },
-    miniSkillBadge: {
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-        borderRadius: 6,
-    },
-    miniSkillText: {
-        fontSize: 10,
-        fontWeight: '600',
-    },
+    logo: { width: 48, height: 48, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+    personAvatar: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
+    logoInitial: { fontSize: 18, fontWeight: "700" },
+    rowBody: { flex: 1, minWidth: 0, gap: 2 },
+    rowTitle: { fontSize: 16, fontWeight: "600", lineHeight: 21 },
+    rowSub: { fontSize: 14 },
+    rowMeta: { fontSize: 13 },
+    rowStatus: { fontSize: 12, fontWeight: "600", marginTop: 4 },
+    rowIconBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+
+    postedActions: { flexDirection: "row", gap: 8, paddingLeft: 76, paddingRight: 16, paddingBottom: 14, marginTop: -4 },
+    stateChip: { flexDirection: "row", alignItems: "center", gap: 4, height: 32, paddingHorizontal: 10, borderRadius: 16 },
+    stateChipText: { fontSize: 12, fontWeight: "700" },
+    outlineBtn: { height: 32, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+    outlineBtnText: { fontSize: 13, fontWeight: "700" },
+
+    emptyContainer: { alignItems: "center", paddingHorizontal: 40, paddingTop: 72 },
+    emptyIcon: { width: 72, height: 72, borderRadius: 36, alignItems: "center", justifyContent: "center", marginBottom: 16 },
+    emptyTitle: { fontSize: 18, fontFamily: Fonts.heading, textAlign: "center" },
+    emptyBody: { fontSize: 14, lineHeight: 20, textAlign: "center", marginTop: 6 },
+    emptyCta: { marginTop: 20, height: 38, paddingHorizontal: 22, borderRadius: 19, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+    emptyCtaText: { fontSize: 15, fontWeight: "700" },
 });

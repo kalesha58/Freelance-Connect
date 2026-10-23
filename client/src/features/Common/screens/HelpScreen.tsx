@@ -15,6 +15,7 @@ import Feather from "react-native-vector-icons/Feather";
 
 import { BRAND_NAME, BRAND_PLUS } from "@/constants/brand";
 import { useColors } from "@/hooks/useColors";
+import { Fonts } from "@/theme";
 
 const FAQS = [
     { q: "How do I delete my account or data?", a: "Open Settings, tap Delete account, confirm, and enter your current password. Your account and personal data are removed immediately. Some records may be retained only where required by law (for example tax or accounting). This applies to freelancers and hiring partners alike." },
@@ -135,7 +136,7 @@ const styles = StyleSheet.create({
     headerHeadingLabel: { fontSize: 18, fontWeight: '700' },
     helpContentArea: { padding: 16, gap: 12 },
     heroContextCard: { borderRadius: 20, padding: 24, alignItems: "center", gap: 8, marginBottom: 6 },
-    heroHeadingTitle: { color: "#fff", fontSize: 20, fontWeight: '700' },
+    heroHeadingTitle: { color: "#fff", fontSize: 20, fontFamily: Fonts.heading},
     heroSubDescription: { color: "rgba(255,255,255,0.7)", fontSize: 13, fontWeight: '400' },
     sectionHeadingTitle: { fontSize: 17, fontWeight: '700', marginTop: 4 },
     faqAccordionCard: { borderRadius: 14, padding: 16, borderWidth: 1 },

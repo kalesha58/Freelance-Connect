@@ -17,6 +17,7 @@ import { RootStackParamList } from '@/navigation/types';
 import Button from '@/components/Button';
 import { Typography, Spacing, BorderRadius } from '@/theme';
 import { useColors } from '@/hooks/useColors';
+import { COLORS_LIGHT } from '@/theme/colors';
 
 const { width } = Dimensions.get('window');
 
@@ -36,7 +37,7 @@ const slides: Slide[] = [
     {
         id: '1',
         emoji: '🧑💼',
-        emojiBackground: '#EEF2FF',
+        emojiBackground: COLORS_LIGHT.primaryLight,
         title: 'Hire Skilled Professionals',
         description:
             'Find trusted freelancers for any job quickly and securely. Browse profiles, reviews, and portfolios.',
@@ -44,7 +45,7 @@ const slides: Slide[] = [
     {
         id: '2',
         emoji: '💼',
-        emojiBackground: '#F0FDF4',
+        emojiBackground: COLORS_LIGHT.primaryLight,
         title: 'Earn as a Freelancer',
         description:
             'Showcase your skills and get paid what you\'re worth. Set your own rates and work on your schedule.',
@@ -52,7 +53,7 @@ const slides: Slide[] = [
     {
         id: '3',
         emoji: '💬',
-        emojiBackground: '#FFF7ED',
+        emojiBackground: COLORS_LIGHT.primaryLight,
         title: 'Fast & Easy Communication',
         description:
             'Chat, collaborate, and complete work seamlessly. Built-in tools for smooth project management.',
@@ -92,7 +93,7 @@ const OnboardingScreen: React.FC<Props> = ({ navigation }) => {
 
     return (
         <View style={[styles.container, { backgroundColor: colors.background }]}>
-            <StatusBar barStyle={colors.background === '#F8FAFC' ? 'dark-content' : 'light-content'} backgroundColor={colors.background} />
+            <StatusBar barStyle={colors.background === '#F5F7FA' ? 'dark-content' : 'light-content'} backgroundColor={colors.background} />
 
             {currentIndex < slides.length - 1 && (
                 <View style={[styles.skipRow, { paddingTop: Math.max(insets.top, Spacing.md) }]}>

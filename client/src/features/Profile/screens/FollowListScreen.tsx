@@ -129,7 +129,7 @@ export default function FollowListScreen() {
                     ListEmptyComponent={
                         <Text style={{ color: colors.mutedForeground, textAlign: "center", marginTop: 40 }}>
                             {mode === "followers"
-                                ? "No followers yet. Keep your profile polished to grow your network."
+                                ? "No followers yet."
                                 : "You’re not following anyone yet. Discover freelancers from Jobs or Community."}
                         </Text>
                     }

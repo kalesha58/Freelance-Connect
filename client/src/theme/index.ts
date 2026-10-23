@@ -10,6 +10,15 @@ export const Colors = {
     white: '#FFFFFF',
 };
 
+/**
+ * Heading typeface (Bricolage Grotesque). Body text stays on the system font.
+ * Use instead of fontWeight: on Android a custom family plus fontWeight can fall back to the system font.
+ */
+export const Fonts = {
+    heading: 'BricolageGrotesque-Bold',
+    headingHeavy: 'BricolageGrotesque-ExtraBold',
+};
+
 export const Spacing = {
     xs: 4,
     sm: 8,

@@ -1,6 +1,7 @@
 export type MainTabParamList = {
     Feed: undefined;
     Jobs: undefined;
+    CreateTab: undefined;
     MyJobs: undefined;
     Notifications: undefined;
 };
@@ -40,7 +41,8 @@ export type RootStackParamList = {
     };
     Applicants: { jobId: string; jobTitle: string };
     HireConfirm: { applicantId: string; jobId: string };
-    FreelancerProfile: { id: string };
+    /** applicationId: set when opened from a job applicant list, so views reach the applicant timeline. */
+    FreelancerProfile: { id: string; applicationId?: string };
     Search: undefined;
     FilterModal: undefined;
     CreatePost: undefined;
@@ -58,7 +60,7 @@ export type RootStackParamList = {
     Notifications: undefined;
     Help: undefined;
     Terms: undefined;
-    Report: { targetId?: string; targetType?: 'user' | 'post' | 'job'; targetName?: string } | undefined;
+    Report: { targetId?: string; targetType?: 'user' | 'post' | 'job' | 'comment' | 'status'; targetName?: string } | undefined;
     NewChat: undefined;
     MessageSettings: undefined;
     SearchMessages: undefined;

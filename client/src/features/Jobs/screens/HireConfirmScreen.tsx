@@ -29,6 +29,7 @@ type HireConfirmRouteProp = RouteProp<{
 }, 'HireConfirm'>;
 
 import { useApp } from "@/context/AppContext";
+import { Fonts } from "@/theme";
 
 /**
  * HireConfirmScreen provides a point of commitment for requesters.
@@ -211,7 +212,7 @@ const styles = StyleSheet.create({
     successRootContainer: { flex: 1, alignItems: "center", justifyContent: "center", padding: 20 },
     successCardPresentation: { width: "100%", borderRadius: 24, padding: 28, borderWidth: 1, alignItems: "center", gap: 14 },
     successIconOuterCircle: { width: 96, height: 96, borderRadius: 32, alignItems: "center", justifyContent: "center" },
-    successTitleHeading: { fontSize: 24, fontWeight: '700' },
+    successTitleHeading: { fontSize: 24, fontFamily: Fonts.heading},
     successDescriptionCopy: { fontSize: 14, fontWeight: '400', textAlign: "center", lineHeight: 21 },
     confirmationSummaryBox: { width: "100%", borderRadius: 12, padding: 14, alignItems: "center" },
     confVendorName: { fontSize: 16, fontWeight: '700' },
@@ -227,7 +228,7 @@ const styles = StyleSheet.create({
     hiringTargetContext: { fontSize: 12, fontWeight: '600', textTransform: "uppercase", letterSpacing: 0.5 },
     targetAvatarCircle: { width: 72, height: 72, borderRadius: 36, alignItems: "center", justifyContent: "center", marginVertical: 6 },
     targetAvatarInitials: { color: "#fff", fontSize: 28, fontWeight: '700' },
-    targetProfileName: { fontSize: 20, fontWeight: '700' },
+    targetProfileName: { fontSize: 20, fontFamily: Fonts.heading},
     targetProfessionalTitle: { fontSize: 13, fontWeight: '400' },
     targetRatingLine: { flexDirection: "row", alignItems: "center", gap: 5 },
     targetRatingValue: { fontSize: 14, fontWeight: '600' },

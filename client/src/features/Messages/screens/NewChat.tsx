@@ -111,7 +111,7 @@ function NewChatTopHeader({
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
                     <Feather name="message-circle" size={22} color={colors.foreground} />
-                    {unreadTotal > 0 ? <View style={styles.headerMsgDot} /> : null}
+                    {unreadTotal > 0 ? <View style={[styles.headerMsgDot, { backgroundColor: colors.destructive, borderColor: colors.card }]} /> : null}
                 </TouchableOpacity>
             </View>
         </View>
@@ -389,9 +389,7 @@ const styles = StyleSheet.create({
         width: 8,
         height: 8,
         borderRadius: 4,
-        backgroundColor: "#EF4444",
         borderWidth: 1.5,
-        borderColor: "#FFFFFF",
     },
     connectingBanner: {
         flexDirection: "row",

@@ -123,7 +123,7 @@ export default function CreateJobScreen() {
                         <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Main Headline*</Text>
                         <TextInput
                             style={[styles.inputBox, { backgroundColor: colors.background, borderColor: errors.title ? colors.destructive : colors.border, color: colors.foreground }]}
-                            placeholder="e.g. Flutter Developer for Logistics Dashboard"
+                            placeholder="What do you need done?"
                             placeholderTextColor={colors.mutedForeground}
                             value={title}
                             onChangeText={setTitle}
@@ -175,7 +175,7 @@ export default function CreateJobScreen() {
                         <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Location*</Text>
                         <TextInput
                             style={[styles.inputBox, { backgroundColor: colors.background, borderColor: errors.location ? colors.destructive : colors.border, color: colors.foreground }]}
-                            placeholder="e.g. Remote, New York, London"
+                            placeholder="City, area or Remote"
                             placeholderTextColor={colors.mutedForeground}
                             value={location}
                             onChangeText={setLocation}
@@ -242,7 +242,7 @@ export default function CreateJobScreen() {
                             <Ionicons name="time-outline" size={18} color={colors.mutedForeground} />
                             <TextInput
                                 style={[styles.iconText, { color: colors.foreground }]}
-                                placeholder="e.g. 25 Oct 2025 (optional)"
+                                placeholder="Deadline (optional)"
                                 placeholderTextColor={colors.mutedForeground}
                                 value={deadline}
                                 onChangeText={setDeadline}

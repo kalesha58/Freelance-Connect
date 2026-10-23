@@ -10,8 +10,10 @@
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		6576A5378051B55A1CFC6CB2 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 4B1C581EBC8BFB023853BF01 /* GoogleService-Info.plist */; };
 		73EBB52800F67E762D11CCFC /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
+		75FFC0499AEC2817DAB5FFEF /* BricolageGrotesque-ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 817D3CB7E85FE4B159A2345D /* BricolageGrotesque-ExtraBold.ttf */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
+		9713D208EC80A4323E79B07E /* BricolageGrotesque-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C98AC4DFC3510121720EE542 /* BricolageGrotesque-Bold.ttf */; };
 		B9F4E3D20C5D6B7182930451 /* ip.txt in Resources */ = {isa = PBXBuildFile; fileRef = A8F3E2D19B4C5A6071829341 /* ip.txt */; };
 		EF0DC26D7F1263FC4756916E /* Pods_freelance.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 10B11543E38DA3CEB882ECA5 /* Pods_freelance.framework */; };
 /* End PBXBuildFile section */
@@ -26,8 +28,10 @@
 		4B1C581EBC8BFB023853BF01 /* GoogleService-Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; name = "GoogleService-Info.plist"; path = "freelance/GoogleService-Info.plist"; sourceTree = "<group>"; };
 		5709B34CF0A7D63546082F79 /* Pods-freelance.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-freelance.release.xcconfig"; path = "Target Support Files/Pods-freelance/Pods-freelance.release.xcconfig"; sourceTree = "<group>"; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = freelance/AppDelegate.swift; sourceTree = "<group>"; };
+		817D3CB7E85FE4B159A2345D /* BricolageGrotesque-ExtraBold.ttf */ = {isa = PBXFileReference; includeInIndex = 1; name = "BricolageGrotesque-ExtraBold.ttf"; path = "../assets/fonts/BricolageGrotesque-ExtraBold.ttf"; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = freelance/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		A8F3E2D19B4C5A6071829341 /* ip.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = ip.txt; path = freelance/ip.txt; sourceTree = "<group>"; };
+		C98AC4DFC3510121720EE542 /* BricolageGrotesque-Bold.ttf */ = {isa = PBXFileReference; includeInIndex = 1; name = "BricolageGrotesque-Bold.ttf"; path = "../assets/fonts/BricolageGrotesque-Bold.ttf"; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
@@ -81,6 +85,7 @@
 				83CBBA001A601CBA00E9B192 /* Products */,
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
 				BBD78D7AC51CEA395F1C20DB /* Pods */,
+				F39EF334B1A7035876C93BCC /* Fonts */,
 			);
 			indentWidth = 2;
 			sourceTree = "<group>";
@@ -102,6 +107,15 @@
 				5709B34CF0A7D63546082F79 /* Pods-freelance.release.xcconfig */,
 			);
 			path = Pods;
+			sourceTree = "<group>";
+		};
+		F39EF334B1A7035876C93BCC /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				C98AC4DFC3510121720EE542 /* BricolageGrotesque-Bold.ttf */,
+				817D3CB7E85FE4B159A2345D /* BricolageGrotesque-ExtraBold.ttf */,
+			);
+			name = Fonts;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -172,6 +186,8 @@
 				73EBB52800F67E762D11CCFC /* PrivacyInfo.xcprivacy in Resources */,
 				6576A5378051B55A1CFC6CB2 /* GoogleService-Info.plist in Resources */,
 				B9F4E3D20C5D6B7182930451 /* ip.txt in Resources */,
+				9713D208EC80A4323E79B07E /* BricolageGrotesque-Bold.ttf in Resources */,
+				75FFC0499AEC2817DAB5FFEF /* BricolageGrotesque-ExtraBold.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -318,7 +334,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = G9PQL69SX5;
+				DEVELOPMENT_TEAM = 4UHS4A2K4S;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = freelance/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Kaam Hub Connect";
@@ -327,13 +343,13 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 3;
+				MARKETING_VERSION = 1.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.freelance.skilllynk;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kaamhubconnect.app;
 				PRODUCT_NAME = freelance;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -355,7 +371,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = G9PQL69SX5;
+				DEVELOPMENT_TEAM = 4UHS4A2K4S;
 				INFOPLIST_FILE = freelance/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Kaam Hub Connect";
 				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
@@ -363,13 +379,13 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 3;
+				MARKETING_VERSION = 1.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.freelance.skilllynk;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kaamhubconnect.app;
 				PRODUCT_NAME = freelance;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

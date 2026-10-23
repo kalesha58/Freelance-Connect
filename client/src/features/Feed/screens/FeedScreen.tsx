@@ -9,7 +9,6 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
-import Feather from "react-native-vector-icons/Feather";
 import { IPost, PostCard } from "@/components/PostCard/PostCard";
 import { MarketingPostCard } from "@/components/MarketingPostCard/MarketingPostCard";
 import { useColors } from "@/hooks/useColors";
@@ -114,7 +113,7 @@ export default function FeedScreen() {
                 }
                 contentContainerStyle={[
                     styles.listContent,
-                    { paddingBottom: 88 + insets.bottom },
+                    { paddingBottom: 24 + insets.bottom },
                 ]}
                 showsVerticalScrollIndicator={false}
                 onEndReached={() => {
@@ -141,15 +140,6 @@ export default function FeedScreen() {
                     );
                 }}
             />
-
-            <TouchableOpacity
-                style={[styles.fab, { backgroundColor: colors.primary, bottom: 16 + insets.bottom }]}
-                onPress={goCreatePost}
-                accessibilityLabel="Create post"
-                activeOpacity={0.9}
-            >
-                <Feather name="plus" size={24} color="#fff" />
-            </TouchableOpacity>
         </View>
     );
 }
@@ -172,19 +162,5 @@ const styles = StyleSheet.create({
         fontSize: 13,
         fontWeight: "600",
         textAlign: "center",
-    },
-    fab: {
-        position: "absolute",
-        right: 20,
-        width: 52,
-        height: 52,
-        borderRadius: 26,
-        alignItems: "center",
-        justifyContent: "center",
-        elevation: 6,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.2,
-        shadowRadius: 6,
     },
 });
