@@ -64,6 +64,19 @@ export default function PrivacyPage() {
                   </div>
 
                   <div>
+                    <h3 className="text-xl font-semibold text-foreground">Account Verification & OTP System (Password Reset & Login)</h3>
+                    <p className="mt-2">
+                      To safeguard user accounts and prevent unauthorized access, <strong>Kaam Hub Connect</strong> implements a secure One-Time Password (OTP) verification system for account registration, identity verification, and the <strong>Forgot Password / Account Recovery</strong> workflow:
+                    </p>
+                    <ul className="mt-2 list-disc pl-5 space-y-1.5 text-sm">
+                      <li><strong>Verification Data</strong>: When you register or initiate a password reset, we collect your verified email address or mobile phone number to deliver a time-sensitive 6-digit OTP code.</li>
+                      <li><strong>Purpose of Collection</strong>: Verification codes are processed strictly to confirm account ownership, prevent account takeover, prevent bot or abusive registrations, and allow legitimate users to reset forgotten credentials.</li>
+                      <li><strong>Ephemeral & Hashed Storage</strong>: OTP codes are cryptographically hashed using industry-standard hashing algorithms before validation. Codes are subject to strict rate limits (maximum failed attempt thresholds) and automatic expiration timeouts. Once verified or expired, OTP records are permanently invalidated and removed.</li>
+                      <li><strong>Zero Marketing Abuse</strong>: Contact details used for OTP dispatch are reserved exclusively for critical security and authentication notifications; they are never sold, rented, or used for unsolicited commercial marketing.</li>
+                    </ul>
+                  </div>
+
+                  <div>
                     <h3 className="text-xl font-semibold text-foreground">Financial Information</h3>
                     <p className="mt-2">
                       Our App integrates with <strong>Razorpay</strong> to facilitate payments (subscriptions, boosts, and earnings).
@@ -114,6 +127,7 @@ export default function PrivacyPage() {
                     <li className="flex items-center gap-2 text-sm font-medium">Google Play Services</li>
                     <li className="flex items-center gap-2 text-sm font-medium">Firebase (Analytics, Cloud Messaging, Firestore, Real-time Database)</li>
                     <li className="flex items-center gap-2 text-sm font-medium">Razorpay (Payment Gateway)</li>
+                    <li className="flex items-center gap-2 text-sm font-medium">Transactional Email & SMS Gateways (for secure OTP delivery and account alerts)</li>
                   </ul>
                 </div>
               </section>
@@ -156,7 +170,7 @@ export default function PrivacyPage() {
               <section>
                 <h2 className="text-2xl font-bold text-foreground">4. Security</h2>
                 <p className="mt-4">
-                  We value your trust in providing us your Personal Information, thus we are striving to use commercially acceptable means of protecting it. But remember that no method of transmission over the internet, or method of electronic storage is 100% secure and reliable, and we cannot guarantee its absolute security.
+                  We value your trust in providing us your Personal Information, thus we strive to use commercially acceptable means of protecting it. This includes cryptographically hashing passwords and OTP verification tokens, enforcing rate-limits on authentication endpoints to deter brute-force attacks, and employing encrypted transmission protocols (HTTPS/TLS). Remember, however, that no method of transmission over the internet or method of electronic storage is 100% secure and reliable, and we cannot guarantee its absolute security.
                 </p>
               </section>
 
@@ -197,7 +211,8 @@ export default function PrivacyPage() {
                 <div className="mt-6 space-y-2 text-sm">
                   <p><strong>Account deletion (web):</strong> <a href="https://skill-link-portfolio.vercel.app/account-deletion-info" className="text-primary hover:underline">https://skill-link-portfolio.vercel.app/account-deletion-info</a></p>
                   <p><strong>Email:</strong> <a href="mailto:kaleshabox8@gmail.com" className="text-primary hover:underline">kaleshabox8@gmail.com</a></p>
-                  <p><strong>Developer:</strong> Kaam Hub Connect</p>
+                  <p><strong>Founder:</strong> Harsha</p>
+                  <p><strong>Platform / Developer:</strong> Kaam Hub Connect</p>
                   <p><strong>Address:</strong> 171 Mahindra Luxuria, Pocharam, Sagareddy, Telangana, India - 502293</p>
                 </div>
               </section>

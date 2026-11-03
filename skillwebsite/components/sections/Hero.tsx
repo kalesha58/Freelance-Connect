@@ -1,3 +1,5 @@
+import Image from "next/image";
+
 export function Hero() {
   return (
     <section
@@ -10,9 +12,18 @@ export function Hero() {
       />
       <div className="relative mx-auto max-w-7xl px-4 pb-20 pt-16 sm:px-6 sm:pb-28 sm:pt-24 lg:px-8">
         <div className="mx-auto max-w-3xl text-center">
-          <p className="inline-flex items-center rounded-full border border-border bg-surface/80 px-4 py-1.5 text-sm font-medium text-muted-foreground shadow-sm backdrop-blur">
-            Hire skilled people · Earn as a freelancer
-          </p>
+          <div className="inline-flex items-center gap-2.5 rounded-full border border-border bg-surface/90 px-4 py-1.5 text-sm font-medium text-foreground shadow-sm backdrop-blur">
+            <div className="relative h-4 w-4 shrink-0">
+              <Image
+                src="/logo.png"
+                alt="Kaam Hub Connect"
+                width={16}
+                height={16}
+                className="h-full w-full object-contain"
+              />
+            </div>
+            <span>Hire skilled people · Earn as a freelancer</span>
+          </div>
           <h1
             id="hero-heading"
             className="mt-6 text-4xl font-semibold tracking-tight text-foreground sm:text-5xl sm:leading-tight lg:text-6xl"

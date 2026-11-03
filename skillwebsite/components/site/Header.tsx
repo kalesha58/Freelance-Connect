@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -19,15 +20,21 @@ export function Header() {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link
           href="/"
-          className="flex items-center gap-2 font-semibold tracking-tight text-foreground"
+          className="group flex items-center gap-3 font-semibold tracking-tight text-foreground"
         >
-          <span
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground"
-            aria-hidden
-          >
-            S
+          <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white p-1 shadow-sm ring-1 ring-border/80 transition-transform group-hover:scale-105">
+            <Image
+              src="/logo.png"
+              alt="Kaam Hub Connect Logo"
+              width={36}
+              height={36}
+              className="h-full w-full object-contain"
+              priority
+            />
+          </div>
+          <span className="text-lg font-bold tracking-tight text-foreground">
+            Kaam Hub Connect
           </span>
-          Kaam Hub Connect
         </Link>
 
         <nav className="hidden items-center gap-1 md:flex" aria-label="Main">

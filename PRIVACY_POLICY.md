@@ -18,6 +18,13 @@ We collect personal information that you provide to us directly when you create 
 *   **Profile Data**: Education, work experience, skills, and portfolio media (images/videos).
 *   **Communication Data**: Messages and attachments sent through the in-app chat system.
 
+### Account Verification & OTP System (Password Reset & Login)
+To safeguard user accounts and protect against unauthorized access, **Kaam Hub Connect** implements a secure One-Time Password (OTP) verification system:
+*   **Verification Data**: When you register or initiate a password reset (Forgot Password), we collect your verified email address or mobile phone number to deliver a time-sensitive 6-digit OTP code.
+*   **Purpose**: Codes are processed strictly to confirm account ownership, prevent account takeover, mitigate automated bot registrations, and enable secure password resets.
+*   **Ephemeral & Hashed Storage**: OTP codes are cryptographically hashed using standard hashing protocols before verification, subjected to rate-limiting thresholds (to prevent brute-force attacks), and automatically expire within minutes. Verified or expired codes are permanently purged.
+*   **Zero Marketing Use**: Contact information collected for OTP delivery is used solely for authentication and critical security messages; it is never sold or used for marketing.
+
 ### Financial Information
 Our App integrates with **Razorpay** to facilitate payments (subscriptions, boosts, and earnings). 
 *   We do not store your full credit card or bank details on our servers. 
@@ -47,6 +54,7 @@ We want to inform users of this Service that these third parties have access to 
 *   **Google Play Services**
 *   **Firebase (Analytics, Cloud Messaging, Firestore, Real-time Database)**
 *   **Razorpay (Payment Gateway)**
+*   **Transactional Email & SMS Gateways (for secure OTP delivery and critical account notifications)**
 
 ---
 
@@ -96,5 +104,6 @@ If you have any questions or suggestions about our Privacy Policy, do not hesita
 **Account deletion (web):** [https://skill-link-portfolio.vercel.app/account-deletion-info](https://skill-link-portfolio.vercel.app/account-deletion-info)
 
 **Email:** kaleshabox8@gmail.com
-**Developer:** Kaam Hub Connect
+**Founder:** Harsha
+**Platform / Developer:** Kaam Hub Connect
 **Address:** 171 Mahindra Luxuria, Pocharam, Sagareddy, Telangana, India - 502293
