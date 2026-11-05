@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { createNativeBottomTabNavigator } from '@bottom-tabs/react-navigation';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import Feather from 'react-native-vector-icons/Feather';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MainAppHeader } from '@/components/MainAppHeader';
 import { SideMenuDrawer } from '@/components/SideMenuDrawer';
@@ -14,12 +18,15 @@ import { useApp } from '@/context/AppContext';
 import { MainTabParamList } from './types';
 import { hapticSelection } from '@/utils/haptics';
 
-const Tab = createNativeBottomTabNavigator<MainTabParamList>();
+const IOSTab = createNativeBottomTabNavigator<MainTabParamList>();
+const AndroidTab = createBottomTabNavigator<MainTabParamList>();
 
 /**
  * MainTabNavigator provides the core tab-based navigation for the application.
+ * Uses native Apple liquid-glass tabs on iOS, and a customized floating pill bar on Android/Web.
  */
 export const MainTabNavigator = () => {
+    const insets = useSafeAreaInsets();
     const colors = useColors();
     const { user, notificationUnreadCount } = useApp();
     const isIOS = Platform.OS === 'ios';
@@ -34,73 +41,196 @@ export const MainTabNavigator = () => {
                     onAvatarPress={() => setDrawerVisible(true)}
                     title={activeTab === 'Notifications' ? 'Notifications' : undefined}
                 />
-                <Tab.Navigator
-                    initialRouteName="Feed"
-                    screenListeners={{
-                        tabPress: () => hapticSelection(),
-                        state: (e) => {
-                            const state = e.data.state;
-                            const name = state?.routes?.[state.index]?.name as keyof MainTabParamList | undefined;
-                            if (name) setActiveTab(name);
-                        },
-                    }}
-                    // iOS 26+: the tab bar shrinks to a compact pill while scrolling down and expands on scroll up (like Instagram)
-                    minimizeBehavior="onScrollDown"
-                    tabBarActiveTintColor={colors.primary}
-                    tabBarInactiveTintColor={colors.mutedForeground}
-                >
-                    <Tab.Screen
-                        name="Feed"
-                        component={FeedScreen}
-                        options={{
-                            tabBarLabel: 'Community',
-                            tabBarIcon: () => isIOS ? { sfSymbol: 'newspaper' } : (undefined as any),
-                        }}
-                    />
-                    <Tab.Screen
-                        name="Jobs"
-                        component={HomeScreen}
-                        options={{
-                            tabBarLabel: 'Jobs',
-                            tabBarIcon: () => isIOS ? { sfSymbol: 'briefcase' } : (undefined as any),
-                        }}
-                    />
-                    <Tab.Screen
-                        name="CreateTab"
-                        component={View}
-                        listeners={({ navigation }) => ({
-                            tabPress: (e) => {
-                                e.preventDefault();
-                                // Hiring roles post jobs from job tabs; everywhere else "+" creates a community post.
-                                const target = isHiringRole && activeTab !== 'Feed' ? 'CreateJob' : 'CreatePost';
-                                (navigation as any)?.navigate(target);
+                {isIOS ? (
+                    <IOSTab.Navigator
+                        initialRouteName="Feed"
+                        screenListeners={{
+                            tabPress: () => hapticSelection(),
+                            state: (e) => {
+                                const state = e.data.state;
+                                const name = state?.routes?.[state.index]?.name as keyof MainTabParamList | undefined;
+                                if (name) setActiveTab(name);
                             },
-                        })}
-                        options={{
-                            tabBarLabel: 'Create',
-                            tabBarIcon: () => isIOS ? { sfSymbol: 'plus.circle.fill' } : (undefined as any),
                         }}
-                    />
-                    <Tab.Screen
-                        name="MyJobs"
-                        component={MyJobsScreen}
-                        options={{
-                            tabBarLabel: 'My jobs',
-                            tabBarIcon: () => isIOS ? { sfSymbol: 'folder' } : (undefined as any),
-                        }}
-                    />
-                    <Tab.Screen
-                        name="Notifications"
-                        component={NotificationsScreen}
-                        options={{
-                            tabBarLabel: 'Notifications',
-                            tabBarIcon: () => isIOS ? { sfSymbol: 'bell' } : (undefined as any),
-                            tabBarBadge: notificationUnreadCount > 0
+                        // iOS 26+: the tab bar shrinks to a compact pill while scrolling down and expands on scroll up (like Instagram)
+                        minimizeBehavior="onScrollDown"
+                        tabBarActiveTintColor={colors.primary}
+                        tabBarInactiveTintColor={colors.mutedForeground}
+                    >
+                        <IOSTab.Screen
+                            name="Feed"
+                            component={FeedScreen}
+                            options={{
+                                tabBarLabel: 'Community',
+                                tabBarIcon: () => ({ sfSymbol: 'newspaper' }),
+                            }}
+                        />
+                        <IOSTab.Screen
+                            name="Jobs"
+                            component={HomeScreen}
+                            options={{
+                                tabBarLabel: 'Jobs',
+                                tabBarIcon: () => ({ sfSymbol: 'briefcase' }),
+                            }}
+                        />
+                        <IOSTab.Screen
+                            name="CreateTab"
+                            component={View}
+                            listeners={({ navigation }) => ({
+                                tabPress: (e) => {
+                                    e.preventDefault();
+                                    // Hiring roles post jobs from job tabs; everywhere else "+" creates a community post.
+                                    const target = isHiringRole && activeTab !== 'Feed' ? 'CreateJob' : 'CreatePost';
+                                    (navigation as any)?.navigate(target);
+                                },
+                            })}
+                            options={{
+                                tabBarLabel: 'Create',
+                                tabBarIcon: () => ({ sfSymbol: 'plus.circle.fill' }),
+                            }}
+                        />
+                        <IOSTab.Screen
+                            name="MyJobs"
+                            component={MyJobsScreen}
+                            options={{
+                                tabBarLabel: 'My jobs',
+                                tabBarIcon: () => ({ sfSymbol: 'folder' }),
+                            }}
+                        />
+                        <IOSTab.Screen
+                            name="Notifications"
+                            component={NotificationsScreen}
+                            options={{
+                                tabBarLabel: 'Notifications',
+                                tabBarIcon: () => ({ sfSymbol: 'bell' }),
+                                tabBarBadge: notificationUnreadCount > 0
                                 ? (notificationUnreadCount > 99 ? '99+' : String(notificationUnreadCount))
                                 : undefined,
+                            }}
+                        />
+                    </IOSTab.Navigator>
+                ) : (
+                    <AndroidTab.Navigator
+                        initialRouteName="Feed"
+                        screenListeners={{
+                            tabPress: () => hapticSelection(),
+                            state: (e) => {
+                                const state = e.data.state;
+                                const name = state?.routes?.[state.index]?.name as keyof MainTabParamList | undefined;
+                                if (name) setActiveTab(name);
+                            },
                         }}
-                    />
-                </Tab.Navigator>
+                        screenOptions={{
+                            headerShown: false,
+                            tabBarActiveTintColor: colors.primary,
+                            tabBarInactiveTintColor: colors.mutedForeground,
+                            tabBarHideOnKeyboard: true,
+                            tabBarStyle: {
+                                position: 'absolute',
+                                left: 16,
+                                right: 16,
+                                bottom: Math.max(insets.bottom, 12),
+                                height: 64,
+                                borderRadius: 32,
+                                backgroundColor: colors.card,
+                                borderTopWidth: 0,
+                                borderWidth: 1,
+                                borderColor: colors.border,
+                                elevation: 8,
+                                shadowColor: '#000',
+                                shadowOffset: { width: 0, height: 4 },
+                                shadowOpacity: 0.1,
+                                shadowRadius: 12,
+                                paddingBottom: 6,
+                                paddingTop: 6,
+                            },
+                            tabBarLabelStyle: {
+                                fontSize: 10,
+                                fontWeight: '600',
+                                marginTop: 1,
+                            },
+                        }}
+                    >
+                        <AndroidTab.Screen
+                            name="Feed"
+                            component={FeedScreen}
+                            options={{
+                                tabBarLabel: 'Community',
+                                tabBarIcon: ({ color, focused }) => (
+                                    <View style={[styles.iconPill, focused && { backgroundColor: colors.primary + '18' }]}>
+                                        <Ionicons name={focused ? 'newspaper' : 'newspaper-outline'} size={20} color={color} />
+                                    </View>
+                                ),
+                            }}
+                        />
+                        <AndroidTab.Screen
+                            name="Jobs"
+                            component={HomeScreen}
+                            options={{
+                                tabBarLabel: 'Jobs',
+                                tabBarIcon: ({ color, focused }) => (
+                                    <View style={[styles.iconPill, focused && { backgroundColor: colors.primary + '18' }]}>
+                                        <Feather name="briefcase" size={19} color={color} />
+                                    </View>
+                                ),
+                            }}
+                        />
+                        <AndroidTab.Screen
+                            name="CreateTab"
+                            component={View}
+                            listeners={({ navigation }) => ({
+                                tabPress: (e) => {
+                                    e.preventDefault();
+                                    const target = isHiringRole && activeTab !== 'Feed' ? 'CreateJob' : 'CreatePost';
+                                    (navigation as any)?.navigate(target);
+                                },
+                            })}
+                            options={{
+                                tabBarLabel: 'Create',
+                                tabBarIcon: ({ color, focused }) => (
+                                    <View style={[styles.iconPill, focused && { backgroundColor: colors.primary + '18' }]}>
+                                        <Ionicons name={focused ? 'add-circle' : 'add-circle-outline'} size={22} color={color} />
+                                    </View>
+                                ),
+                            }}
+                        />
+                        <AndroidTab.Screen
+                            name="MyJobs"
+                            component={MyJobsScreen}
+                            options={{
+                                tabBarLabel: 'My jobs',
+                                tabBarIcon: ({ color, focused }) => (
+                                    <View style={[styles.iconPill, focused && { backgroundColor: colors.primary + '18' }]}>
+                                        <Feather name="folder" size={19} color={color} />
+                                    </View>
+                                ),
+                            }}
+                        />
+                        <AndroidTab.Screen
+                            name="Notifications"
+                            component={NotificationsScreen}
+                            options={{
+                                tabBarLabel: 'Notifications',
+                                tabBarIcon: ({ color, focused }) => (
+                                    <View style={[styles.iconPill, focused && { backgroundColor: colors.primary + '18' }]}>
+                                        <Ionicons name={focused ? 'notifications' : 'notifications-outline'} size={20} color={color} />
+                                    </View>
+                                ),
+                                tabBarBadge: notificationUnreadCount > 0
+                                    ? (notificationUnreadCount > 99 ? '99+' : notificationUnreadCount)
+                                    : undefined,
+                                tabBarBadgeStyle: {
+                                    backgroundColor: '#EF4444',
+                                    fontSize: 9,
+                                    minWidth: 16,
+                                    height: 16,
+                                    lineHeight: 16,
+                                    borderRadius: 8,
+                                },
+                            }}
+                        />
+                    </AndroidTab.Navigator>
+                )}
                 <SideMenuDrawer visible={drawerVisible} onClose={() => setDrawerVisible(false)} />
             </View>
         </MainSearchProvider>
@@ -110,5 +240,12 @@ export const MainTabNavigator = () => {
 const styles = StyleSheet.create({
     shell: {
         flex: 1,
+    },
+    iconPill: {
+        width: 44,
+        height: 28,
+        borderRadius: 14,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
 });

@@ -113,7 +113,7 @@ export default function FeedScreen() {
                 }
                 contentContainerStyle={[
                     styles.listContent,
-                    { paddingBottom: 24 + insets.bottom },
+                    { paddingBottom: 84 + insets.bottom },
                 ]}
                 showsVerticalScrollIndicator={false}
                 onEndReached={() => {

@@ -13,7 +13,8 @@
     "ios-kalesha": "npm run ios -- --device \"Kalesha's iPad\"",
     "android:bundle-release": "cd android && ./gradlew bundleRelease",
     "web": "webpack serve --mode development --config webpack.config.js",
-    "build:web": "webpack --mode production --config webpack.config.js"
+    "build:web": "webpack --mode production --config webpack.config.js",
+    "simulator:iphone17": "npm run ios -- --simulator=\"iPhone 17\""
   },
   "dependencies": {
     "@bottom-tabs/react-navigation": "^1.4.0",

@@ -9,6 +9,7 @@ import {
     View,
 } from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "react-native-vector-icons/Feather";
 
 import { useColors } from "@/hooks/useColors";
@@ -49,6 +50,7 @@ function matchesFilter(item: AppNotification, filter: NotificationFilter): boole
 }
 
 export default function NotificationsScreen() {
+    const insets = useSafeAreaInsets();
     const colors = useColors();
     const navigation = useNavigation<any>();
     const { searchQuery } = useMainSearch();
@@ -193,7 +195,7 @@ export default function NotificationsScreen() {
                 <FlatList
                     data={filteredItems}
                     keyExtractor={(item) => item._id}
-                    contentContainerStyle={{ paddingBottom: 40 }}
+                    contentContainerStyle={{ paddingBottom: 84 + insets.bottom }}
                     showsVerticalScrollIndicator={false}
                     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
                     renderItem={({ item }) => <NotificationRow item={item} onPress={handleItemPress} />}
