@@ -78,5 +78,13 @@ target 'freelance' do
       patched = contents.gsub(/-weak_framework "FirebaseFirestoreInternal"\s*/, '')
       File.write(path, patched) if patched != contents
     end
+
+    # Fix CocoaPods eval bug when drive/path contains apostrophe (e.g. /Volumes/Baig's/...)
+    frameworks_script = File.join(__dir__, 'Pods', 'Target Support Files', 'Pods-freelance', 'Pods-freelance-frameworks.sh')
+    if File.exist?(frameworks_script)
+      sh_contents = File.read(frameworks_script)
+      patched_sh = sh_contents.gsub(/eval "\$code_sign_cmd"/, '/usr/bin/codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY}" ${OTHER_CODE_SIGN_FLAGS:-} --preserve-metadata=identifier,entitlements "$1"')
+      File.write(frameworks_script, patched_sh) if patched_sh != sh_contents
+    end
   end
 end

@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MainAppHeader } from '@/components/MainAppHeader';
 import { SideMenuDrawer } from '@/components/SideMenuDrawer';
 import FeedScreen from '@/features/Feed/screens/FeedScreen';
+import CreatePostScreen from '@/features/Feed/screens/CreatePostScreen';
 import HomeScreen from '@/features/Jobs/screens/HomeScreen';
 import MyJobsScreen from '@/features/Jobs/screens/MyJobsScreen';
 import NotificationsScreen from '@/features/Common/screens/NotificationsScreen';
