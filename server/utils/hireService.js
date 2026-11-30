@@ -62,7 +62,7 @@ async function completeHire({ jobId, applicationId }) {
     job.status = 'closed';
     await job.save();
 
-    return { job, application };
+    return { job, application, autoRejectedApplicantIds: others.length ? (await Application.find({ _id: { $in: others.map((a) => a._id) } }).select('applicantId')).map((a) => a.applicantId) : [] };
 }
 
 /**

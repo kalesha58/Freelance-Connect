@@ -10,6 +10,35 @@ const BASE_URL = 'https://freelance-connect.vercel.app/api';
 
 interface RequestOptions extends RequestInit {
     body?: any;
+    /** Abort after this many ms (default 15s). */
+    timeoutMs?: number;
+}
+
+const DEFAULT_TIMEOUT_MS = 15000;
+const UPLOAD_TIMEOUT_MS = 60000;
+
+/** Friendly message shown when the phone can't reach the server. */
+export const NETWORK_ERROR_MESSAGE = "Can't reach the server. Check your connection and try again.";
+
+export function isNetworkError(error: any): boolean {
+    return !!error?.isNetworkError;
+}
+
+/** fetch with a hard timeout, so a dead connection never leaves a spinner running forever. */
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(url, { ...init, signal: init.signal ?? controller.signal });
+    } catch (err: any) {
+        const wrapped: any = new Error(
+            err?.name === 'AbortError' ? 'The request took too long. Please try again.' : NETWORK_ERROR_MESSAGE
+        );
+        wrapped.isNetworkError = true;
+        throw wrapped;
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 export const apiClient = async (endpoint: string, options: RequestOptions = {}) => {
@@ -29,8 +58,9 @@ export const apiClient = async (endpoint: string, options: RequestOptions = {}) 
         headers['Authorization'] = `Bearer ${token}`;
     }
 
+    const { timeoutMs = DEFAULT_TIMEOUT_MS, ...fetchOptions } = options;
     const config: RequestInit = {
-        ...options,
+        ...fetchOptions,
         headers,
     };
 
@@ -40,7 +70,15 @@ export const apiClient = async (endpoint: string, options: RequestOptions = {}) 
 
     let response;
     try {
-        response = await fetch(`${BASE_URL}${endpoint}`, config);
+        const method = (config.method || 'GET').toUpperCase();
+        try {
+            response = await fetchWithTimeout(`${BASE_URL}${endpoint}`, config, timeoutMs);
+        } catch (netErr: any) {
+            // Retry reads once; never retry writes (could double-post or double-apply)
+            if (method !== 'GET' || !netErr?.isNetworkError) throw netErr;
+            await new Promise<void>((r) => setTimeout(() => r(), 800));
+            response = await fetchWithTimeout(`${BASE_URL}${endpoint}`, config, timeoutMs);
+        }
 
         const contentType = response.headers.get('content-type');
         let data;
@@ -107,7 +145,7 @@ export const uploadImage = async (imageUri: string) => {
     }
 
     try {
-        const response = await fetch(`${BASE_URL}/upload`, {
+        const response = await fetchWithTimeout(`${BASE_URL}/upload`, {
             method: 'POST',
             body: formData,
             headers: {
@@ -115,7 +153,7 @@ export const uploadImage = async (imageUri: string) => {
                 'X-Device-Id': deviceId,
                 // Do NOT set Content-Type for FormData, the browser/fetch will set it with the boundary
             },
-        });
+        }, UPLOAD_TIMEOUT_MS);
 
         const contentType = response.headers.get('content-type');
         let data;
@@ -209,14 +247,14 @@ export const uploadResume = async (fileUri: string, fileName?: string): Promise<
     }
 
     try {
-        const response = await fetch(`${BASE_URL}/upload/resume`, {
+        const response = await fetchWithTimeout(`${BASE_URL}/upload/resume`, {
             method: 'POST',
             body: formData,
             headers: {
                 Authorization: `Bearer ${token}`,
                 'X-Device-Id': deviceId,
             },
-        });
+        }, UPLOAD_TIMEOUT_MS);
 
         const contentType = response.headers.get('content-type');
         let data: ResumeUploadResult & { message?: string };

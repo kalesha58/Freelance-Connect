@@ -270,20 +270,52 @@ router.get('/:id', optionalAuth, async (req, res) => {
 // @desc    Update a job
 // @route   PUT /api/jobs/:id
 // @access  Private
+const EDITABLE_JOB_FIELDS = ['title', 'description', 'category', 'location', 'budget', 'budgetType', 'skills', 'isRemote', 'deadline', 'deadlineLabel', 'status'];
+
 router.put('/:id', protect, async (req, res) => {
     try {
         const job = await Job.findById(req.params.id);
-
-        if (job) {
-            if (job.clientId.toString() !== req.user._id.toString()) {
-                return res.status(401).json({ message: 'User not authorized to update this job' });
-            }
-
-            const updatedJob = await Job.findByIdAndUpdate(req.params.id, req.body, { new: true });
-            res.json(updatedJob);
-        } else {
-            res.status(404).json({ message: 'Job not found' });
+        if (!job) return res.status(404).json({ message: 'Job not found' });
+        if (job.clientId.toString() !== req.user._id.toString()) {
+            return res.status(401).json({ message: 'User not authorized to update this job' });
         }
+
+        // Only the owner's editable fields; ownership, applicant counts and client info are server-managed
+        const updates = {};
+        for (const key of EDITABLE_JOB_FIELDS) {
+            if (req.body[key] !== undefined) updates[key] = req.body[key];
+        }
+        if (updates.status !== undefined) {
+            if (!['open', 'closed'].includes(updates.status)) {
+                return res.status(400).json({ message: 'Status can only be open or closed' });
+            }
+            if (updates.status === 'open') {
+                const hired = await Application.exists({ jobId: job._id, status: 'hired' });
+                if (hired) return res.status(409).json({ message: 'This job already has a hired freelancer' });
+            }
+        }
+
+        const contentKeys = Object.keys(updates).filter((k) => k !== 'status');
+        if (contentKeys.length) {
+            const merged = { ...job.toObject(), ...updates };
+            const validationError = validateCreateJobBody(merged);
+            if (validationError) return res.status(400).json({ message: validationError });
+            if (updates.title !== undefined) updates.title = String(updates.title).trim();
+            if (updates.description !== undefined) updates.description = String(updates.description).trim();
+            if (updates.category !== undefined) updates.category = String(updates.category).trim();
+            if (updates.location !== undefined) updates.location = String(updates.location).trim();
+            if (updates.budget !== undefined) updates.budget = String(updates.budget).replace(/[,₹\s]/g, '');
+            if (updates.skills !== undefined) updates.skills = normalizeSkills(updates.skills);
+            if (updates.isRemote !== undefined) updates.isRemote = !!updates.isRemote;
+            if (updates.deadline !== undefined || updates.deadlineLabel !== undefined) {
+                const parsed = parseDeadlineField(updates.deadline, updates.deadlineLabel);
+                updates.deadline = parsed.deadline || undefined;
+                updates.deadlineLabel = parsed.deadlineLabel || '';
+            }
+        }
+
+        const updatedJob = await Job.findByIdAndUpdate(req.params.id, { $set: updates }, { new: true, runValidators: true });
+        res.json(updatedJob);
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
@@ -301,6 +333,12 @@ router.delete('/:id', protect, async (req, res) => {
                 return res.status(401).json({ message: 'User not authorized to delete this job' });
             }
 
+            // Keep hire, completion and review history intact
+            const hired = await Application.exists({ jobId: job._id, status: 'hired' });
+            if (hired) {
+                return res.status(409).json({ message: 'This job has a hired freelancer. Close it instead of deleting.' });
+            }
+            await Application.deleteMany({ jobId: job._id });
             await Job.findByIdAndDelete(req.params.id);
             res.json({ message: 'Job removed' });
         } else {
@@ -369,8 +407,8 @@ router.post('/:id/apply', protect, async (req, res) => {
             timeline: [{ type: 'applied', at: new Date() }],
         });
 
-        job.applicants = (job.applicants || 0) + 1;
-        await job.save();
+        // Atomic so simultaneous applications are all counted
+        await Job.updateOne({ _id: job._id }, { $inc: { applicants: 1 } });
 
         trackReferralEvent({ userId: req.user._id, milestone: 'firstJobApplied' }).catch(() => {});
 
@@ -420,7 +458,7 @@ router.put('/applications/:id', protect, async (req, res) => {
         const wasHired = application.status === 'hired';
 
         if (status === 'hired') {
-            const { application: updated } = await completeHire({
+            const { application: updated, autoRejectedApplicantIds = [] } = await completeHire({
                 jobId: application.jobId._id,
                 applicationId: application._id,
             });
@@ -431,6 +469,10 @@ router.put('/applications/:id', protect, async (req, res) => {
                     applicant: { _id: application.applicantId },
                     applicationId: application._id,
                 }).catch(() => {});
+            }
+            // Everyone else who applied hears back instead of waiting forever
+            for (const applicantId of autoRejectedApplicantIds) {
+                notifyApplicantOnReject({ job: application.jobId, applicant: { _id: applicantId } }).catch(() => {});
             }
             return res.json(updated);
         }

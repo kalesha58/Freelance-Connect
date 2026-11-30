@@ -33,7 +33,7 @@ import { Fonts } from "@/theme";
 
 /**
  * HireConfirmScreen provides a point of commitment for requesters.
- * Explains the escrow and contract process while finalizing the transaction.
+ * Confirms a hire and explains what happens next.
  */
 export default function HireConfirmScreen() {
     const colors = useColors();
@@ -158,10 +158,10 @@ export default function HireConfirmScreen() {
                 <View style={[styles.workflowProcessCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                     <Text style={[styles.workflowTitleHeading, { color: colors.foreground }]}>What happens next?</Text>
                     {[
-                        { step: "1", text: "A contract will be sent to the freelancer for review", icon: "file-text" as const },
-                        { step: "2", text: "You'll be connected via chat to discuss details", icon: "message-circle" as const },
-                        { step: "3", text: "Work begins once the contract is accepted", icon: "play-circle" as const },
-                        { step: "4", text: "Payment is released upon milestone completion", icon: "wallet" as const },
+                        { step: "1", text: "The freelancer is notified, and other applicants are told the role is filled", icon: "bell" as const },
+                        { step: "2", text: "Agree on scope, timeline and payment in chat", icon: "message-circle" as const },
+                        { step: "3", text: "The job shows as In progress under My jobs → Hires", icon: "play-circle" as const },
+                        { step: "4", text: "Mark it completed when the work is done, then leave each other a review", icon: "star" as const },
                     ].map(item => (
                         <View key={item.step} style={styles.processStepRow}>
                             <View style={[styles.stepDigitCircle, { backgroundColor: colors.headerBackground }]}>
@@ -176,8 +176,8 @@ export default function HireConfirmScreen() {
                 <View style={[styles.safetyTrustBanner, { backgroundColor: colors.navyDeep }]}>
                     <Feather name="shield" size={20} color="#fff" />
                     <View style={{ flex: 1 }}>
-                        <Text style={styles.safetyTrustTitle}>Kaam Hub Connect Protection</Text>
-                        <Text style={styles.safetyTrustDesc}>Your payment is fully protected. Funds are only released when you approve the work.</Text>
+                        <Text style={styles.safetyTrustTitle}>Before you pay</Text>
+                        <Text style={styles.safetyTrustDesc}>Payments are made directly between you and the freelancer. Agree on the details in chat first, and report anyone who asks for payment outside what you agreed.</Text>
                     </View>
                 </View>
             </ScrollView>
