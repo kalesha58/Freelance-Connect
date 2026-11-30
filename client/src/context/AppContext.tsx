@@ -128,7 +128,7 @@ export interface User {
     isProfileComplete?: boolean;
     hourlyRate?: number;
     projectRate?: number;
-    portfolioItems?: { title?: string; imageUrl?: string; link?: string }[];
+    portfolioItems?: { title?: string; imageUrl?: string; images?: string[]; description?: string; link?: string }[];
     freelancerReviews?: { clientName: string; rating: number; comment?: string; createdAt?: string }[];
     isAvailableForHire?: boolean;
     /** External portfolio site (Behance, personal site, etc.) */
@@ -201,6 +201,9 @@ export interface Post {
     ctaLinkLabel?: string;
     isActive?: boolean;
     imageUrl?: string;
+    imageWidth?: number;
+    imageHeight?: number;
+    editedAt?: string;
     caption: string;
     tags: string[];
     likes: string[];          // Array of userIds
@@ -286,6 +289,7 @@ interface AppContextType {
     postsHasMore: boolean;
     toggleLike: (postId: string) => Promise<void>;
     addPost: (post: Partial<Post>) => Promise<void>;
+    editPost: (postId: string, changes: { caption: string; tags: string[] }) => Promise<void>;
     updateProfile: (profileData: Partial<User>) => Promise<User>;
     markProfileComplete: () => void;
     revertProfileCompletion: () => void;
@@ -306,8 +310,8 @@ interface AppContextType {
     updateApplicationStatus: (applicationId: string, status: string, reason?: string) => Promise<void>;
     searchFreelancers: (query?: string, category?: string) => Promise<any[]>;
     searchJobs: (query?: string, category?: string) => Promise<Job[]>;
-    fetchMyPostings: () => Promise<Job[]>;
-    fetchMyAppliedJobs: () => Promise<Job[]>;
+    fetchMyPostings: (before?: string) => Promise<Job[]>;
+    fetchMyAppliedJobs: (before?: string) => Promise<Job[]>;
     fetchMyHires: () => Promise<any[]>;
     savedJobIds: string[];
     savedPostIds: string[];
@@ -315,7 +319,7 @@ interface AppContextType {
     toggleSaveJob: (jobId: string) => Promise<void>;
     toggleSavePost: (postId: string) => Promise<void>;
     fetchSavedPosts: () => Promise<Post[]>;
-    fetchComments: (postId: string) => Promise<{ comments: Comment[]; postOwnerId: string }>;
+    fetchComments: (postId: string, page?: { limit: number; before?: string }) => Promise<{ comments: Comment[]; postOwnerId: string; hasMore?: boolean; nextCursor?: string | null }>;
     addComment: (postId: string, text: string) => Promise<Comment>;
     addReply: (postId: string, commentId: string, text: string) => Promise<Reply>;
     deletePost: (postId: string) => Promise<void>;
@@ -887,6 +891,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
     };
 
+    const editPost = async (postId: string, changes: { caption: string; tags: string[] }) => {
+        const updated = await apiClient(`/posts/${postId}`, { method: "PUT", body: changes });
+        setPosts((prev) =>
+            prev.map((p) => (p._id === postId ? { ...p, caption: updated.caption, tags: updated.tags, editedAt: updated.editedAt } : p))
+        );
+    };
+
     const addJob = async (jobData: any) => {
         try {
             const newJob = await apiClient("/jobs", {
@@ -1032,14 +1043,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return items;
     };
 
-    const fetchMyPostings = async () => {
-        return await apiClient('/jobs/my/postings');
+    const MY_JOBS_PAGE = 20;
+    const fetchMyPostings = async (before?: string) => {
+        const qs = `limit=${MY_JOBS_PAGE}${before ? `&before=${encodeURIComponent(before)}` : ""}`;
+        return await apiClient(`/jobs/my/postings?${qs}`);
     };
 
-    const fetchMyAppliedJobs = async () => {
-        const results = await apiClient('/jobs/my/applied');
+    const fetchMyAppliedJobs = async (before?: string) => {
+        const qs = `limit=${MY_JOBS_PAGE}${before ? `&before=${encodeURIComponent(before)}` : ""}`;
+        const results = await apiClient(`/jobs/my/applied?${qs}`);
         if (Array.isArray(results)) {
-            setAppliedJobIds(results.map((j: any) => j._id || j.id));
+            const ids = results.map((j: any) => j._id || j.id);
+            // Pages only add ids (older applications live on later pages)
+            setAppliedJobIds((prev) => Array.from(new Set([...prev, ...ids])));
         }
         return results;
     };
@@ -1053,8 +1069,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     // ── Comment API Helpers ──────────────────────────────────────────────────
 
-    const fetchComments = async (postId: string): Promise<{ comments: Comment[]; postOwnerId: string }> => {
-        return await apiClient(`/posts/${postId}/comments`);
+    const fetchComments = async (postId: string, page?: { limit: number; before?: string }) => {
+        const qs = page ? `?limit=${page.limit}${page.before ? `&before=${page.before}` : ""}` : "";
+        return await apiClient(`/posts/${postId}/comments${qs}`);
     };
 
     const addComment = async (postId: string, text: string): Promise<Comment> => {
@@ -1332,6 +1349,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // Screens then only re-render when the data they read changes, not on every provider render.
     const latestFns = useRef<any>({});
     latestFns.current = {
+        editPost,
         signIn,
         signUp,
         signOut,

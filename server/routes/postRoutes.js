@@ -187,6 +187,8 @@ router.get('/user/:userId', optionalAuth, async (req, res) => {
 // ─────────────────────────────────────────────
 // POST /api/posts  — Create post (Protected)
 // ─────────────────────────────────────────────
+const validDimension = (v) => Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) < 20000;
+
 router.post('/', protect, async (req, res) => {
     if (req.body.type === 'marketing') {
         return res.status(403).json({ message: 'Marketing posts can only be created by admins.' });
@@ -198,6 +200,9 @@ router.post('/', protect, async (req, res) => {
         userRole: req.user.role,
         type: req.body.type || 'social',
         imageUrl: req.body.imageUrl,
+        ...(validDimension(req.body.imageWidth) && validDimension(req.body.imageHeight)
+            ? { imageWidth: Number(req.body.imageWidth), imageHeight: Number(req.body.imageHeight) }
+            : {}),
         caption: req.body.caption,
         tags: req.body.tags || []
     });
@@ -242,6 +247,34 @@ router.post('/:id/like', protect, async (req, res) => {
 // ─────────────────────────────────────────────
 // GET /api/posts/:id/comments  — Get comments (Public)
 // ─────────────────────────────────────────────
+// ─────────────────────────────────────────────
+// PUT /api/posts/:id  — Author edits caption and tags
+// ─────────────────────────────────────────────
+router.put('/:id', protect, async (req, res) => {
+    try {
+        const post = await Post.findById(req.params.id);
+        if (!post) return res.status(404).json({ message: 'Post not found' });
+        if (String(post.userId) !== String(req.user._id)) {
+            return res.status(403).json({ message: 'You can only edit your own posts' });
+        }
+        if (isMarketingPost(post)) return res.status(400).json({ message: 'Marketing posts cannot be edited here' });
+        if (req.body.caption !== undefined) {
+            const caption = String(req.body.caption).trim();
+            if (!caption && !post.imageUrl) return res.status(400).json({ message: 'Post cannot be empty' });
+            if (caption.length > 3000) return res.status(400).json({ message: 'Post is too long' });
+            post.caption = caption;
+        }
+        if (Array.isArray(req.body.tags)) {
+            post.tags = req.body.tags.map((t) => String(t).toLowerCase().replace(/[^a-z0-9_]/g, '')).filter(Boolean).slice(0, 20);
+        }
+        post.editedAt = new Date();
+        await post.save();
+        res.json(post);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
 router.get('/:id/comments', optionalAuth, async (req, res) => {
     try {
         const post = await Post.findById(req.params.id).select('comments userId');
@@ -259,7 +292,23 @@ router.get('/:id/comments', optionalAuth, async (req, res) => {
                 })
             : post.comments;
 
-        res.json({ comments, postOwnerId: post.userId });
+        // Optional paging: ?limit=20&before=<commentId> returns older comments (oldest first within the page)
+        const limit = Math.min(parseInt(req.query.limit, 10) || 0, 100);
+        if (!limit) return res.json({ comments, postOwnerId: post.userId });
+        const list = comments.map((c) => (c.toObject ? c.toObject() : c));
+        let end = list.length;
+        if (req.query.before) {
+            const idx = list.findIndex((c) => String(c._id) === String(req.query.before));
+            if (idx >= 0) end = idx;
+        }
+        const start = Math.max(0, end - limit);
+        res.json({
+            comments: list.slice(start, end),
+            postOwnerId: post.userId,
+            hasMore: start > 0,
+            nextCursor: start > 0 ? String(list[start]._id) : null,
+            total: list.length,
+        });
     } catch (err) {
         res.status(500).json({ message: err.message });
     }

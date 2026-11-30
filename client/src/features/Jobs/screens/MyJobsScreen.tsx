@@ -7,6 +7,7 @@ import {
     View,
     Alert,
     RefreshControl,
+    ActivityIndicator,
 } from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
@@ -49,6 +50,8 @@ type HiringSummary = {
     completed: number;
     jobs: { _id: string; title: string; newApplicants: number; totalApplicants: number }[];
 };
+
+const PAGE_SIZE = 20;
 
 export default function MyJobsScreen() {
     const colors = useColors();
@@ -146,13 +149,16 @@ export default function MyJobsScreen() {
             } else if (activeTab === 'applied') {
                 const results = await fetchMyAppliedJobs();
                 setJobs(results || []);
+                setHasMore((results || []).length >= PAGE_SIZE);
             } else if (activeTab === 'saved') {
                 const results = await fetchJobsByIds(savedJobIds);
                 setJobs(results || []);
             } else {
                 const results = await fetchMyPostings();
                 setJobs(results || []);
+                setHasMore((results || []).length >= PAGE_SIZE);
             }
+            if (activeTab === 'hired' || activeTab === 'saved') setHasMore(false);
         } catch (error) {
             console.error("Fetch My Jobs Error:", error);
             setFetchError("Could not load jobs. Pull to refresh.");
@@ -160,6 +166,31 @@ export default function MyJobsScreen() {
         } finally {
             setLoading(false);
             setRefreshing(false);
+        }
+    };
+
+    // Load the next page of applications / postings when scrolling near the end
+    const [hasMore, setHasMore] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const loadMore = async () => {
+        if (!hasMore || loadingMore || loading || jobs.length === 0) return;
+        if (activeTab !== 'applied' && activeTab !== 'posted') return;
+        const last = jobs[jobs.length - 1];
+        const cursor = activeTab === 'applied' ? last?.appliedAt : last?.postedAt;
+        if (!cursor) return;
+        setLoadingMore(true);
+        try {
+            const more = activeTab === 'applied' ? await fetchMyAppliedJobs(String(cursor)) : await fetchMyPostings(String(cursor));
+            const list = more || [];
+            setJobs((prev) => {
+                const seen = new Set(prev.map((j: any) => j._id || j.id));
+                return [...prev, ...list.filter((j: any) => !seen.has(j._id || j.id))];
+            });
+            setHasMore(list.length >= PAGE_SIZE);
+        } catch {
+            // keep the current list; scrolling again retries
+        } finally {
+            setLoadingMore(false);
         }
     };
 
@@ -336,6 +367,9 @@ export default function MyJobsScreen() {
                 ListHeaderComponent={renderHeader()}
                 ItemSeparatorComponent={renderSeparator}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+                onEndReached={loadMore}
+                onEndReachedThreshold={0.5}
+                ListFooterComponent={loadingMore ? <ActivityIndicator style={{ marginVertical: 16 }} color={colors.primary} /> : null}
                 contentContainerStyle={{ paddingBottom: 100, flexGrow: 1 }}
                 renderItem={({ item }) => {
                     if (activeTab === "hired") {

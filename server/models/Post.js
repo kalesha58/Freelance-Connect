@@ -22,9 +22,13 @@ const postSchema = new mongoose.Schema({
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     userName: { type: String, required: true },
     userAvatar: { type: String },
-    userRole: { type: String, enum: ['freelancer', 'hiring'], required: true },
+    userRole: { type: String, enum: ['freelancer', 'hiring', 'requester'], required: true },
     type: { type: String, enum: ['portfolio', 'social', 'marketing'], default: 'social' },
     imageUrl: { type: String },
+    /** Pixel size of imageUrl, so the feed can reserve the right height before it loads */
+    imageWidth: { type: Number },
+    imageHeight: { type: Number },
+    editedAt: { type: Date },
     caption: { type: String },
     tags: { type: [String], default: [] },
     // Marketing post fields (type === 'marketing')

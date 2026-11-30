@@ -1,7 +1,6 @@
 import React, { useCallback, useMemo, useState } from "react";
 import {
     Platform,
-    FlatList,
     StyleSheet,
     View,
     RefreshControl,
@@ -18,6 +17,7 @@ import { StatusRow } from "@/components/StatusRow/StatusRow";
 import { useApp } from "@/context/AppContext";
 import { useMainSearch } from "@/context/MainSearchContext";
 import { FeedEmptyState } from "@/features/Feed/components";
+import { FlashList } from "@shopify/flash-list";
 
 /**
  * FeedScreen displays a community stream of posts and updates.
@@ -109,15 +109,12 @@ export default function FeedScreen() {
 
     return (
         <View style={[styles.root, { backgroundColor: colors.background }]}>
-            <FlatList
+            <FlashList
+                getItemType={(item: any) => (item.type === "marketing" ? "marketing" : item.imageUrl || item.postImage ? "image" : "text")}
                 data={feedItems}
                 keyExtractor={(item, index) => item._id || `post-${index}`}
                 ListHeaderComponent={listHeader}
                 renderItem={renderPost}
-                initialNumToRender={4}
-                maxToRenderPerBatch={4}
-                windowSize={7}
-                removeClippedSubviews={Platform.OS === "android"}
                 refreshControl={
                     <RefreshControl
                         refreshing={refreshing}

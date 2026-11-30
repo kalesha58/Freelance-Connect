@@ -50,6 +50,9 @@ export interface IPost {
     /** From GET /posts when viewer is a freelancer — whether they follow the author. */
     isFollowingAuthor?: boolean;
     savedByMe?: boolean;
+    imageWidth?: number;
+    imageHeight?: number;
+    editedAt?: string;
 }
 
 /**
@@ -76,8 +79,10 @@ function PostCardInner({ post, onLike, onFollowChanged, onSave }: IPostCardProps
     const [captionExpanded, setCaptionExpanded] = React.useState(false);
     const imageUri = post.postImage || post.imageUrl;
     /** width / height of the uploaded image, so it's shown whole instead of cropped to a square. */
+    // Size saved at upload wins; otherwise read it from the image as it loads
+    const storedRatio = post.imageWidth && post.imageHeight ? post.imageWidth / post.imageHeight : null;
     const [imageRatio, setImageRatio] = React.useState<number | null>(() =>
-        imageUri ? imageRatioCache.get(imageUri) ?? null : null
+        storedRatio ?? (imageUri ? imageRatioCache.get(imageUri) ?? null : null)
     );
     const handleImageLoad = React.useCallback(
         (e: { nativeEvent: { width: number; height: number } }) => {
@@ -219,6 +224,14 @@ function PostCardInner({ post, onLike, onFollowChanged, onSave }: IPostCardProps
                 description: "What would you like to do with this post?",
                 actions: [
                     {
+                        label: "Edit post",
+                        icon: "edit-2",
+                        onPress: () =>
+                            navigation.navigate("CreatePost", {
+                                post: { _id: postId, caption: post.caption, imageUrl: post.postImage || post.imageUrl },
+                            }),
+                    },
+                    {
                         label: "Delete Post",
                         icon: "trash-2",
                         destructive: true,
@@ -330,7 +343,7 @@ function PostCardInner({ post, onLike, onFollowChanged, onSave }: IPostCardProps
                             ) : null}
                         </View>
                         <Text style={[styles.postSubline, { color: colors.mutedForeground }]} numberOfLines={1}>
-                            {formattedRoleLabel} · {formatRelativeTime(post.createdAt)}
+                            {formattedRoleLabel} · {formatRelativeTime(post.createdAt)}{post.editedAt ? " · Edited" : ""}
                         </Text>
                     </View>
                 </TouchableOpacity>

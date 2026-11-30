@@ -220,6 +220,8 @@ const commentStyles = StyleSheet.create({
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
+const COMMENTS_PAGE = 30;
+
 export default function PostCommentsScreen() {
     const colors = useColors();
     const insets = useSafeAreaInsets();
@@ -236,10 +238,14 @@ export default function PostCommentsScreen() {
     const inputRef = useRef<TextInput>(null);
     const listRef = useRef<FlatList>(null);
 
+    const [olderCursor, setOlderCursor] = useState<string | null>(null);
+    const [loadingOlder, setLoadingOlder] = useState(false);
+
     const loadComments = useCallback(async () => {
         try {
-            const { comments: fetched } = await fetchComments(params.postId);
+            const { comments: fetched, nextCursor } = await fetchComments(params.postId, { limit: COMMENTS_PAGE });
             setComments(fetched ?? []);
+            setOlderCursor(nextCursor ?? null);
         } catch {
             setComments([]);
         } finally {
@@ -248,6 +254,20 @@ export default function PostCommentsScreen() {
     }, [params.postId]);
 
     useEffect(() => { loadComments(); }, [loadComments]);
+
+    const loadOlder = async () => {
+        if (!olderCursor || loadingOlder) return;
+        setLoadingOlder(true);
+        try {
+            const { comments: older, nextCursor } = await fetchComments(params.postId, { limit: COMMENTS_PAGE, before: olderCursor });
+            setComments((prev) => [...(older ?? []), ...prev]);
+            setOlderCursor(nextCursor ?? null);
+        } catch {
+            // leave the button so the user can retry
+        } finally {
+            setLoadingOlder(false);
+        }
+    };
 
     const handleReply = (commentId: string, userName: string) => {
         setReplyingTo({ commentId, userName });
@@ -411,6 +431,19 @@ export default function PostCommentsScreen() {
                     renderItem={renderItem}
                     contentContainerStyle={[styles.listContent, { paddingBottom: replyingTo ? 160 : 120 }]}
                     showsVerticalScrollIndicator={false}
+                    initialNumToRender={15}
+                    windowSize={9}
+                    ListHeaderComponent={
+                        olderCursor ? (
+                            <TouchableOpacity onPress={loadOlder} style={styles.olderBtn} disabled={loadingOlder}>
+                                {loadingOlder ? (
+                                    <ActivityIndicator size="small" color={colors.primary} />
+                                ) : (
+                                    <Text style={[styles.olderText, { color: colors.primary }]}>Show earlier comments</Text>
+                                )}
+                            </TouchableOpacity>
+                        ) : null
+                    }
                     ListEmptyComponent={() => (
                         <View style={styles.emptyState}>
                             <MaterialCommunityIcons name="comment-outline" size={52} color={colors.mutedForeground} />
@@ -497,6 +530,8 @@ export default function PostCommentsScreen() {
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
+    olderBtn: { alignItems: "center", paddingVertical: 12 },
+    olderText: { fontSize: 14, fontWeight: "700" },
     root: { flex: 1 },
 
     // Header

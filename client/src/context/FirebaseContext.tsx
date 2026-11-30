@@ -110,6 +110,9 @@ interface FirebaseContextType {
     markConversationRead: (conversationId: string, userId: string) => Promise<void>;
     // Subscribe to a single user's conversations (call with current user id)
     subscribeToConversations: (userId: string) => void;
+    /** Loads older conversations (Messages list paging) */
+    loadMoreConversations: () => void;
+    hasMoreConversations: boolean;
     /** Ensure RTDB listener for /status/{userId} (e.g. open chat partner); idempotent */
     watchUserPresence: (userId: string) => void;
     // Initialization state
@@ -129,6 +132,7 @@ export function buildConversationId(uid1: string, uid2: string): string {
     return [uid1, uid2].sort().join('_');
 }
 
+const CONVERSATIONS_PAGE_SIZE = 30;
 const MESSAGES_PAGE_SIZE = 50;
 const MARK_READ_BATCH_SIZE = 450;
 
@@ -594,6 +598,8 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
     }, [rtdb, isFirebaseReady]);
 
     // ── Subscribe to this user's conversations ────────────────
+    const convoLimitRef = useRef(CONVERSATIONS_PAGE_SIZE);
+    const [hasMoreConversations, setHasMoreConversations] = useState(false);
     const subscribeToConversations = useCallback((userId: string) => {
         if (!isFirebaseReady || !db) return;
         // Unsubscribe previous listener first
@@ -604,26 +610,47 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
 
         if (!userId) return;
 
-        // Only array-contains here — composite + orderBy needs a specific index; sort client-side instead.
-        const convosQuery = query(
-            collection(db, 'conversations'),
-            where('participants', 'array-contains', userId),
-            limit(50),
-        );
+        const pageLimit = convoLimitRef.current;
+        const listen = (ordered: boolean) => {
+            // Newest chats first (uses the participants + lastMessageTime index in firestore.indexes.json).
+            // If that index isn't deployed yet, fall back to the unordered query and sort here.
+            const convosQuery = ordered
+                ? query(
+                    collection(db, 'conversations'),
+                    where('participants', 'array-contains', userId),
+                    orderBy('lastMessageTime', 'desc'),
+                    limit(pageLimit),
+                )
+                : query(
+                    collection(db, 'conversations'),
+                    where('participants', 'array-contains', userId),
+                    limit(pageLimit),
+                );
+            return onSnapshot(convosQuery, snapshot => {
+                const convos: FirebaseConversation[] = snapshot.docs.map(docSnapshot => ({
+                    id: docSnapshot.id,
+                    ...(docSnapshot.data() as Omit<FirebaseConversation, 'id'>),
+                }));
+                convos.sort((a, b) => (b.lastMessageTime ?? 0) - (a.lastMessageTime ?? 0));
+                setConversations(convos);
+                setHasMoreConversations(snapshot.size >= pageLimit);
+            }, err => {
+                console.error('[Firebase] conversations snapshot error:', err);
+                if (ordered) {
+                    convoUnsubRef.current?.();
+                    convoUnsubRef.current = listen(false);
+                }
+            });
+        };
 
-        const unsub = onSnapshot(convosQuery, snapshot => {
-            const convos: FirebaseConversation[] = snapshot.docs.map(docSnapshot => ({
-                id: docSnapshot.id,
-                ...(docSnapshot.data() as Omit<FirebaseConversation, 'id'>),
-            }));
-            convos.sort((a, b) => (b.lastMessageTime ?? 0) - (a.lastMessageTime ?? 0));
-            setConversations(convos);
-        }, err => {
-            console.error('[Firebase] conversations snapshot error:', err);
-        });
-
-        convoUnsubRef.current = unsub;
+        convoUnsubRef.current = listen(true);
     }, [db, isFirebaseReady]);
+
+    const loadMoreConversations = useCallback(() => {
+        if (!hasMoreConversations || !currentUserId) return;
+        convoLimitRef.current += CONVERSATIONS_PAGE_SIZE;
+        subscribeToConversations(currentUserId);
+    }, [hasMoreConversations, currentUserId, subscribeToConversations]);
 
     // Single .info/connected listener: set RTDB presence when connected, clear on logout/user switch
     useEffect(() => {
@@ -687,6 +714,8 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
                 registerTypingOnDisconnect,
                 markConversationRead,
                 subscribeToConversations,
+                loadMoreConversations,
+                hasMoreConversations,
                 watchUserPresence,
                 isFirebaseReady,
                 ensureFirebaseReady,

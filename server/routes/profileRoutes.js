@@ -25,6 +25,41 @@ router.get('/me', protect, async (req, res) => {
 });
 
 // Get profile by ID (Public or Protected depending on privacy settings - keeping basic for now)
+// @desc    Who viewed my profile (last 30 days)
+router.get('/me/views', protect, async (req, res) => {
+    try {
+        const ProfileView = require('../models/ProfileView');
+        const since30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+        const since7 = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+        const rows = await ProfileView.find({ viewedId: req.user._id, at: { $gte: since30 } })
+            .sort({ at: -1 })
+            .populate('viewerId', 'name avatar profilePic tagline role companyName')
+            .lean();
+        // Latest visit per person
+        const seen = new Set();
+        const viewers = [];
+        for (const r of rows) {
+            if (!r.viewerId || seen.has(String(r.viewerId._id))) continue;
+            seen.add(String(r.viewerId._id));
+            viewers.push({
+                userId: r.viewerId._id,
+                name: r.viewerId.name,
+                avatar: r.viewerId.profilePic || r.viewerId.avatar,
+                tagline: r.viewerId.tagline || r.viewerId.companyName || '',
+                role: r.viewerId.role,
+                at: r.at,
+            });
+        }
+        res.json({
+            last7Days: new Set(rows.filter((r) => r.at >= since7).map((r) => String(r.viewerId?._id))).size,
+            last30Days: viewers.length,
+            viewers: viewers.slice(0, 50),
+        });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
 router.get('/:userId', optionalAuth, async (req, res) => {
     try {
         if (req.user?._id) {
@@ -35,6 +70,15 @@ router.get('/:userId', optionalAuth, async (req, res) => {
         }
         const user = await User.findById(req.params.userId).select('-password');
         if (!user) return res.status(404).json({ message: 'User not found' });
+        // Record a signed-in visit by someone else (once per viewer per day)
+        if (req.user?._id && String(req.user._id) !== String(user._id)) {
+            const ProfileView = require('../models/ProfileView');
+            ProfileView.updateOne(
+                { viewedId: user._id, viewerId: req.user._id, day: new Date().toISOString().slice(0, 10) },
+                { $setOnInsert: { at: new Date() } },
+                { upsert: true }
+            ).catch(() => {});
+        }
         res.json(user);
     } catch (err) {
         res.status(500).json({ message: err.message });
@@ -42,9 +86,21 @@ router.get('/:userId', optionalAuth, async (req, res) => {
 });
 
 // Update current user's profile
+const USER_EDITABLE_FIELDS = [
+    'name', 'phone', 'avatar', 'profilePic', 'coverPhoto', 'bio', 'tagline', 'location', 'username',
+    'companyName', 'companyWebsite', 'industry', 'skills', 'services', 'education', 'experience',
+    'hourlyRate', 'projectRate', 'portfolioUrl', 'resumeUrl', 'resumePublicId', 'resumeFileName',
+    'socialLinks', 'portfolioItems', 'isAvailableForHire', 'notificationPrefs', 'savedJobs', 'savedPosts',
+];
+
 router.put('/', protect, async (req, res) => {
     try {
-        const updatePayload = { ...req.body, isProfileComplete: true };
+        // Only fields a user may edit about themselves. Role, verification, ratings, reviews,
+        // earnings, followers, subscription and referral data are managed by the server.
+        const updatePayload = { isProfileComplete: true };
+        for (const key of USER_EDITABLE_FIELDS) {
+            if (Object.prototype.hasOwnProperty.call(req.body, key)) updatePayload[key] = req.body[key];
+        }
         const wasComplete = !!req.user.isProfileComplete;
 
         if (Object.prototype.hasOwnProperty.call(req.body, 'username')) {

@@ -132,6 +132,8 @@ export const RootNavigator = () => {
                     <Stack.Screen name="Referral" getComponent={() => require('@/features/Profile/screens/ReferralScreen').default} />
                     <Stack.Screen name="Subscription" getComponent={() => require('@/features/Profile/screens/SubscriptionScreen').default} />
                     <Stack.Screen name="Ratings" getComponent={() => require('@/features/Profile/screens/RatingsScreen').default} />
+                    <Stack.Screen name="ProfileViewers" getComponent={() => require('@/features/Profile/screens/ProfileViewersScreen').default} />
+                    <Stack.Screen name="PortfolioEditor" getComponent={() => require('@/features/Profile/screens/PortfolioEditorScreen').default} />
                     <Stack.Screen name="PaymentMethods" getComponent={() => require('@/features/Profile/screens/PaymentMethodsScreen').default} />
                     <Stack.Screen name="Security" getComponent={() => require('@/features/Profile/screens/SecurityScreen').default} />
                     <Stack.Screen name="Notifications" component={NotificationsScreen} />

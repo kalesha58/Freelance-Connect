@@ -48,7 +48,8 @@ export type RootStackParamList = {
     FreelancerProfile: { id: string; applicationId?: string };
     Search: undefined;
     FilterModal: undefined;
-    CreatePost: undefined;
+    /** With `post`, edits that post's text */
+    CreatePost: { post?: { _id: string; caption?: string; imageUrl?: string } } | undefined;
     SavedPosts: undefined;
     PostComments: { postId: string; postOwnerId: string; caption: string; userName: string; userAvatar?: string; likesCount: number };
     Settings: undefined;
@@ -58,6 +59,8 @@ export type RootStackParamList = {
     Referral: undefined;
     Subscription: undefined;
     Ratings: undefined;
+    ProfileViewers: undefined;
+    PortfolioEditor: undefined;
     PaymentMethods: undefined;
     Security: undefined;
     Notifications: undefined;

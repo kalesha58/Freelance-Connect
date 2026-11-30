@@ -33,6 +33,7 @@ const applyLimiter = perUser(60 * 60 * 1000, 30, 'You have applied to many jobs 
 const postJobLimiter = perUser(24 * 60 * 60 * 1000, 20, 'Daily job posting limit reached. Please try again tomorrow.');
 
 const DECLINE_REASONS = new Set(['budget', 'experience', 'skills', 'filled', 'other']);
+const SavedSearch = require('../models/SavedSearch');
 const OWNER_LOGGED_EVENTS = new Set(['viewed', 'profile_viewed', 'resume_viewed', 'messaged']);
 const User = require('../models/User');
 
@@ -146,7 +147,14 @@ router.get('/', optionalAuth, async (req, res) => {
 // @access  Private
 router.get('/my/applied', protect, async (req, res) => {
     try {
-        const applications = await Application.find({ applicantId: req.user._id }).populate('jobId');
+        // Optional paging: ?limit=20&before=<ISO appliedAt>
+        const filter = { applicantId: req.user._id };
+        const before = req.query.before ? new Date(String(req.query.before)) : null;
+        if (before && !Number.isNaN(before.getTime())) filter.createdAt = { $lt: before };
+        let q = Application.find(filter).sort({ createdAt: -1 }).populate('jobId');
+        const limit = Math.min(parseInt(req.query.limit, 10) || 0, 50);
+        if (limit) q = q.limit(limit);
+        const applications = await q;
         const jobs = applications.map(app => {
             if (!app.jobId) return null;
             return {
@@ -160,6 +168,60 @@ router.get('/my/applied', protect, async (req, res) => {
             };
         }).filter(Boolean);
         res.json(jobs);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+});
+
+// @desc    Saved job searches (freelancers)
+// @route   GET/POST /api/jobs/saved-searches, DELETE /api/jobs/saved-searches/:sid
+router.get('/saved-searches', protect, async (req, res) => {
+    try {
+        res.json(await SavedSearch.find({ userId: req.user._id }).sort({ createdAt: -1 }).lean());
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+});
+
+router.post('/saved-searches', protect, async (req, res) => {
+    try {
+        const count = await SavedSearch.countDocuments({ userId: req.user._id });
+        if (count >= SavedSearch.MAX_PER_USER) {
+            return res.status(409).json({ message: `You can save up to ${SavedSearch.MAX_PER_USER} searches. Delete one first.` });
+        }
+        const b = req.body || {};
+        const num = (v) => (v === undefined || v === null || v === '' ? undefined : Number(v));
+        const minBudget = num(b.minBudget) ?? 0;
+        const maxBudget = num(b.maxBudget);
+        if (!Number.isFinite(minBudget) || minBudget < 0 || (maxBudget !== undefined && (!Number.isFinite(maxBudget) || maxBudget < minBudget))) {
+            return res.status(400).json({ message: 'Invalid budget range' });
+        }
+        const query = String(b.query || '').trim().slice(0, 80);
+        const category = String(b.category || '').trim().slice(0, 60);
+        if (!query && !category && !b.remoteOnly && !b.hourlyOnly && !minBudget && maxBudget === undefined) {
+            return res.status(400).json({ message: 'Add at least one filter before saving a search' });
+        }
+        const parts = [query && `"${query}"`, category, b.remoteOnly && 'Remote', b.hourlyOnly && 'Hourly',
+            maxBudget !== undefined ? `up to ₹${maxBudget.toLocaleString('en-IN')}` : minBudget ? `₹${minBudget.toLocaleString('en-IN')}+` : ''].filter(Boolean);
+        const saved = await SavedSearch.create({
+            userId: req.user._id,
+            label: String(b.label || parts.join(' · ')).slice(0, 80),
+            query, category,
+            remoteOnly: !!b.remoteOnly, hourlyOnly: !!b.hourlyOnly,
+            minBudget, ...(maxBudget !== undefined ? { maxBudget } : {}),
+            alerts: b.alerts !== false,
+        });
+        res.status(201).json(saved);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+});
+
+router.delete('/saved-searches/:sid', protect, async (req, res) => {
+    try {
+        const r = await SavedSearch.deleteOne({ _id: req.params.sid, userId: req.user._id });
+        if (!r.deletedCount) return res.status(404).json({ message: 'Saved search not found' });
+        res.json({ message: 'Deleted' });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
@@ -257,7 +319,14 @@ router.all('/reminders/run', async (req, res) => {
 // @desc    Get jobs posted by current user
 router.get('/my/postings', protect, async (req, res) => {
     try {
-        const jobs = await Job.find({ clientId: req.user._id }).sort({ postedAt: -1 });
+        // Optional paging: ?limit=20&before=<ISO postedAt>
+        const filter = { clientId: req.user._id };
+        const before = req.query.before ? new Date(String(req.query.before)) : null;
+        if (before && !Number.isNaN(before.getTime())) filter.postedAt = { $lt: before };
+        let q = Job.find(filter).sort({ postedAt: -1 });
+        const limit = Math.min(parseInt(req.query.limit, 10) || 0, 50);
+        if (limit) q = q.limit(limit);
+        const jobs = await q;
         res.json(jobs);
     } catch (error) {
         res.status(500).json({ message: error.message });

@@ -111,7 +111,8 @@ export default function JobDetailScreen() {
     const [reloadKey, setReloadKey] = useState(0);
 
     const jobId = job?._id || job?.id || id || "";
-    const hasApplied = appliedJobIds.includes(String(jobId));
+    const [serverApplication, setServerApplication] = useState(false);
+    const hasApplied = appliedJobIds.includes(String(jobId)) || serverApplication;
     const isSaved = savedJobIds.includes(String(jobId));
     const isClosed = job?.status === "closed";
     const skills = job?.skills ?? [];
@@ -154,17 +155,19 @@ export default function JobDetailScreen() {
     // The applicant's own progress, refreshed whenever this screen is shown
     useFocusEffect(
         useCallback(() => {
-            if (!hasApplied || !jobId) return;
+            if (!jobId || (!hasApplied && user?.role !== "freelancer")) return;
             let cancelled = false;
             apiClient(`/jobs/${jobId}/my-application`)
                 .then((data: MyApplication) => {
-                    if (!cancelled) setMyApplication(data);
+                    if (cancelled) return;
+                    setMyApplication(data);
+                    setServerApplication(true);
                 })
                 .catch(() => undefined);
             return () => {
                 cancelled = true;
             };
-        }, [hasApplied, jobId, reloadKey])
+        }, [hasApplied, jobId, reloadKey, user?.role])
     );
 
     const handleWithdraw = () => {

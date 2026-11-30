@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-    FlatList,
     Modal,
     Pressable,
     ScrollView,
@@ -9,6 +8,7 @@ import {
     TouchableOpacity,
     View,
     Platform,
+    Alert,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
@@ -25,7 +25,10 @@ import { useApp } from "@/context/AppContext";
 import { useMainSearch } from "@/context/MainSearchContext";
 import { useColors } from "@/hooks/useColors";
 import { Fonts } from "@/theme";
+import { hapticSuccess } from "@/utils/haptics";
+import { apiClient } from "@/utils/apiClient";
 import { toast } from "@/components/AppFeedback";
+import { FlashList } from "@shopify/flash-list";
 
 /** Most common categories/skills in what's loaded, so chips always match real results. */
 const MAX_FILTER_CHIPS = 8;
@@ -404,6 +407,61 @@ export default function HomeScreen() {
         setDraftBudgetMaxFilter(null);
     }, []);
 
+    // ── Saved searches (freelancers): save the current filters and get alerts for new matches
+    type SavedSearch = { _id: string; label: string; query?: string; category?: string; remoteOnly?: boolean; hourlyOnly?: boolean; minBudget?: number; maxBudget?: number };
+    const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
+    useEffect(() => {
+        if (isHiringRole || !user?._id) return;
+        apiClient("/jobs/saved-searches").then(setSavedSearches).catch(() => undefined);
+    }, [isHiringRole, user?._id]);
+
+    const saveCurrentSearch = async () => {
+        try {
+            const created: SavedSearch = await apiClient("/jobs/saved-searches", {
+                method: "POST",
+                body: {
+                    query: searchQuery.trim(),
+                    category: draftActiveFilter !== "All" ? draftActiveFilter : "",
+                    remoteOnly: draftRemoteOnly,
+                    hourlyOnly: draftHourlyOnly,
+                    minBudget: draftBudgetMinFilter || 0,
+                    ...(draftBudgetMaxFilter != null ? { maxBudget: draftBudgetMaxFilter } : {}),
+                },
+            });
+            setSavedSearches((prev) => [created, ...prev]);
+            hapticSuccess();
+            toast.success("Search saved. We'll let you know about new matching jobs.");
+        } catch (e: unknown) {
+            toast.error(e instanceof Error ? e.message : "Couldn't save this search.");
+        }
+    };
+
+    const applySavedSearch = (ss: SavedSearch) => {
+        setDraftActiveFilter(ss.category || "All");
+        setDraftRemoteOnly(!!ss.remoteOnly);
+        setDraftHourlyOnly(!!ss.hourlyOnly);
+        setDraftBudgetMinFilter(ss.minBudget || 0);
+        setDraftBudgetMaxFilter(ss.maxBudget ?? null);
+    };
+
+    const deleteSavedSearch = (ss: SavedSearch) => {
+        Alert.alert("Delete saved search?", ss.label, [
+            { text: "Cancel", style: "cancel" },
+            {
+                text: "Delete",
+                style: "destructive",
+                onPress: async () => {
+                    try {
+                        await apiClient(`/jobs/saved-searches/${ss._id}`, { method: "DELETE" });
+                        setSavedSearches((prev) => prev.filter((x) => x._id !== ss._id));
+                    } catch {
+                        toast.error("Couldn't delete. Try again.");
+                    }
+                },
+            },
+        ]);
+    };
+
     const applyDraftFilters = useCallback(() => {
         if (draftMatchCount === 0) {
             toast.error(isHiringRole ? "No freelancers for your filters." : "No jobs for your filters.");
@@ -712,15 +770,11 @@ export default function HomeScreen() {
                 </ScrollView>
                 ) : null}
             </View>
-            <FlatList
+            <FlashList
                 style={[styles.list, { backgroundColor: listBg }]}
                 data={listData as any[]}
                 keyExtractor={(item) => item._id || item.id}
                 renderItem={renderItem}
-                initialNumToRender={8}
-                maxToRenderPerBatch={8}
-                windowSize={9}
-                removeClippedSubviews={Platform.OS === "android"}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
                 contentContainerStyle={[styles.mainListContent, { paddingBottom: 80 + insets.bottom }]}
@@ -745,6 +799,26 @@ export default function HomeScreen() {
                         </TouchableOpacity>
                     </View>
                     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetBody}>
+                        {!isHiringRole && savedSearches.length > 0 ? (
+                            <>
+                                <Text style={[styles.sheetSectionLabel, { color: colors.foreground }]}>Saved searches</Text>
+                                <View style={styles.sheetChipWrap}>
+                                    {savedSearches.map((ss) => (
+                                        <TouchableOpacity
+                                            key={ss._id}
+                                            style={[styles.sheetChip, { backgroundColor: colors.primaryLight, borderColor: colors.primaryLight }]}
+                                            onPress={() => applySavedSearch(ss)}
+                                            onLongPress={() => deleteSavedSearch(ss)}
+                                            accessibilityHint="Long-press to delete"
+                                        >
+                                            <Text style={[styles.sheetChipText, { color: colors.primary }]} numberOfLines={1}>
+                                                🔔 {ss.label}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    ))}
+                                </View>
+                            </>
+                        ) : null}
                         {showFilterChips ? (
                         <>
                         <Text style={[styles.sheetSectionLabel, { color: colors.foreground }]}>Category / Skill</Text>
@@ -858,6 +932,12 @@ export default function HomeScreen() {
                         ) : null}
                     </ScrollView>
                     <View style={[styles.sheetFooter, { borderTopColor: colors.border }]}>
+                        {!isHiringRole ? (
+                            <TouchableOpacity style={styles.saveSearchBtn} onPress={saveCurrentSearch}>
+                                <Feather name="bell" size={15} color={colors.primary} />
+                                <Text style={[styles.saveSearchText, { color: colors.primary }]}>Save this search and get alerts</Text>
+                            </TouchableOpacity>
+                        ) : null}
                         <TouchableOpacity
                             style={[styles.sheetApplyBtn, { backgroundColor: colors.primary }]}
                             activeOpacity={0.9}
@@ -957,6 +1037,8 @@ const styles = StyleSheet.create({
         fontSize: 14,
         fontWeight: "600",
     },
+    saveSearchBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 10 },
+    saveSearchText: { fontSize: 14, fontWeight: "700" },
     sheetBackdrop: {
         ...StyleSheet.absoluteFillObject,
         backgroundColor: "rgba(0,0,0,0.45)",

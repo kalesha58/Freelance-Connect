@@ -529,3 +529,130 @@ describe('13. Freelancer side', () => {
         expect(await count(noMatch)).toBe(0);
     });
 });
+
+describe('14. Profiles, posts, saved searches', () => {
+    test('users cannot verify themselves or set their own stats/role via profile update', async () => {
+        const u = await makeUser({ role: 'freelancer' });
+        const res = await request(app).put('/api/profile').set(auth(u)).send({
+            bio: 'Real bio text', isVerified: true, rating: 5, earnings: 999999, role: 'admin', projectsCompleted: 50, followers: 10000,
+        });
+        expect(res.status).toBe(200);
+        const User = require('../models/User');
+        const fresh = await User.findById(u.id).lean();
+        expect(fresh.bio).toBe('Real bio text');
+        expect(fresh.isVerified).toBeFalsy();
+        expect(fresh.rating).toBe(0);
+        expect(fresh.earnings).toBe(0);
+        expect(fresh.role).toBe('freelancer');
+        expect(fresh.projectsCompleted).toBe(0);
+        expect(fresh.followers).toBe(0);
+    });
+
+    test('portfolio items keep several images and a description', async () => {
+        const u = await makeUser({ role: 'freelancer' });
+        const item = { title: 'Wedding shoot', images: ['https://x/a.jpg', 'https://x/b.jpg'], imageUrl: 'https://x/a.jpg', description: 'Two-day shoot' };
+        await request(app).put('/api/profile').set(auth(u)).send({ portfolioItems: [item] });
+        const res = await request(app).get(`/api/profile/${u.id}`);
+        expect(res.body.portfolioItems[0].images).toHaveLength(2);
+        expect(res.body.portfolioItems[0].description).toBe('Two-day shoot');
+    });
+
+    test('profile views: logged once per viewer per day, not for self or guests', async () => {
+        const owner = await makeUser({ role: 'freelancer' });
+        const viewer = await makeUser({ role: 'hiring', name: 'Curious Client' });
+        await request(app).get(`/api/profile/${owner.id}`).set(auth(viewer));
+        await request(app).get(`/api/profile/${owner.id}`).set(auth(viewer));
+        await request(app).get(`/api/profile/${owner.id}`).set(auth(owner));
+        await request(app).get(`/api/profile/${owner.id}`);
+        await new Promise((r) => setTimeout(r, 200));
+        const res = await request(app).get('/api/profile/me/views').set(auth(owner));
+        expect(res.status).toBe(200);
+        expect(res.body.last30Days).toBe(1);
+        expect(res.body.viewers[0].name).toBe('Curious Client');
+    });
+
+    test('author edits a post; others cannot', async () => {
+        const author = await makeUser({ role: 'freelancer' });
+        const post = await request(app).post('/api/posts').set(auth(author)).send({ caption: 'First version', imageUrl: 'https://x/p.jpg', imageWidth: 1200, imageHeight: 900 });
+        expect(post.status).toBe(201);
+        expect(post.body.imageWidth).toBe(1200);
+        const bad = await request(app).put(`/api/posts/${post.body._id}`).set(auth(fl2)).send({ caption: 'Hacked' });
+        expect(bad.status).toBe(403);
+        const ok = await request(app).put(`/api/posts/${post.body._id}`).set(auth(author)).send({ caption: 'Second version', tags: ['Design', 'bad tag!'] });
+        expect(ok.status).toBe(200);
+        expect(ok.body.caption).toBe('Second version');
+        expect(ok.body.tags).toEqual(['design', 'badtag']);
+        expect(ok.body.editedAt).toBeTruthy();
+    });
+
+    test('hiring partners with the requester role can post', async () => {
+        const r = await makeUser({ role: 'requester' });
+        const res = await request(app).post('/api/posts').set(auth(r)).send({ caption: 'We are hiring designers' });
+        expect(res.status).toBe(201);
+    });
+
+    test('comments can be paged from newest backwards', async () => {
+        const author = await makeUser({ role: 'freelancer' });
+        const post = await request(app).post('/api/posts').set(auth(author)).send({ caption: 'Comment paging post' });
+        for (let i = 1; i <= 5; i++) {
+            await request(app).post(`/api/posts/${post.body._id}/comments`).set(auth(fl3)).send({ text: `c${i}` });
+        }
+        const p1 = await request(app).get(`/api/posts/${post.body._id}/comments?limit=2`);
+        expect(p1.body.comments.map((c) => c.text)).toEqual(['c4', 'c5']);
+        expect(p1.body.hasMore).toBe(true);
+        const p2 = await request(app).get(`/api/posts/${post.body._id}/comments?limit=2&before=${p1.body.nextCursor}`);
+        expect(p2.body.comments.map((c) => c.text)).toEqual(['c2', 'c3']);
+        const all = await request(app).get(`/api/posts/${post.body._id}/comments`);
+        expect(all.body.comments).toHaveLength(5);
+    });
+
+    test('my postings and applications page with limit/before', async () => {
+        const owner = await makeUser({ role: 'hiring' });
+        for (let i = 0; i < 3; i++) {
+            await request(app).post('/api/jobs').set(auth(owner)).send({ ...validJob, title: `Paging job number ${i}` });
+            await new Promise((r) => setTimeout(r, 5));
+        }
+        const p1 = await request(app).get('/api/jobs/my/postings?limit=2').set(auth(owner));
+        expect(p1.body).toHaveLength(2);
+        const p2 = await request(app).get(`/api/jobs/my/postings?limit=2&before=${encodeURIComponent(p1.body[1].postedAt)}`).set(auth(owner));
+        expect(p2.body).toHaveLength(1);
+    });
+
+    describe('saved searches', () => {
+        let saver, sid;
+        beforeAll(async () => { saver = await makeUser({ role: 'freelancer', skills: [] }); });
+
+        test('rejects an empty search', async () => {
+            const res = await request(app).post('/api/jobs/saved-searches').set(auth(saver)).send({});
+            expect(res.status).toBe(400);
+        });
+
+        test('saves a search with a readable label', async () => {
+            const res = await request(app).post('/api/jobs/saved-searches').set(auth(saver)).send({ query: 'logo', remoteOnly: true, maxBudget: 10000 });
+            expect(res.status).toBe(201);
+            sid = res.body._id;
+            expect(res.body.label).toContain('Remote');
+        });
+
+        test('matching new job alerts the saver; non-matching does not', async () => {
+            await request(app).post('/api/jobs').set(auth(hm)).send({ ...validJob, title: 'Logo design for bakery', isRemote: true, budget: '8000', skills: ['Branding'], category: 'Design' });
+            await request(app).post('/api/jobs').set(auth(hm)).send({ ...validJob, title: 'Logo design big budget', isRemote: true, budget: '50000', skills: ['Branding'], category: 'Design' });
+            await request(app).post('/api/jobs').set(auth(hm)).send({ ...validJob, title: 'Logo design onsite', isRemote: false, budget: '5000', skills: ['Branding'], category: 'Design' });
+            await new Promise((r) => setTimeout(r, 400));
+            const n = await request(app).get('/api/notifications').set(auth(saver));
+            const alerts = n.body.items.filter((x) => x.type === 'job_posted');
+            expect(alerts).toHaveLength(1);
+            expect(alerts[0].title).toContain('bakery');
+            expect(alerts[0].body).toContain('saved search');
+        });
+
+        test('only the owner sees and deletes their searches', async () => {
+            const other = await request(app).get('/api/jobs/saved-searches').set(auth(fl2));
+            expect(other.body.some((x) => x._id === sid)).toBe(false);
+            const delOther = await request(app).delete(`/api/jobs/saved-searches/${sid}`).set(auth(fl2));
+            expect(delOther.status).toBe(404);
+            const del = await request(app).delete(`/api/jobs/saved-searches/${sid}`).set(auth(saver));
+            expect(del.status).toBe(200);
+        });
+    });
+});
