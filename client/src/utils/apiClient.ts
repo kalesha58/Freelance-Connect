@@ -54,12 +54,19 @@ export const apiClient = async (endpoint: string, options: RequestOptions = {}) 
         }
 
         if (!response.ok) {
-            throw new Error(data.message || 'Something went wrong');
+            const error: any = new Error(data.message || 'Something went wrong');
+            error.status = response.status;
+            throw error;
         }
 
         return data;
     } catch (error: any) {
-        console.error(`API Error (${endpoint}):`, error.message);
+        // Do not trigger React Native's fatal LogBox red screen for expected auth expiry (401/403)
+        if (error.status === 401 || error.status === 403) {
+            console.warn(`API Auth (${endpoint}):`, error.message);
+        } else {
+            console.error(`API Error (${endpoint}):`, error.message);
+        }
         throw error;
     }
 };
@@ -134,7 +141,7 @@ export const uploadImage = async (imageUri: string) => {
         if (error.message === 'Network request failed') {
             throw new Error(
                 `Could not upload the image. Check your internet connection and that the API at ${BASE_URL} is reachable. ` +
-                    'If you run the server locally, point apiClient.ts BASE_URL to your machine IP (not localhost on a physical device).'
+                'If you run the server locally, point apiClient.ts BASE_URL to your machine IP (not localhost on a physical device).'
             );
         }
         throw error;

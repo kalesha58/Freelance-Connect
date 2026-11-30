@@ -25,6 +25,8 @@ import { displayBudgetINR } from "@/utils/formatters";
 import { Fonts } from "@/theme";
 import { apiClient } from "@/utils/apiClient";
 import { ReviewSheet } from "@/components/ReviewSheet";
+import { ErrorState } from "@/components/ErrorState";
+import { DetailSkeleton } from "@/components/SkeletonLoader";
 
 function formatBudget(budget: string | undefined, type?: "fixed" | "hourly"): string {
     const raw = displayBudgetINR(budget).trim();
@@ -92,6 +94,7 @@ export default function JobDetailScreen() {
     const [showCoverModal, setShowCoverModal] = useState(false);
     const [coverLetter, setCoverLetter] = useState("");
     const [descExpanded, setDescExpanded] = useState(false);
+    const [retryKey, setRetryKey] = useState(0);
     const [myApplication, setMyApplication] = useState<MyApplication | null>(null);
     const [showReview, setShowReview] = useState(false);
     const [bidInput, setBidInput] = useState("");
@@ -118,20 +121,26 @@ export default function JobDetailScreen() {
             } else {
                 setIsLoading(true);
             }
-            const fetched = await fetchJobById(id);
+            let fetched: Job | null = null;
+            let failed = false;
+            try {
+                fetched = await fetchJobById(id);
+            } catch {
+                failed = true;
+            }
             if (cancelled) return;
             if (fetched) {
                 setJob(fetched);
                 setLoadError(null);
             } else if (!cachedJob) {
-                setLoadError("Job not found");
+                setLoadError(failed ? "network" : "Job not found");
             }
             setIsLoading(false);
         })();
         return () => {
             cancelled = true;
         };
-    }, [id, fetchJobById]);
+    }, [id, fetchJobById, retryKey]);
 
     // The applicant's own progress, refreshed whenever this screen is shown
     useFocusEffect(
@@ -185,8 +194,8 @@ export default function JobDetailScreen() {
 
     if (isLoading) {
         return (
-            <View style={[styles.jobDetailRoot, { backgroundColor: colors.background, justifyContent: "center", alignItems: "center" }]}>
-                <ActivityIndicator size="large" color={colors.primary} />
+            <View style={[styles.jobDetailRoot, { backgroundColor: colors.card, paddingTop: topInsetPadding + 56 }]}>
+                <DetailSkeleton />
             </View>
         );
     }
@@ -194,9 +203,13 @@ export default function JobDetailScreen() {
     if (!job || loadError) {
         return (
             <View style={[styles.jobDetailRoot, { backgroundColor: colors.background, justifyContent: "center", alignItems: "center", padding: 24 }]}>
-                <Text style={{ color: colors.foreground, textAlign: "center" }}>{loadError || "Job not found"}</Text>
-                <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginTop: 20 }}>
-                    <Text style={{ color: colors.primary, fontWeight: "700" }}>Go Back</Text>
+                {loadError === "Job not found" || loadError === "Invalid job" ? (
+                    <Text style={{ color: colors.foreground, textAlign: "center" }}>This job is no longer available.</Text>
+                ) : (
+                    <ErrorState onRetry={() => setRetryKey((k) => k + 1)} />
+                )}
+                <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginTop: 12 }}>
+                    <Text style={{ color: colors.primary, fontWeight: "700" }}>Go back</Text>
                 </TouchableOpacity>
             </View>
         );

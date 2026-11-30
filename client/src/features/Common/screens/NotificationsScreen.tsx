@@ -21,6 +21,8 @@ import {
 } from "@/features/Common/components/NotificationFilterChips";
 import { NotificationRow } from "@/features/Common/components/NotificationRow";
 import { hapticSuccess } from "@/utils/haptics";
+import { ErrorState } from "@/components/ErrorState";
+import { ListSkeleton } from "@/components/SkeletonLoader";
 
 const JOB_FILTER_TYPES = new Set([
     "job_application",
@@ -64,6 +66,9 @@ export default function NotificationsScreen() {
     const [items, setItems] = useState<AppNotification[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [nextCursor, setNextCursor] = useState<string | null>(null);
+    const [loadingMore, setLoadingMore] = useState(false);
     const [activeFilter, setActiveFilter] = useState<NotificationFilter>("all");
 
     const unreadCount = useMemo(() => items.filter((n) => !n.read).length, [items]);
@@ -82,10 +87,13 @@ export default function NotificationsScreen() {
 
     const load = useCallback(async () => {
         try {
-            const { items: list } = await fetchNotifications();
+            const { items: list, nextCursor: cursor } = await fetchNotifications();
             setItems(list);
+            setNextCursor(cursor ?? null);
+            setLoadFailed(false);
         } catch (err: any) {
             console.warn("Notifications load error:", err?.message);
+            setLoadFailed(true);
         } finally {
             setLoading(false);
             setRefreshing(false);
@@ -98,6 +106,23 @@ export default function NotificationsScreen() {
             refreshNotificationCount();
         }, [load, refreshNotificationCount])
     );
+
+    const loadMore = async () => {
+        if (!nextCursor || loadingMore || loading) return;
+        setLoadingMore(true);
+        try {
+            const { items: more, nextCursor: cursor } = await fetchNotifications(nextCursor);
+            setItems((prev) => {
+                const seen = new Set(prev.map((n) => n._id));
+                return [...prev, ...more.filter((n) => !seen.has(n._id))];
+            });
+            setNextCursor(cursor ?? null);
+        } catch {
+            // keep what we have; user can scroll again to retry
+        } finally {
+            setLoadingMore(false);
+        }
+    };
 
     const onRefresh = () => {
         setRefreshing(true);
@@ -157,6 +182,12 @@ export default function NotificationsScreen() {
         }
     };
 
+    const renderRow = useCallback(
+        ({ item }: { item: AppNotification }) => <NotificationRow item={item} onPress={handleItemPress} />,
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [items]
+    );
+
     return (
         <View style={[styles.root, { backgroundColor: colors.background }]}>
             <View style={[styles.filterHeader, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
@@ -179,9 +210,9 @@ export default function NotificationsScreen() {
             </View>
 
             {loading ? (
-                <View style={styles.centered}>
-                    <ActivityIndicator size="large" color={colors.primary} />
-                </View>
+                <ListSkeleton />
+            ) : loadFailed && items.length === 0 ? (
+                <ErrorState onRetry={() => { setLoading(true); load(); }} />
             ) : filteredItems.length === 0 ? (
                 <View style={styles.centered}>
                     <Feather name="bell-off" size={32} color={colors.mutedForeground} />
@@ -198,7 +229,14 @@ export default function NotificationsScreen() {
                     contentContainerStyle={{ paddingBottom: 84 + insets.bottom }}
                     showsVerticalScrollIndicator={false}
                     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-                    renderItem={({ item }) => <NotificationRow item={item} onPress={handleItemPress} />}
+                    renderItem={renderRow}
+                    onEndReached={loadMore}
+                    onEndReachedThreshold={0.5}
+                    initialNumToRender={12}
+                    maxToRenderPerBatch={10}
+                    windowSize={9}
+                    removeClippedSubviews
+                    ListFooterComponent={loadingMore ? <ActivityIndicator style={{ marginVertical: 16 }} color={colors.primary} /> : null}
                 />
             )}
         </View>

@@ -8,6 +8,7 @@ import {
     Text,
     TouchableOpacity,
     View,
+    Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
@@ -716,6 +717,10 @@ export default function HomeScreen() {
                 data={listData as any[]}
                 keyExtractor={(item) => item._id || item.id}
                 renderItem={renderItem}
+                initialNumToRender={8}
+                maxToRenderPerBatch={8}
+                windowSize={9}
+                removeClippedSubviews={Platform.OS === "android"}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
                 contentContainerStyle={[styles.mainListContent, { paddingBottom: 80 + insets.bottom }]}

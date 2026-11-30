@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 /** Web shim — full reload via browser. */
 const RNRestart = {
     Restart() {

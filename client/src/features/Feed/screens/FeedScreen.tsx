@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
+    Platform,
     FlatList,
     StyleSheet,
     View,
@@ -80,29 +81,43 @@ export default function FeedScreen() {
         </>
     );
 
+    // Build card props once per data change so memoized cards skip re-rendering while scrolling
+    const savedSet = useMemo(() => new Set(savedPostIds), [savedPostIds]);
+    const feedItems = useMemo(
+        () =>
+            filteredPosts.map((item: any) =>
+                item.type === "marketing"
+                    ? item
+                    : ({
+                        ...item,
+                        id: item._id,
+                        postImage: item.imageUrl,
+                        savedByMe: item.savedByMe ?? savedSet.has(item._id),
+                    } as IPost)
+            ),
+        [filteredPosts, savedSet]
+    );
+    const renderPost = useCallback(
+        ({ item }: { item: any }) =>
+            item.type === "marketing" ? (
+                <MarketingPostCard post={item} />
+            ) : (
+                <PostCard post={item} onLike={toggleLike} onSave={toggleSavePost} onFollowChanged={fetchPosts} />
+            ),
+        [toggleLike, toggleSavePost, fetchPosts]
+    );
+
     return (
         <View style={[styles.root, { backgroundColor: colors.background }]}>
             <FlatList
-                data={filteredPosts}
+                data={feedItems}
                 keyExtractor={(item, index) => item._id || `post-${index}`}
                 ListHeaderComponent={listHeader}
-                renderItem={({ item }) =>
-                    item.type === "marketing" ? (
-                        <MarketingPostCard post={item} />
-                    ) : (
-                        <PostCard
-                            post={{
-                                ...item,
-                                id: item._id,
-                                postImage: item.imageUrl,
-                                savedByMe: item.savedByMe ?? savedPostIds.includes(item._id),
-                            } as IPost}
-                            onLike={toggleLike}
-                            onSave={toggleSavePost}
-                            onFollowChanged={fetchPosts}
-                        />
-                    )
-                }
+                renderItem={renderPost}
+                initialNumToRender={4}
+                maxToRenderPerBatch={4}
+                windowSize={7}
+                removeClippedSubviews={Platform.OS === "android"}
                 refreshControl={
                     <RefreshControl
                         refreshing={refreshing}

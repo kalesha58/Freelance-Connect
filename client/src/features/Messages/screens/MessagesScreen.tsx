@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
     ActivityIndicator,
     FlatList,
-    Image,
     Platform,
     StatusBar,
     StyleSheet,
@@ -11,6 +10,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
+import { AppImage as Image } from "@/components/AppImage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
@@ -20,6 +20,7 @@ import { useApp } from "@/context/AppContext";
 import { useFirebase } from "@/context/FirebaseContext";
 import { useColors } from "@/hooks/useColors";
 import { Fonts } from "@/theme";
+import { ListSkeleton } from "@/components/SkeletonLoader";
 
 /**
  * Formats a ms timestamp into a human-readable relative time string.
@@ -326,8 +327,8 @@ export default function MessagesScreen() {
 
     if (isLoading) {
         return (
-            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-                <ActivityIndicator size="large" color={colors.primary} />
+            <View style={{ flex: 1, backgroundColor: colors.card, paddingTop: insets.top + 60 }}>
+                <ListSkeleton />
             </View>
         );
     }

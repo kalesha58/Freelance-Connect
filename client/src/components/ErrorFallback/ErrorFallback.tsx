@@ -35,8 +35,9 @@ export function ErrorFallback({ error, resetError }: IErrorFallbackProps) {
      * Triggers a full application restart using react-native-restart.
      */
     const handleRestartAttempt = () => {
-        if (Platform.OS === "web" && typeof window !== "undefined") {
-            window.location.reload();
+        const webWindow = (globalThis as any).window;
+        if (Platform.OS === "web" && webWindow) {
+            webWindow.location.reload();
             return;
         }
         try {

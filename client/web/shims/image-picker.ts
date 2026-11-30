@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 type ImagePickerOptions = {
     mediaType?: string;
     quality?: number;

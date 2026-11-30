@@ -1,6 +1,5 @@
 import React, { useMemo } from "react";
 import {
-    Image,
     Platform,
     StatusBar,
     StyleSheet,
@@ -9,6 +8,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
+import { AppImage as Image } from "@/components/AppImage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";

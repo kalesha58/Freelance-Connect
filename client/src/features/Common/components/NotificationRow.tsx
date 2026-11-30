@@ -1,5 +1,11 @@
 import React from "react";
-import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
+} from "react-native";
+import { AppImage as Image } from "@/components/AppImage";
 import Feather from "react-native-vector-icons/Feather";
 import { useColors } from "@/hooks/useColors";
 import { AppNotification } from "@/context/AppContext";
@@ -32,7 +38,7 @@ interface NotificationRowProps {
     onPress: (item: AppNotification) => void;
 }
 
-export function NotificationRow({ item, onPress }: NotificationRowProps) {
+function NotificationRowInner({ item, onPress }: NotificationRowProps) {
     const colors = useColors();
     const data = item.data || {};
     const actorName = data.actorName as string | undefined;
@@ -189,3 +195,6 @@ const styles = StyleSheet.create({
         fontWeight: "500",
     },
 });
+
+/** Re-renders only when this notification changes (e.g. marked read). */
+export const NotificationRow = React.memo(NotificationRowInner, (a, b) => a.item === b.item);

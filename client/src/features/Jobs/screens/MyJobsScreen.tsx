@@ -73,8 +73,15 @@ export default function MyJobsScreen() {
     );
     const isHiringRole = user?.role === "hiring" || user?.role === "requester";
 
+    const lastLoadedTab = React.useRef<string | null>(null);
     const fetchData = async () => {
-        if (!refreshing) setLoading(true);
+        // Show the skeleton only for a new tab; refreshes (e.g. after saving a job) update quietly
+        const isNewTab = lastLoadedTab.current !== activeTab;
+        if (isNewTab) {
+            lastLoadedTab.current = activeTab;
+            setJobs([]);
+            if (!refreshing) setLoading(true);
+        }
         setFetchError(null);
         try {
             if (activeTab === 'hired') {

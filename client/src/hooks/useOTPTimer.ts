@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 const useOTPTimer = (initialTime: number = 30) => {
     const [timeLeft, setTimeLeft] = useState(initialTime);
     const [isExpired, setIsExpired] = useState(false);
-    const timerRef = useRef<NodeJS.Timeout | null>(null);
+    const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
     const start = useCallback(() => {
         setIsExpired(false);

@@ -17,10 +17,17 @@ import { MainSearchProvider } from '@/context/MainSearchContext';
 import { useColors } from '@/hooks/useColors';
 import { useApp } from '@/context/AppContext';
 import { MainTabParamList } from './types';
+import { withScreenBoundary } from '@/components/ErrorBoundary/withScreenBoundary';
 import { hapticSelection } from '@/utils/haptics';
 
 const IOSTab = createNativeBottomTabNavigator<MainTabParamList>();
 const AndroidTab = createBottomTabNavigator<MainTabParamList>();
+
+// Each tab gets its own crash guard so one broken screen doesn't take down the app
+const SafeFeedScreen = withScreenBoundary(FeedScreen);
+const SafeHomeScreen = withScreenBoundary(HomeScreen);
+const SafeMyJobsScreen = withScreenBoundary(MyJobsScreen);
+const SafeNotificationsScreen = withScreenBoundary(NotificationsScreen);
 
 /**
  * MainTabNavigator provides the core tab-based navigation for the application.
@@ -60,7 +67,7 @@ export const MainTabNavigator = () => {
                     >
                         <IOSTab.Screen
                             name="Feed"
-                            component={FeedScreen}
+                            component={SafeFeedScreen}
                             options={{
                                 tabBarLabel: 'Community',
                                 tabBarIcon: () => ({ sfSymbol: 'newspaper' }),
@@ -68,7 +75,7 @@ export const MainTabNavigator = () => {
                         />
                         <IOSTab.Screen
                             name="Jobs"
-                            component={HomeScreen}
+                            component={SafeHomeScreen}
                             options={{
                                 tabBarLabel: 'Jobs',
                                 tabBarIcon: () => ({ sfSymbol: 'briefcase' }),
@@ -92,7 +99,7 @@ export const MainTabNavigator = () => {
                         />
                         <IOSTab.Screen
                             name="MyJobs"
-                            component={MyJobsScreen}
+                            component={SafeMyJobsScreen}
                             options={{
                                 tabBarLabel: 'My jobs',
                                 tabBarIcon: () => ({ sfSymbol: 'folder' }),
@@ -100,7 +107,7 @@ export const MainTabNavigator = () => {
                         />
                         <IOSTab.Screen
                             name="Notifications"
-                            component={NotificationsScreen}
+                            component={SafeNotificationsScreen}
                             options={{
                                 tabBarLabel: 'Notifications',
                                 tabBarIcon: () => ({ sfSymbol: 'bell' }),
@@ -154,7 +161,7 @@ export const MainTabNavigator = () => {
                     >
                         <AndroidTab.Screen
                             name="Feed"
-                            component={FeedScreen}
+                            component={SafeFeedScreen}
                             options={{
                                 tabBarLabel: 'Community',
                                 tabBarIcon: ({ color, focused }) => (
@@ -166,7 +173,7 @@ export const MainTabNavigator = () => {
                         />
                         <AndroidTab.Screen
                             name="Jobs"
-                            component={HomeScreen}
+                            component={SafeHomeScreen}
                             options={{
                                 tabBarLabel: 'Jobs',
                                 tabBarIcon: ({ color, focused }) => (
@@ -197,7 +204,7 @@ export const MainTabNavigator = () => {
                         />
                         <AndroidTab.Screen
                             name="MyJobs"
-                            component={MyJobsScreen}
+                            component={SafeMyJobsScreen}
                             options={{
                                 tabBarLabel: 'My jobs',
                                 tabBarIcon: ({ color, focused }) => (
@@ -209,7 +216,7 @@ export const MainTabNavigator = () => {
                         />
                         <AndroidTab.Screen
                             name="Notifications"
-                            component={NotificationsScreen}
+                            component={SafeNotificationsScreen}
                             options={{
                                 tabBarLabel: 'Notifications',
                                 tabBarIcon: ({ color, focused }) => (

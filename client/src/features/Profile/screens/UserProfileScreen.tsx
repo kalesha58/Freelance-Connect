@@ -6,7 +6,6 @@ import {
     Text,
     TouchableOpacity,
     View,
-    Image,
     StatusBar,
     Dimensions,
     ActivityIndicator,
@@ -14,6 +13,7 @@ import {
     Linking,
     Alert,
 } from "react-native";
+import { AppImage as Image } from "@/components/AppImage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
@@ -29,6 +29,7 @@ import { formatNumber } from "@/utils/formatters";
 import { normalizeHttpUrl } from "@/utils/urlHelpers";
 import { RootStackParamList } from "@/navigation/types";
 import { BrowseHeaderIconButton, JobsBrowseChrome, JobsBrowseHeader } from "@/features/Jobs/components";
+import { ProfileSkeleton } from "@/components/SkeletonLoader";
 
 const { width } = Dimensions.get('window');
 
@@ -127,8 +128,8 @@ export default function UserProfileScreen() {
 
     if (loading && !targetUser) {
         return (
-            <View style={[styles.centered, { backgroundColor: colors.background }]}>
-                <ActivityIndicator size="large" color={colors.primary} />
+            <View style={{ flex: 1, backgroundColor: colors.card }}>
+                <ProfileSkeleton />
             </View>
         );
     }

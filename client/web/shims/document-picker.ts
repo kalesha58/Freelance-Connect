@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 export const types = {
     pdf: 'application/pdf',
 };

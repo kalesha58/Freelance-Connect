@@ -7,11 +7,11 @@ import {
     TextInput,
     Platform,
     Dimensions,
-    Image,
     ActivityIndicator,
     Alert,
     Keyboard,
 } from "react-native";
+import { AppImage as Image } from "@/components/AppImage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";

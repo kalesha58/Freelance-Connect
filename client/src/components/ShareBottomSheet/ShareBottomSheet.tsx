@@ -5,7 +5,6 @@ import {
     Clipboard,
     Dimensions,
     FlatList,
-    Image,
     Modal,
     PanResponder,
     Platform,
@@ -17,6 +16,7 @@ import {
     TouchableWithoutFeedback,
     View,
 } from "react-native";
+import { AppImage as Image } from "@/components/AppImage";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
@@ -138,6 +138,7 @@ export function ShareBottomSheet({
     };
 
     const handleCopyLink = () => {
+        if (!postId) return;
         const link = postDeepLink(postId);
         Clipboard.setString(link);
         toast.success("Post link copied to clipboard.");
@@ -145,7 +146,7 @@ export function ShareBottomSheet({
 
     const handleNativeShare = async () => {
         try {
-            const link = postDeepLink(postId);
+            const link = postId ? postDeepLink(postId) : "";
             await Share.share({
                 message: `Check out this post by ${postUserName} on ${BRAND_NAME}!\n\n"${postCaption}"\n\n${link}`,
                 title: `${postUserName}'s Post`,

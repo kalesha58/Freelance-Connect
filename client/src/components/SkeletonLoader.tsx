@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StyleSheet, View, Dimensions, Animated, Easing } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import { jobsListRowSurface } from '@/features/Jobs/jobsListLayout';
@@ -19,10 +19,11 @@ export const SkeletonItem: React.FC<SkeletonProps> = ({
     style 
 }) => {
     const colors = useColors();
-    const animatedValue = new Animated.Value(0);
+    // One value per skeleton for its whole life; a new one each render restarted the pulse and leaked loops
+    const animatedValue = useRef(new Animated.Value(0)).current;
 
     useEffect(() => {
-        Animated.loop(
+        const loop = Animated.loop(
             Animated.sequence([
                 Animated.timing(animatedValue, {
                     toValue: 1,
@@ -37,8 +38,10 @@ export const SkeletonItem: React.FC<SkeletonProps> = ({
                     useNativeDriver: true,
                 }),
             ])
-        ).start();
-    }, []);
+        );
+        loop.start();
+        return () => loop.stop();
+    }, [animatedValue]);
 
     const opacity = animatedValue.interpolate({
         inputRange: [0, 1],
@@ -371,4 +374,65 @@ const subscriptionStyles = StyleSheet.create({
         marginTop: 14,
         gap: 8,
     },
+});
+
+/** Avatar + two lines: notifications, chats, followers. */
+export const ListRowSkeleton = () => (
+    <View style={skel.row}>
+        <SkeletonItem width={44} height={44} borderRadius={22} />
+        <View style={skel.rowBody}>
+            <SkeletonItem width="55%" height={14} borderRadius={6} />
+            <SkeletonItem width="85%" height={12} borderRadius={6} />
+        </View>
+    </View>
+);
+
+export const ListSkeleton = ({ rows = 7 }: { rows?: number }) => (
+    <View>
+        {Array.from({ length: rows }).map((_, i) => (
+            <ListRowSkeleton key={i} />
+        ))}
+    </View>
+);
+
+/** Title, meta chips and paragraph: job details and similar pages. */
+export const DetailSkeleton = () => (
+    <View style={skel.detail}>
+        <View style={skel.row}>
+            <SkeletonItem width={44} height={44} borderRadius={10} />
+            <SkeletonItem width="40%" height={14} borderRadius={6} />
+        </View>
+        <SkeletonItem width="80%" height={24} borderRadius={8} />
+        <SkeletonItem width="60%" height={14} borderRadius={6} />
+        <View style={skel.chips}>
+            <SkeletonItem width={110} height={32} borderRadius={8} />
+            <SkeletonItem width={90} height={32} borderRadius={8} />
+            <SkeletonItem width={120} height={32} borderRadius={8} />
+        </View>
+        {[100, 95, 98, 70].map((w, i) => (
+            <SkeletonItem key={i} width={`${w}%`} height={12} borderRadius={6} />
+        ))}
+    </View>
+);
+
+/** Cover, avatar and name lines: profile pages. */
+export const ProfileSkeleton = () => (
+    <View>
+        <SkeletonItem width="100%" height={130} borderRadius={0} />
+        <View style={skel.profileBody}>
+            <SkeletonItem width={104} height={104} borderRadius={52} style={skel.profileAvatar} />
+            <SkeletonItem width="50%" height={22} borderRadius={8} />
+            <SkeletonItem width="70%" height={14} borderRadius={6} />
+            <SkeletonItem width="40%" height={14} borderRadius={6} />
+        </View>
+    </View>
+);
+
+const skel = StyleSheet.create({
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+    rowBody: { flex: 1, gap: 8 },
+    detail: { padding: 16, gap: 12 },
+    chips: { flexDirection: 'row', gap: 8 },
+    profileBody: { paddingHorizontal: 16, gap: 10 },
+    profileAvatar: { marginTop: -52 },
 });

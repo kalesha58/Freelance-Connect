@@ -20,39 +20,21 @@ import SearchMessages from '@/features/Messages/screens/SearchMessages';
 import JobDetailScreen from '@/features/Jobs/screens/JobDetailScreen';
 import CreateJobScreen from '@/features/Jobs/screens/CreateJobScreen';
 import MyJobsScreen from '@/features/Jobs/screens/MyJobsScreen';
-import JobPreviewScreen from '@/features/Jobs/screens/JobPreviewScreen';
 import ApplicantsScreen from '@/features/Jobs/screens/ApplicantsScreen';
-import HireConfirmScreen from '@/features/Jobs/screens/HireConfirmScreen';
 import FreelancerProfileScreen from '@/features/Jobs/screens/FreelancerProfileScreen';
-import SearchScreen from '@/features/Jobs/screens/SearchScreen';
 import FilterModal from '@/features/Jobs/screens/FilterModal';
 import { CreatePostScreen, PostCommentsScreen } from '@/features/Feed/screens';
-import SavedPostsScreen from '@/features/Feed/screens/SavedPostsScreen';
-import ProfileSetupScreen from '@/features/Profile/screens/ProfileSetupScreen';
-import EditProfileScreen from '@/features/Profile/screens/EditProfileScreen';
-import FollowListScreen from '@/features/Profile/screens/FollowListScreen';
-import SettingsScreen from '@/features/Profile/screens/SettingsScreen';
-import ReferralScreen from '@/features/Profile/screens/ReferralScreen';
-import SubscriptionScreen from '@/features/Profile/screens/SubscriptionScreen';
-import RatingsScreen from '@/features/Profile/screens/RatingsScreen';
-import PaymentMethodsScreen from '@/features/Profile/screens/PaymentMethodsScreen';
-import SecurityScreen from '@/features/Profile/screens/SecurityScreen';
 import NotificationsScreen from '@/features/Common/screens/NotificationsScreen';
-import HelpScreen from '@/features/Common/screens/HelpScreen';
-import TermsScreen from '@/features/Common/screens/TermsScreen';
-import ReportScreen from '@/features/Common/screens/ReportScreen';
-import WebContentScreen from '@/features/Common/screens/WebContentScreen';
-import PdfViewerScreen from '@/features/Common/screens/PdfViewerScreen';
 
 import UserProfileScreen from '@/features/Profile/screens/UserProfileScreen';
 import ProfileScreen from '@/features/Profile/screens/ProfileScreen';
 import StatusViewerScreen from '@/features/Feed/screens/StatusViewerScreen';
-import CreateStatusScreen from '@/features/Feed/screens/CreateStatusScreen';
 import { MainTabNavigator } from './MainNavigator';
 
 import { useApp, userHasCompletedProfile } from '@/context/AppContext';
 import { useColors } from '@/hooks/useColors';
 
+// Rarely used screens use getComponent so their code only loads on first open, keeping startup light.
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 /**
@@ -108,19 +90,19 @@ export const RootNavigator = () => {
                     <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
                     <Stack.Screen name="OTPVerification" component={OTPVerificationScreen} />
                     <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
-                    <Stack.Screen name="Terms" component={TermsScreen} />
+                    <Stack.Screen name="Terms" getComponent={() => require('@/features/Common/screens/TermsScreen').default} />
                 </>
             ) : needsProfileSetup ? (
                 <>
-                    <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} options={authHeaderScreenOptions} />
+                    <Stack.Screen name="ProfileSetup" getComponent={() => require('@/features/Profile/screens/ProfileSetupScreen').default} options={authHeaderScreenOptions} />
                     <Stack.Screen
                         name="WebContent"
-                        component={WebContentScreen}
+                        getComponent={() => require('@/features/Common/screens/WebContentScreen').default}
                         options={{ headerShown: false, animation: 'slide_from_right' }}
                     />
                     <Stack.Screen
                         name="PdfViewer"
-                        component={PdfViewerScreen}
+                        getComponent={() => require('@/features/Common/screens/PdfViewerScreen').default}
                         options={{ headerShown: false, animation: 'slide_from_right' }}
                     />
                 </>
@@ -129,33 +111,33 @@ export const RootNavigator = () => {
                     <Stack.Screen name="Main" component={MainTabNavigator} />
                     {/* Re-registered here so users can re-open the guided setup from
                         Settings ("Guided profile setup") after they've already finished it once. */}
-                    <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} options={authHeaderScreenOptions} />
+                    <Stack.Screen name="ProfileSetup" getComponent={() => require('@/features/Profile/screens/ProfileSetupScreen').default} options={authHeaderScreenOptions} />
                     <Stack.Screen name="Chat" component={ChatScreen} />
                     <Stack.Screen name="JobDetail" component={JobDetailScreen} />
                     <Stack.Screen name="CreateJob" component={CreateJobScreen} />
                     <Stack.Screen name="MyJobs" component={MyJobsScreen} />
-                    <Stack.Screen name="JobPreview" component={JobPreviewScreen} />
+                    <Stack.Screen name="JobPreview" getComponent={() => require('@/features/Jobs/screens/JobPreviewScreen').default} />
                     <Stack.Screen name="Applicants" component={ApplicantsScreen} />
-                    <Stack.Screen name="HireConfirm" component={HireConfirmScreen} />
+                    <Stack.Screen name="HireConfirm" getComponent={() => require('@/features/Jobs/screens/HireConfirmScreen').default} />
                     <Stack.Screen name="FreelancerProfile" component={FreelancerProfileScreen} />
-                    <Stack.Screen name="Search" component={SearchScreen} />
+                    <Stack.Screen name="Search" getComponent={() => require('@/features/Jobs/screens/SearchScreen').default} />
                     <Stack.Screen name="FilterModal" component={FilterModal} options={{ presentation: 'modal' }} />
                     <Stack.Screen name="CreatePost" component={CreatePostScreen} options={{ presentation: 'fullScreenModal' }} />
-                    <Stack.Screen name="SavedPosts" component={SavedPostsScreen} />
+                    <Stack.Screen name="SavedPosts" getComponent={() => require('@/features/Feed/screens/SavedPostsScreen').default} />
                     <Stack.Screen name="PostComments" component={PostCommentsScreen} options={{ presentation: 'fullScreenModal' }} />
-                    <Stack.Screen name="Settings" component={SettingsScreen} />
-                    <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+                    <Stack.Screen name="Settings" getComponent={() => require('@/features/Profile/screens/SettingsScreen').default} />
+                    <Stack.Screen name="EditProfile" getComponent={() => require('@/features/Profile/screens/EditProfileScreen').default} />
                     <Stack.Screen name="Profile" component={ProfileScreen} />
-                    <Stack.Screen name="FollowList" component={FollowListScreen} />
-                    <Stack.Screen name="Referral" component={ReferralScreen} />
-                    <Stack.Screen name="Subscription" component={SubscriptionScreen} />
-                    <Stack.Screen name="Ratings" component={RatingsScreen} />
-                    <Stack.Screen name="PaymentMethods" component={PaymentMethodsScreen} />
-                    <Stack.Screen name="Security" component={SecurityScreen} />
+                    <Stack.Screen name="FollowList" getComponent={() => require('@/features/Profile/screens/FollowListScreen').default} />
+                    <Stack.Screen name="Referral" getComponent={() => require('@/features/Profile/screens/ReferralScreen').default} />
+                    <Stack.Screen name="Subscription" getComponent={() => require('@/features/Profile/screens/SubscriptionScreen').default} />
+                    <Stack.Screen name="Ratings" getComponent={() => require('@/features/Profile/screens/RatingsScreen').default} />
+                    <Stack.Screen name="PaymentMethods" getComponent={() => require('@/features/Profile/screens/PaymentMethodsScreen').default} />
+                    <Stack.Screen name="Security" getComponent={() => require('@/features/Profile/screens/SecurityScreen').default} />
                     <Stack.Screen name="Notifications" component={NotificationsScreen} />
-                    <Stack.Screen name="Help" component={HelpScreen} />
-                    <Stack.Screen name="Terms" component={TermsScreen} />
-                    <Stack.Screen name="Report" component={ReportScreen} />
+                    <Stack.Screen name="Help" getComponent={() => require('@/features/Common/screens/HelpScreen').default} />
+                    <Stack.Screen name="Terms" getComponent={() => require('@/features/Common/screens/TermsScreen').default} />
+                    <Stack.Screen name="Report" getComponent={() => require('@/features/Common/screens/ReportScreen').default} />
                     <Stack.Screen name="NewChat" component={NewChat} />
                     <Stack.Screen name="MessageSettings" component={MessageSettings} />
                     <Stack.Screen name="SearchMessages" component={SearchMessages} />
@@ -173,17 +155,17 @@ export const RootNavigator = () => {
                     />
                     <Stack.Screen
                         name="CreateStatus"
-                        component={CreateStatusScreen}
+                        getComponent={() => require('@/features/Feed/screens/CreateStatusScreen').default}
                         options={{ headerShown: false, presentation: "fullScreenModal" }}
                     />
                     <Stack.Screen
                         name="WebContent"
-                        component={WebContentScreen}
+                        getComponent={() => require('@/features/Common/screens/WebContentScreen').default}
                         options={{ headerShown: false, animation: 'slide_from_right' }}
                     />
                     <Stack.Screen
                         name="PdfViewer"
-                        component={PdfViewerScreen}
+                        getComponent={() => require('@/features/Common/screens/PdfViewerScreen').default}
                         options={{ headerShown: false, animation: 'slide_from_right' }}
                     />
                 </>

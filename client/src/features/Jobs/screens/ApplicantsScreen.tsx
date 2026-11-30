@@ -3,12 +3,12 @@ import {
     ActivityIndicator,
     Alert,
     Platform,
-    ScrollView,
     StatusBar,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
+    FlatList,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
@@ -19,6 +19,7 @@ import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
 import { formatSafeLocaleDate } from "@/utils/formatRelativeTime";
 import { logApplicationEvent } from "@/utils/applicationEvents";
+import { ErrorState } from "@/components/ErrorState";
 
 /**
  * Type for Applicants route parameters.
@@ -40,6 +41,7 @@ export default function ApplicantsScreen() {
 
     const [applicants, setApplicants] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
 
     const topInsetOffset = Platform.OS === "ios" ? insets.top : 20;
 
@@ -50,6 +52,7 @@ export default function ApplicantsScreen() {
     const loadApplicants = async () => {
         if (!jobId) return;
         try {
+            setLoadFailed(false);
             const data = await fetchApplicants(jobId);
             setApplicants(data);
             // Opening the list counts as the hiring manager seeing each open application
@@ -58,6 +61,7 @@ export default function ApplicantsScreen() {
                 .forEach((a: any) => logApplicationEvent(a._id, "viewed"));
         } catch (error) {
             console.error("Load Applicants Error:", error);
+            setLoadFailed(true);
         } finally {
             setIsLoading(false);
         }
@@ -71,6 +75,11 @@ export default function ApplicantsScreen() {
             Alert.alert("Couldn't update", error instanceof Error ? error.message : "Please try again.");
         }
     };
+
+    const openBids = applicants
+        .filter((a) => (a.status === "pending" || a.status === "shortlisted") && a.bidAmount > 0)
+        .map((a) => a.bidAmount as number);
+    const lowestBid = openBids.length > 1 ? Math.min(...openBids) : null;
 
     return (
         <View style={[styles.applicantsRoot, { backgroundColor: colors.background }]}>
@@ -91,7 +100,15 @@ export default function ApplicantsScreen() {
                 </View>
             </View>
 
-            <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+            <FlatList
+                data={isLoading || loadFailed ? [] : applicants}
+                keyExtractor={(item) => item._id}
+                contentContainerStyle={{ paddingBottom: 40 }}
+                showsVerticalScrollIndicator={false}
+                initialNumToRender={6}
+                windowSize={7}
+                ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+                ListHeaderComponent={
                 <View style={[styles.infoBanner, { backgroundColor: colors.card, borderColor: colors.border }]}>
                     <Text style={[styles.infoTitle, { color: colors.foreground }]}>What happens when you hire?</Text>
                     <View style={styles.infoStepsRow}>
@@ -110,18 +127,17 @@ export default function ApplicantsScreen() {
                     </View>
                 </View>
 
-                {isLoading ? (
-                    <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />
-                ) : (
-                    <View style={styles.applicantListArea}>
-                        {applicants.length === 0 ? (
-                            <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>No applications yet.</Text>
-                        ) : null}
-                        {applicants.map((item) => {
-                            const bids = applicants
-                                .filter((a) => (a.status === "pending" || a.status === "shortlisted") && a.bidAmount > 0)
-                                .map((a) => a.bidAmount as number);
-                            const lowestBid = bids.length > 1 ? Math.min(...bids) : null;
+                }
+                ListEmptyComponent={
+                    isLoading ? (
+                        <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />
+                    ) : loadFailed ? (
+                        <ErrorState onRetry={() => { setIsLoading(true); loadApplicants(); }} />
+                    ) : (
+                        <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>No applications yet.</Text>
+                    )
+                }
+                renderItem={({ item }) => {
                             const status: string = item.status;
                             const statusMeta =
                                 status === "hired"
@@ -228,10 +244,8 @@ export default function ApplicantsScreen() {
                                     )}
                                 </View>
                             );
-                        })}
-                    </View>
-                )}
-            </ScrollView>
+                }}
+            />
         </View>
     );
 }
@@ -277,7 +291,7 @@ const styles = StyleSheet.create({
     totalCountBadge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12 },
     totalCountVal: { color: "#fff", fontSize: 13, fontWeight: '700' },
     applicantListArea: { padding: 16, gap: 12 },
-    proposalCardSurface: { borderRadius: 16, padding: 16, borderWidth: 1, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
+    proposalCardSurface: { marginHorizontal: 16, borderRadius: 16, padding: 16, borderWidth: 1, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
     proposalCardHeader: { flexDirection: "row", alignItems: "flex-start", gap: 12, marginBottom: 12 },
     proposalAvatarCircle: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
     proposalAvatarInitials: { fontSize: 20, fontWeight: '700' },

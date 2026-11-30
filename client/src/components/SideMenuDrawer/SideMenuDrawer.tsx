@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useMemo, useState } from "react";
 import {
     Animated,
     Dimensions,
-    Image,
     Platform,
     ScrollView,
     StyleSheet,
@@ -11,6 +10,7 @@ import {
     TouchableWithoutFeedback,
     View,
 } from "react-native";
+import { AppImage as Image } from "@/components/AppImage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";

@@ -4,7 +4,6 @@ import {
     ActivityIndicator,
     Animated as RNAnimated,
     FlatList,
-    Image,
     Platform,
     StyleSheet,
     Text,
@@ -12,6 +11,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
+import { AppImage as Image } from "@/components/AppImage";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute } from "@react-navigation/native";

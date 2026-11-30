@@ -2,12 +2,12 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
     FlatList,
-    Image,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
 } from "react-native";
+import { AppImage as Image } from "@/components/AppImage";
 import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,6 +17,7 @@ import { apiClient } from "@/utils/apiClient";
 import type { RootStackParamList } from "@/navigation/types";
 import { BrowseScreenHeader } from "@/components/BrowseScreenHeader";
 import { BrowseHeaderIconButton } from "@/features/Jobs/components";
+import { ListSkeleton } from "@/components/SkeletonLoader";
 
 export type FollowListUser = {
     _id: string;
@@ -106,9 +107,7 @@ export default function FollowListScreen() {
             />
 
             {loading ? (
-                <View style={styles.centered}>
-                    <ActivityIndicator size="large" color={colors.primary} />
-                </View>
+                <ListSkeleton />
             ) : error ? (
                 <View style={styles.centered}>
                     <Text style={{ color: colors.mutedForeground, textAlign: "center", marginBottom: 12 }}>{error}</Text>

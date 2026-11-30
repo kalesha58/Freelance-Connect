@@ -8,13 +8,26 @@ const { protect } = require('../middleware/authMiddleware');
 // @access  Private
 router.get('/', protect, async (req, res) => {
     try {
-        const limit = Math.min(parseInt(req.query.limit, 10) || 50, 100);
-        const items = await Notification.find({ userId: req.user._id })
+        const limit = Math.min(parseInt(req.query.limit, 10) || 30, 100);
+        const filter = { userId: req.user._id };
+        // ?before=<ISO date> loads the next (older) page
+        if (req.query.before) {
+            const before = new Date(String(req.query.before));
+            if (!Number.isNaN(before.getTime())) filter.createdAt = { $lt: before };
+        }
+        const items = await Notification.find(filter)
             .sort({ createdAt: -1 })
-            .limit(limit)
+            .limit(limit + 1)
             .lean();
+        const hasMore = items.length > limit;
+        const page = hasMore ? items.slice(0, limit) : items;
         const unreadCount = await Notification.countDocuments({ userId: req.user._id, read: false });
-        res.json({ items, unreadCount });
+        res.json({
+            items: page,
+            unreadCount,
+            hasMore,
+            nextCursor: hasMore ? new Date(page[page.length - 1].createdAt).toISOString() : null,
+        });
     } catch (err) {
         console.error('GET /notifications error:', err.message);
         res.status(500).json({ message: err.message });

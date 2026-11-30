@@ -69,7 +69,7 @@ function isNew(postedAt?: string): boolean {
 /**
  * Job list row: logo, title, client and place up top; budget, timeline and skills below.
  */
-export function JobCard({ job, onSave, isSaved, hasApplied }: IJobCardProps) {
+function JobCardInner({ job, onSave, isSaved, hasApplied }: IJobCardProps) {
     const colors = useColors();
     const navigation = useNavigation<any>();
     const { user } = useApp();
@@ -184,6 +184,9 @@ export function JobCard({ job, onSave, isSaved, hasApplied }: IJobCardProps) {
         </TouchableOpacity>
     );
 }
+
+/** Skips re-rendering rows whose job and saved state didn't change. */
+export const JobCard = React.memo(JobCardInner);
 
 const styles = StyleSheet.create({
     closed: { opacity: 0.6 },

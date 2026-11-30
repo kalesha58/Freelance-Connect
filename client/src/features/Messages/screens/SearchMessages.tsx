@@ -54,12 +54,12 @@ export default function SearchMessages() {
     const filteredConversations = React.useMemo(() => {
         const query = searchQuery.toLowerCase().trim();
         const base = conversations.filter((item) => {
-            const otherParticipantId = item.participants.find(id => id !== user?._id) ?? "";
+            const otherParticipantId = item.participants.find((id: string) => id !== user?._id) ?? "";
             return !blockedUserIds.includes(otherParticipantId);
         });
         if (!query) return [];
         return base.filter(item => {
-            const otherParticipantId = item.participants.find(id => id !== user?._id) ?? "";
+            const otherParticipantId = item.participants.find((id: string) => id !== user?._id) ?? "";
             const nameFromDoc = item.participantNames?.[otherParticipantId];
             const nameFromMap = userMap[otherParticipantId]?.name;
             const name = nameFromDoc || nameFromMap || "User";
@@ -117,7 +117,7 @@ export default function SearchMessages() {
                     contentContainerStyle={{ paddingBottom: 40 }}
                     renderItem={({ item }) => {
                         if (item._type === 'convo') {
-                            const otherParticipantId = item.participants.find(id => id !== user?._id) ?? "";
+                            const otherParticipantId = item.participants.find((id: string) => id !== user?._id) ?? "";
                             const nameFromDoc = item.participantNames?.[otherParticipantId];
                             const nameFromMap = userMap[otherParticipantId]?.name;
                             const participantName = nameFromDoc || nameFromMap || "User";

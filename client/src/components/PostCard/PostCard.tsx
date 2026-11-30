@@ -4,9 +4,9 @@ import {
     Text,
     TouchableOpacity,
     View,
-    Image,
     ActivityIndicator,
 } from "react-native";
+import { AppImage as Image } from "@/components/AppImage";
 import Animated, { 
     useAnimatedStyle, 
     useSharedValue, 
@@ -76,19 +76,19 @@ function PostCardInner({ post, onLike, onFollowChanged, onSave }: IPostCardProps
     const [captionExpanded, setCaptionExpanded] = React.useState(false);
     const imageUri = post.postImage || post.imageUrl;
     /** width / height of the uploaded image, so it's shown whole instead of cropped to a square. */
-    const [imageRatio, setImageRatio] = React.useState<number | null>(null);
-
-    React.useEffect(() => {
-        if (!imageUri) return;
-        let cancelled = false;
-        Image.getSize(
-            imageUri,
-            (w, h) => { if (!cancelled && w > 0 && h > 0) setImageRatio(w / h); },
-            () => { if (!cancelled) setImageRatio(1); }
-        );
-        return () => { cancelled = true; };
-    }, [imageUri]);
-
+    const [imageRatio, setImageRatio] = React.useState<number | null>(() =>
+        imageUri ? imageRatioCache.get(imageUri) ?? null : null
+    );
+    const handleImageLoad = React.useCallback(
+        (e: { nativeEvent: { width: number; height: number } }) => {
+            const { width, height } = e.nativeEvent;
+            if (!imageUri || !(width > 0 && height > 0)) return;
+            const ratio = width / height;
+            imageRatioCache.set(imageUri, ratio);
+            setImageRatio(ratio);
+        },
+        [imageUri]
+    );
 
     React.useEffect(() => {
         setFollowing(post.isFollowingAuthor ?? false);
@@ -349,7 +349,7 @@ function PostCardInner({ post, onLike, onFollowChanged, onSave }: IPostCardProps
                     onPress={handleImagePress}
                     style={[styles.imageContainer, { aspectRatio: frameRatio, backgroundColor: colors.muted }]}
                 >
-                    <Image source={{ uri: imageUri }} style={styles.postMediaImage} resizeMode="contain" />
+                    <Image source={{ uri: imageUri }} style={styles.postMediaImage} resizeMode="contain" onLoad={handleImageLoad} />
                     <Animated.View style={[styles.bigHeartContainer, bigHeartStyle]} pointerEvents="none">
                         <Ionicons name="heart" size={88} color={colors.white} />
                     </Animated.View>
@@ -425,6 +425,9 @@ function PostCardInner({ post, onLike, onFollowChanged, onSave }: IPostCardProps
 
 
 export const PostCard = React.memo(PostCardInner);
+
+/** Remembers image shapes across scrolls so cards keep their height when re-mounted. */
+const imageRatioCache = new Map<string, number>();
 
 const styles = StyleSheet.create({
     cardSurface: {

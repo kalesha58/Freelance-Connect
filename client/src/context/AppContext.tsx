@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { apiClient, uploadImage } from "@/utils/apiClient";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { isNetworkError, apiClient, uploadImage } from "@/utils/apiClient";
+import { hapticLight } from "@/utils/haptics";
 import database from '@react-native-firebase/database';
 import { syncFirebaseAuthWithBackend, signOutFirebase } from '@/services/firebaseAuthBridge';
 import { toast } from "@/components/AppFeedback";
@@ -326,7 +327,7 @@ interface AppContextType {
     unblockUser: (userId: string) => Promise<void>;
     fetchReferralSummary: () => Promise<ReferralSummary>;
     applyReferralCode: (code: string) => Promise<void>;
-    fetchNotifications: () => Promise<{ items: AppNotification[]; unreadCount: number }>;
+    fetchNotifications: (before?: string | null) => Promise<{ items: AppNotification[]; unreadCount: number; hasMore?: boolean; nextCursor?: string | null }>;
     markNotificationRead: (id: string) => Promise<void>;
     markAllNotificationsRead: () => Promise<void>;
     notificationUnreadCount: number;
@@ -413,16 +414,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         
         // Optimistic update
         setSavedJobIds(newList);
+        const prevJobList = savedJobIds;
         
         try {
             await updateProfile({ savedJobs: newList });
-            toast.success(
-                isCurrentlySaved ? "Job removed from saved list." : "Job saved successfully!"
-            );
+            hapticLight();
         } catch (error) {
             // Revert on failure
-            setSavedJobIds(savedJobIds);
-            toast.error("Failed to update saved jobs.");
+            setSavedJobIds(prevJobList);
+            toast.error("Couldn't update saved jobs. Try again.");
         }
     };
 
@@ -444,9 +444,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         try {
             await updateProfile({ savedPosts: newList });
             setUser((u) => (u ? { ...u, savedPosts: newList } : u));
-            toast.success(
-                isCurrentlySaved ? "Post removed from saved." : "Post saved."
-            );
+            hapticLight();
         } catch {
             setSavedPostIds(prevList);
             setPosts((prev) =>
@@ -454,7 +452,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                     p._id === postId ? { ...p, savedByMe: isCurrentlySaved } : p
                 )
             );
-            toast.error("Could not update saved posts.");
+            toast.error("Couldn't update saved posts. Try again.");
         }
     };
 
@@ -921,7 +919,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 });
             }
             return job;
-        } catch {
+        } catch (err: any) {
+            // Connection problems bubble up so screens can offer Retry; a 404 just means "no such job"
+            if (isNetworkError(err)) throw err;
             return null;
         }
     };
@@ -1117,9 +1117,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await refreshCurrentUser();
     };
 
-    const fetchNotifications = async () => {
-        const data = await apiClient('/notifications');
-        const result = data as { items: AppNotification[]; unreadCount: number };
+    const fetchNotifications = async (before?: string | null) => {
+        const data = await apiClient(before ? `/notifications?before=${encodeURIComponent(before)}` : '/notifications');
+        const result = data as { items: AppNotification[]; unreadCount: number; hasMore?: boolean; nextCursor?: string | null };
         setNotificationUnreadCount(result.unreadCount ?? 0);
         return result;
     };
@@ -1327,75 +1327,96 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
 
 
+
+    // Functions are recreated every render; expose stable wrappers that call the latest version.
+    // Screens then only re-render when the data they read changes, not on every provider render.
+    const latestFns = useRef<any>({});
+    latestFns.current = {
+        signIn,
+        signUp,
+        signOut,
+        fetchPosts,
+        loadMorePosts,
+        fetchJobs,
+        loadMoreJobs,
+        addJob,
+        fetchJobById,
+        closeJob,
+        fetchJobsByIds,
+        forgotPassword,
+        verifyOTP,
+        resetPassword,
+        applyToJob,
+        fetchApplicants,
+        updateApplicationStatus,
+        searchFreelancers,
+        searchJobs,
+        fetchMyPostings,
+        fetchMyAppliedJobs,
+        fetchMyHires,
+        toggleSaveJob,
+        toggleSavePost,
+        fetchSavedPosts,
+        toggleLike,
+        addPost,
+        updateProfile,
+        markProfileComplete,
+        revertProfileCompletion,
+        refreshCurrentUser,
+        fetchComments,
+        addComment,
+        addReply,
+        deletePost,
+        fetchAllUsers,
+        fetchBlockedUsers,
+        blockUser,
+        unblockUser,
+        fetchReferralSummary,
+        applyReferralCode,
+        fetchNotifications,
+        markNotificationRead,
+        markAllNotificationsRead,
+        refreshNotificationCount,
+        addStatus,
+        loadStatuses,
+        markStatusViewed,
+        toggleStatusLike,
+    };
+    const stableFns = useMemo(() => {
+        const out: Record<string, (...args: any[]) => any> = {};
+        for (const key of Object.keys(latestFns.current)) {
+            out[key] = (...args: any[]) => latestFns.current[key](...args);
+        }
+        return out as typeof latestFns.current;
+    }, []);
+
+    const contextValue = useMemo(
+        () => ({
+            ...stableFns,
+        user,
+        isAuthenticated: !!user,
+        isLoading: isLoading || !splashMinElapsed,
+        jobs,
+        posts,
+        postsInitialLoading: posts.length === 0 && (!postsLoadedOnce || postsLoading),
+        postsLoadError,
+        postsHasMore,
+        jobsHasMore,
+        savedJobIds,
+        savedPostIds,
+        appliedJobIds,
+        statuses,
+        blockedUserIds,
+        notificationUnreadCount,
+        isFirstLaunch,
+        }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [stableFns, user, isLoading, splashMinElapsed, jobs, posts, postsLoadedOnce, postsLoading, postsLoadError, postsHasMore, jobsHasMore, savedJobIds, savedPostIds, appliedJobIds, statuses, blockedUserIds, notificationUnreadCount, isFirstLaunch]
+    );
+
     return (
         <AppContext.Provider
-            value={{
-                user,
-                isAuthenticated: !!user,
-                isLoading: isLoading || !splashMinElapsed,
-                jobs,
-                posts,
-                postsInitialLoading: posts.length === 0 && (!postsLoadedOnce || postsLoading),
-                postsLoadError,
-                signIn,
-                signUp,
-                signOut,
-                fetchPosts,
-                loadMorePosts,
-                postsHasMore,
-                fetchJobs,
-                loadMoreJobs,
-                jobsHasMore,
-                addJob,
-                fetchJobById,
-                closeJob,
-                fetchJobsByIds,
-                forgotPassword,
-                verifyOTP,
-                resetPassword,
-                applyToJob,
-                fetchApplicants,
-                updateApplicationStatus,
-                searchFreelancers,
-                searchJobs,
-                fetchMyPostings,
-                fetchMyAppliedJobs,
-                fetchMyHires,
-                savedJobIds,
-                savedPostIds,
-                appliedJobIds,
-                toggleSaveJob,
-                toggleSavePost,
-                fetchSavedPosts,
-                toggleLike,
-                addPost,
-                updateProfile,
-                markProfileComplete,
-                revertProfileCompletion,
-                refreshCurrentUser,
-                fetchComments,
-                addComment,
-                addReply,
-                deletePost,
-                fetchAllUsers,
-                statuses,
-                blockedUserIds,
-                fetchBlockedUsers,
-                blockUser,
-                unblockUser,
-                fetchReferralSummary,
-                applyReferralCode,
-                fetchNotifications,
-                markNotificationRead,
-                markAllNotificationsRead,
-                notificationUnreadCount,
-                refreshNotificationCount,
-                addStatus,
-                loadStatuses,
-                markStatusViewed,
-                toggleStatusLike,
-                isFirstLaunch,
-            }}
+            value={contextValue as AppContextType}
 
 
 

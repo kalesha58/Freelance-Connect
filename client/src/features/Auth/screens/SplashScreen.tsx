@@ -5,8 +5,8 @@ import {
     StyleSheet,
     Animated,
     StatusBar,
-    Image,
-} from 'react-native';
+} from "react-native";
+import { AppImage as Image } from "@/components/AppImage";
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '@/navigation/types';
 import { Typography, Spacing } from '@/theme';

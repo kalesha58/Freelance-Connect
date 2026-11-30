@@ -369,7 +369,6 @@ export default function PaymentMethodsScreen() {
                             <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Expiry (MM/YY)</Text>
                             <TextInput
                                 style={[styles.standaloneInput, { backgroundColor: colors.muted + "10", borderColor: colors.border, color: colors.foreground }]}
-                                color={colors.foreground}
                                 placeholder="MM/YY"
                                 placeholderTextColor={colors.mutedForeground}
                                 value={expiry}

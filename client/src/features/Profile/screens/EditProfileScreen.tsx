@@ -9,10 +9,10 @@ import {
     Modal,
     Alert,
     ActivityIndicator,
-    Image,
     ImageBackground,
     Dimensions,
 } from "react-native";
+import { AppImage as Image } from "@/components/AppImage";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";

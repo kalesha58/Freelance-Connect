@@ -215,8 +215,7 @@ export function PdfViewer({
 
     const handleHttpError = useCallback(
         (statusCode: number, failingUrl?: string) => {
-            if (webSource?.mode === "embed") return;
-            const pageUri = webSource?.mode !== "embed" ? webSource?.uri : undefined;
+            const pageUri = webSource && "uri" in webSource ? webSource.uri : undefined;
             if (!pageUri) return;
             if (!isMainFrameHttpError(statusCode, failingUrl, pageUri)) return;
             handleWebError();

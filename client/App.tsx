@@ -10,6 +10,7 @@ import { FirebaseProvider } from '@/context/FirebaseContext';
 import { RootNavigator } from '@/navigation/RootNavigator';
 import { webLinking } from '@/navigation/linking';
 import { navigationRef, resetToCommunityFeed } from '@/navigation/navigationRef';
+import { ErrorBoundary } from '@/components/ErrorBoundary/ErrorBoundary';
 
 if (Platform.OS === 'ios') {
     const noop = () => {};
@@ -70,11 +71,14 @@ function App(): React.JSX.Element {
         <SafeAreaProvider>
             <KeyboardProvider statusBarTranslucent={true}>
                 <ThemeProvider>
+                    {/* Last line of defence: shows the restart screen instead of a white crash */}
+                    <ErrorBoundary>
                     <AppProvider>
                         <AppFeedbackProvider>
                             <AppWithFirebase />
                         </AppFeedbackProvider>
                     </AppProvider>
+                    </ErrorBoundary>
                 </ThemeProvider>
             </KeyboardProvider>
         </SafeAreaProvider>

@@ -1,5 +1,12 @@
 import React from 'react';
-import { Image, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+    Platform,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
+} from "react-native";
+import { AppImage as Image } from "@/components/AppImage";
 import Feather from 'react-native-vector-icons/Feather';
 import { useApp } from '@/context/AppContext';
 import { useColors } from '@/hooks/useColors';

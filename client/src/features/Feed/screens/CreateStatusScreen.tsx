@@ -3,14 +3,14 @@ import {
     View,
     Text,
     StyleSheet,
-    Image,
     TouchableOpacity,
     TextInput,
     Platform,
     ActivityIndicator,
     Dimensions,
     Alert,
-} from 'react-native';
+} from "react-native";
+import { AppImage as Image } from "@/components/AppImage";
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
