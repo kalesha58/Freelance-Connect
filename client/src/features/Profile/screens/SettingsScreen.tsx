@@ -184,7 +184,7 @@ export default function SettingsScreen() {
 
                 <SettingSection title="Plans and payments" colors={colors}>
                     <SettingRow icon="zap" label="Subscription" onPress={() => navigation.navigate("Subscription")} colors={colors} />
-                    <SettingRow icon="credit-card" label="Payment methods" onPress={() => navigation.navigate("PaymentMethods")} colors={colors} />
+                    {/* Payment methods hidden until saved cards are used for payments */}
                     <SettingRow icon="gift" label="Invite friends" onPress={() => navigation.navigate("Referral")} colors={colors} />
                 </SettingSection>
 

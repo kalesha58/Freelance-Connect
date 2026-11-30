@@ -38,7 +38,7 @@ type SortKey = "newest" | "lowest" | "fastest" | "rating";
 const FILTERS: { key: FilterKey; label: string; match: (status: string) => boolean }[] = [
     { key: "open", label: "To review", match: (s) => s === "pending" },
     { key: "shortlisted", label: "Shortlisted", match: (s) => s === "shortlisted" },
-    { key: "decided", label: "Hired / declined", match: (s) => s === "hired" || s === "rejected" },
+    { key: "decided", label: "Hired / declined", match: (s) => s === "hired" || s === "rejected" || s === "withdrawn" },
     { key: "all", label: "All", match: () => true },
 ];
 
@@ -211,6 +211,8 @@ export default function ApplicantsScreen() {
                                     ? { label: "Hired", fg: colors.success, bg: colors.secondaryLight }
                                     : status === "rejected"
                                       ? { label: "Not selected", fg: colors.mutedForeground, bg: colors.muted }
+                                      : status === "withdrawn"
+                                      ? { label: "Withdrew", fg: colors.mutedForeground, bg: colors.muted }
                                       : status === "shortlisted"
                                         ? { label: "Shortlisted", fg: colors.primary, bg: colors.primaryLight }
                                         : { label: "New", fg: colors.warning, bg: colors.muted };

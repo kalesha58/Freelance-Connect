@@ -13,6 +13,7 @@ const {
     notifyApplicantOnHire,
     notifyApplicantOnReject,
     notifyApplicantOnProgress,
+    notifyMatchingFreelancersOnNewJob,
 } = require('../utils/notificationHelpers');
 
 const rateLimit = require('express-rate-limit');
@@ -345,6 +346,7 @@ router.post('/', protect, postJobLimiter, async (req, res) => {
         });
 
         trackReferralEvent({ userId: req.user._id, milestone: 'firstJobPosted' }).catch(() => {});
+        notifyMatchingFreelancersOnNewJob({ job }).catch(() => {});
 
         res.status(201).json(job);
     } catch (error) {
@@ -500,7 +502,9 @@ router.post('/:id/apply', protect, applyLimiter, async (req, res) => {
         });
 
         if (alreadyApplied) {
-            return res.status(400).json({ message: 'Already applied for this job' });
+            return res.status(400).json({
+                message: alreadyApplied.status === 'withdrawn' ? 'You withdrew from this job earlier' : 'Already applied for this job',
+            });
         }
 
         const application = await Application.create({
@@ -575,6 +579,9 @@ router.put('/applications/:id', protect, async (req, res) => {
             return res.status(401).json({ message: 'Not authorized' });
         }
 
+        if (application.status === 'withdrawn') {
+            return res.status(409).json({ message: 'The freelancer withdrew this application' });
+        }
         const wasHired = application.status === 'hired';
 
         if (status === 'hired') {
@@ -741,6 +748,26 @@ router.put('/applications/:id/cancel-hire', protect, async (req, res) => {
         }).catch(() => {});
 
         res.json(await Application.findById(application._id));
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+});
+
+// @desc    Freelancer withdraws their own application (before a decision)
+// @route   PUT /api/jobs/:id/my-application/withdraw
+// @access  Private
+router.put('/:id/my-application/withdraw', protect, async (req, res) => {
+    try {
+        const application = await Application.findOne({ jobId: req.params.id, applicantId: req.user._id });
+        if (!application) return res.status(404).json({ message: 'No application for this job' });
+        if (!['pending', 'shortlisted'].includes(application.status)) {
+            return res.status(409).json({ message: 'This application has already been decided' });
+        }
+        application.status = 'withdrawn';
+        await application.save();
+        await Application.addTimelineEvent({ _id: application._id }, 'withdrawn');
+        await Job.updateOne({ _id: application.jobId, applicants: { $gt: 0 } }, { $inc: { applicants: -1 } });
+        res.json({ _id: application._id, status: application.status });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
