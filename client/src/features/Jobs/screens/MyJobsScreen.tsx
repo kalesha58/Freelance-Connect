@@ -32,6 +32,7 @@ import { jobsListContentBackground } from "@/features/Jobs/jobsListLayout";
 function appliedStatusLabel(item: any): string {
     if (item.applicationStatus === "hired") return item.workStatus === "completed" ? "Completed" : "Hired · Work in progress";
     if (item.applicationStatus === "rejected") return "Not selected";
+    if (item.applicationStatus === "withdrawn") return "Withdrawn";
     if (item.applicationStatus === "shortlisted") return "Shortlisted";
     const types = new Set((item.applicationTimeline ?? []).map((e: any) => e.type));
     if (types.has("resume_viewed")) return "Applied · Resume viewed";
@@ -430,7 +431,7 @@ export default function MyJobsScreen() {
                                     <Text
                                         style={[
                                             styles.rowStatus,
-                                            { color: activeTab === "applied" && item.applicationStatus !== "rejected" ? colors.success : colors.mutedForeground },
+                                            { color: activeTab === "applied" && item.applicationStatus !== "rejected" && item.applicationStatus !== "withdrawn" ? colors.success : colors.mutedForeground },
                                         ]}
                                         numberOfLines={1}
                                     >

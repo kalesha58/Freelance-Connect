@@ -19,11 +19,11 @@ import { Fonts } from "@/theme";
 
 const FAQS = [
     { q: "How do I delete my account or data?", a: "Open Settings, tap Delete account, confirm, and enter your current password. Your account and personal data are removed immediately. Some records may be retained only where required by law (for example tax or accounting). This applies to freelancers and hiring partners alike." },
-    { q: "How do I apply to a job?", a: "Browse the job feed, tap on any job listing, and press 'Apply Now'. You can include a cover letter and your portfolio link." },
-    { q: "How does the payment process work?", a: `Payments are held in escrow when a job starts. Funds are released to you once the client approves your work. ${BRAND_NAME} charges a 10% platform fee.` },
-    { q: "How do I unlock more client chats?", a: `Free accounts can message up to 3 clients. Upgrade to ${BRAND_PLUS} for unlimited messaging, plus priority job placement and advanced analytics.` },
-    { q: "Can I work as both a Freelancer and Requester?", a: "Yes! You can switch roles from your profile settings at any time. Your work history and profile are maintained for each role." },
-    { q: "How are freelancers verified?", a: "We verify identity via government ID and conduct skill assessments. Verified badges appear on profiles for added trust." },
+    { q: "How do I apply to a job?", a: "Open the Jobs tab, tap a job, and press Apply. Add a short note to the client and, if you like, your own price and delivery time. You can follow each step of your application on the job's page." },
+    { q: "How does the payment process work?", a: `${BRAND_NAME} doesn't handle job payments. You and the client agree on the price and how you'll be paid in chat, and pay each other directly. Agree on the details before starting, and report anyone who asks for payment outside what you agreed.` },
+    { q: "How do I unlock more client chats?", a: `Free accounts can message up to 3 people. Upgrade to ${BRAND_PLUS} for unlimited messaging.` },
+    { q: "Can I be both a freelancer and a hiring partner?", a: "Each account has one role, chosen at sign-up. To do both, create a second account with a different email." },
+    { q: "What does the verified badge mean?", a: "Our team adds the verified badge after reviewing an account. Always check reviews and agree on details in chat before starting work or paying." },
 ];
 
 /**

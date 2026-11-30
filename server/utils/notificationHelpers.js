@@ -232,7 +232,43 @@ async function notifyOwnerReminder({ job, title, body, applicationId }) {
     });
 }
 
+const MAX_JOB_ALERT_RECIPIENTS = 200;
+const escapeRegex = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Tells freelancers with a matching skill (and job alerts on) about a newly posted job. */
+async function notifyMatchingFreelancersOnNewJob({ job }) {
+    const skills = [...new Set([...(job.skills || []), job.category].filter(Boolean).map((v) => String(v).trim()))];
+    if (!skills.length) return 0;
+    const User = require('../models/User');
+    const recipients = await User.find({
+        role: 'freelancer',
+        'notificationPrefs.jobAlerts': { $ne: false },
+        skills: { $in: skills.map((sk) => new RegExp(`^${escapeRegex(sk)}$`, 'i')) },
+        _id: { $ne: job.clientId },
+    })
+        .select('_id skills')
+        .limit(MAX_JOB_ALERT_RECIPIENTS)
+        .lean();
+
+    let sent = 0;
+    for (const r of recipients) {
+        if (!(await shouldNotify(r._id, job.clientId))) continue;
+        const mine = new Set((r.skills || []).map((x) => String(x).toLowerCase()));
+        const matched = skills.filter((sk) => mine.has(sk.toLowerCase()));
+        await safeNotify({
+            userId: r._id,
+            type: 'job_posted',
+            title: `New job: ${job.title}`,
+            body: matched.length ? `Matches your skills: ${matched.slice(0, 3).join(', ')}` : 'A new job that may suit you.',
+            data: { jobId: String(job._id), jobTitle: job.title, actorId: String(job.clientId), actorName: job.clientName || '' },
+        });
+        sent += 1;
+    }
+    return sent;
+}
+
 module.exports = {
+    notifyMatchingFreelancersOnNewJob,
     notifyOwnerReminder,
     notifyApplicantOnProgress,
     notifyPostLike,

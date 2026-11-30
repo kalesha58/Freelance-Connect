@@ -10,6 +10,7 @@ const TIMELINE_EVENT_TYPES = [
     'hired',
     'completed',
     'rejected',
+    'withdrawn',
 ];
 
 const timelineEventSchema = new mongoose.Schema(
@@ -25,7 +26,7 @@ const applicationSchema = new mongoose.Schema({
     applicantId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     applicantName: { type: String, required: true },
     applicantAvatar: { type: String },
-    status: { type: String, enum: ['pending', 'shortlisted', 'hired', 'rejected'], default: 'pending' },
+    status: { type: String, enum: ['pending', 'shortlisted', 'hired', 'rejected', 'withdrawn'], default: 'pending' },
     coverLetter: { type: String },
     // Proposal: the freelancer's own price and delivery estimate (optional)
     bidAmount: { type: Number, min: 0 },

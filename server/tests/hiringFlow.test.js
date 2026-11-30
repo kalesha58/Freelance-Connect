@@ -494,3 +494,38 @@ describe('12. New hiring manager features', () => {
         });
     });
 });
+
+describe('13. Freelancer side', () => {
+    test('freelancer withdraws; count drops, client cannot act on it, cannot re-apply', async () => {
+        const job = await request(app).post('/api/jobs').set(auth(hm)).send({ ...validJob, title: 'Withdraw test job' });
+        const f = await makeUser({ role: 'freelancer' });
+        const ap = await request(app).post(`/api/jobs/${job.body._id}/apply`).set(auth(f)).send({ coverLetter: 'Interested but may withdraw' });
+        const w = await request(app).put(`/api/jobs/${job.body._id}/my-application/withdraw`).set(auth(f));
+        expect(w.status).toBe(200);
+        const j = await request(app).get(`/api/jobs/${job.body._id}`);
+        expect(j.body.applicants).toBe(0);
+        const hire = await request(app).put(`/api/jobs/applications/${ap.body._id}`).set(auth(hm)).send({ status: 'hired' });
+        expect(hire.status).toBe(409);
+        const again = await request(app).post(`/api/jobs/${job.body._id}/apply`).set(auth(f)).send({ coverLetter: 'Trying to apply again now' });
+        expect(again.status).toBe(400);
+        const mine = await request(app).get(`/api/jobs/${job.body._id}/my-application`).set(auth(f));
+        expect(mine.body.timeline.map((e) => e.type)).toContain('withdrawn');
+    });
+
+    test('cannot withdraw after being hired', async () => {
+        const res = await request(app).put(`/api/jobs/${jobId}/my-application/withdraw`).set(auth(fl1));
+        expect(res.status).toBe(409);
+    });
+
+    test('new job alerts only freelancers with a matching skill and alerts on', async () => {
+        const match = await makeUser({ role: 'freelancer', skills: ['photography'] });
+        const optedOut = await makeUser({ role: 'freelancer', skills: ['Photography'], notificationPrefs: { jobAlerts: false } });
+        const noMatch = await makeUser({ role: 'freelancer', skills: ['Plumbing'] });
+        await request(app).post('/api/jobs').set(auth(hm)).send({ ...validJob, title: 'Product photography shoot', category: 'Design', skills: ['Photography'] });
+        await new Promise((r) => setTimeout(r, 300)); // alerts are sent after the response
+        const count = async (u) => (await request(app).get('/api/notifications').set(auth(u))).body.items.filter((n) => n.type === 'job_posted').length;
+        expect(await count(match)).toBe(1);
+        expect(await count(optedOut)).toBe(0);
+        expect(await count(noMatch)).toBe(0);
+    });
+});

@@ -40,11 +40,11 @@ export default function TermsScreen() {
         },
         {
             title: "4. Payments & Fees",
-            body: "Kaam Hub Connect charges a platform fee of 10% on all completed transactions. Payments are processed through our secure escrow system.",
+            body: "Kaam Hub Connect does not process payments for jobs and does not hold funds. Clients and freelancers agree on price, schedule and payment method between themselves and pay each other directly; Kaam Hub Connect is not a party to that agreement and is not responsible for payment disputes. Optional subscription plans (for example, unlimited chats) are billed separately and shown with their price before you buy.",
         },
         {
             title: "5. Intellectual Property",
-            body: "All work product created through Kaam Hub Connect projects remains the intellectual property of the hiring client upon full payment.",
+            body: "Ownership of work created for a job is agreed between the client and the freelancer. Unless they agree otherwise, rights pass to the client once the agreed payment is made. You keep ownership of content you post, and give Kaam Hub Connect permission to display it in the app.",
         },
         {
             title: "6. Privacy Policy",

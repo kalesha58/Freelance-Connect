@@ -11,6 +11,7 @@ import {
     TextInput,
     TouchableOpacity,
     View,
+    Alert,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation, useRoute, RouteProp } from "@react-navigation/native";
@@ -44,11 +45,11 @@ function formatDeadline(deadline?: string, deadlineLabel?: string): string {
     return `Due ${d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`;
 }
 
-type TimelineType = "applied" | "viewed" | "profile_viewed" | "resume_viewed" | "messaged" | "shortlisted" | "hired" | "completed" | "rejected";
+type TimelineType = "applied" | "viewed" | "profile_viewed" | "resume_viewed" | "messaged" | "shortlisted" | "hired" | "completed" | "rejected" | "withdrawn";
 
 type MyApplication = {
     _id: string;
-    status: "pending" | "shortlisted" | "hired" | "rejected";
+    status: "pending" | "shortlisted" | "hired" | "rejected" | "withdrawn";
     createdAt: string;
     bidAmount?: number;
     deliveryDays?: number;
@@ -165,6 +166,24 @@ export default function JobDetailScreen() {
             };
         }, [hasApplied, jobId, reloadKey])
     );
+
+    const handleWithdraw = () => {
+        Alert.alert("Withdraw application?", "The client will no longer see you as an applicant. You can't apply to this job again.", [
+            { text: "Keep applying", style: "cancel" },
+            {
+                text: "Withdraw",
+                style: "destructive",
+                onPress: async () => {
+                    try {
+                        await apiClient(`/jobs/${jobId}/my-application/withdraw`, { method: "PUT" });
+                        setReloadKey((k) => k + 1);
+                    } catch (e: unknown) {
+                        Alert.alert("Couldn't withdraw", e instanceof Error ? e.message : "Please try again.");
+                    }
+                },
+            },
+        ]);
+    };
 
     const topInsetPadding = Platform.OS === "ios" ? insets.top : 20;
 
@@ -310,7 +329,7 @@ export default function JobDetailScreen() {
                         {(() => {
                             const events = new Map((myApplication?.timeline ?? []).map((e) => [e.type, e.at]));
                             if (!events.has("applied")) events.set("applied", myApplication?.createdAt ?? "");
-                            const decided = myApplication?.status === "hired" || myApplication?.status === "rejected";
+                            const decided = myApplication?.status === "hired" || myApplication?.status === "rejected" || myApplication?.status === "withdrawn";
                             const steps = TIMELINE_STEPS.filter(
                                 // Skipped middle steps are hidden once a decision is made
                                 (st) => !decided || st.type === "applied" || events.has(st.type)
@@ -335,6 +354,8 @@ export default function JobDetailScreen() {
                                     waiting: "",
                                     muted: true,
                                 });
+                            } else if (myApplication?.status === "withdrawn") {
+                                steps.push({ key: "withdrawn", label: "You withdrew this application", at: events.get("withdrawn"), done: true, waiting: "", muted: true });
                             } else {
                                 steps.push({ key: "decision", label: "Decision", at: undefined, done: false, waiting: "Waiting on the hiring manager" });
                             }
@@ -399,6 +420,11 @@ export default function JobDetailScreen() {
                                 </View>
                             );
                         })()}
+                        {myApplication && (myApplication.status === "pending" || myApplication.status === "shortlisted") ? (
+                            <TouchableOpacity style={styles.withdrawBtn} onPress={handleWithdraw} hitSlop={{ top: 8, bottom: 8 }}>
+                                <Text style={[styles.withdrawText, { color: colors.mutedForeground }]}>Withdraw application</Text>
+                            </TouchableOpacity>
+                        ) : null}
                         {myApplication?.workStatus === "completed" && !myApplication.reviewedByFreelancer && job.clientId ? (
                             <TouchableOpacity
                                 style={[styles.reviewCta, { borderColor: colors.primary }]}
@@ -666,6 +692,8 @@ const styles = StyleSheet.create({
     offerField: { flex: 1, gap: 6 },
     offerLabel: { fontSize: 13, fontWeight: "600", marginBottom: 6 },
     offerInput: { height: 46, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, fontSize: 15 },
+    withdrawBtn: { alignSelf: "flex-start", paddingVertical: 4 },
+    withdrawText: { fontSize: 14, fontWeight: "600", textDecorationLine: "underline" },
     sheetHandle: { alignSelf: "center", width: 40, height: 4, borderRadius: 2, marginBottom: 14 },
     modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" },
     modalSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, borderWidth: 1 },

@@ -233,12 +233,7 @@ export function SideMenuDrawer({ visible, onClose }: SideMenuDrawerProps) {
                             onPress={() => navigateTo("Referral")}
                             colors={colors}
                         />
-                        <MenuItem
-                            icon="credit-card"
-                            label="Payment Methods"
-                            onPress={() => navigateTo("PaymentMethods")}
-                            colors={colors}
-                        />
+                        {/* Payment Methods hidden: saved cards aren't used by any payment yet (App Review risk) */}
                         <MenuItem
                             icon="star"
                             label="My Reviews"
