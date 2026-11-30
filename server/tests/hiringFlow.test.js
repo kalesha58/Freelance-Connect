@@ -337,3 +337,160 @@ describe('10. Closing and deleting jobs', () => {
         expect(del.status).toBe(409);
     });
 });
+
+describe('11. Robustness fixes', () => {
+    test('applicants list shows the freelancer\'s current name, not the one saved at apply time', async () => {
+        const job = await request(app).post('/api/jobs').set(auth(hm)).send({ ...validJob, title: 'Rename check job' });
+        const person = await makeUser({ role: 'freelancer', name: 'Old Name' });
+        await request(app).post(`/api/jobs/${job.body._id}/apply`).set(auth(person)).send({ coverLetter: 'Happy to help with this job' });
+        const User = require('../models/User');
+        await User.updateOne({ _id: person.id }, { $set: { name: 'New Name' } });
+        const res = await request(app).get(`/api/jobs/${job.body._id}/applicants`).set(auth(hm));
+        expect(res.body[0].applicantName).toBe('New Name');
+        expect(String(res.body[0].applicantId)).toBe(person.id);
+    });
+
+    describe('cancel a hire', () => {
+        let job, apA, apB, fa, fb;
+        beforeAll(async () => {
+            job = (await request(app).post('/api/jobs').set(auth(hm)).send({ ...validJob, title: 'Cancel hire job' })).body;
+            fa = await makeUser({ role: 'freelancer' });
+            fb = await makeUser({ role: 'freelancer' });
+            apA = (await request(app).post(`/api/jobs/${job._id}/apply`).set(auth(fa)).send({ coverLetter: 'I can start tomorrow morning' })).body;
+            apB = (await request(app).post(`/api/jobs/${job._id}/apply`).set(auth(fb)).send({ coverLetter: 'I can start next week instead' })).body;
+            await request(app).put(`/api/jobs/applications/${apA._id}`).set(auth(hm)).send({ status: 'hired' });
+        });
+
+        test('only the owner can cancel', async () => {
+            const res = await request(app).put(`/api/jobs/applications/${apA._id}/cancel-hire`).set(auth(otherHm));
+            expect([401, 403]).toContain(res.status);
+        });
+
+        test('owner cancels: job reopens, freelancer is notified', async () => {
+            const res = await request(app).put(`/api/jobs/applications/${apA._id}/cancel-hire`).set(auth(hm));
+            expect(res.status).toBe(200);
+            expect(res.body.status).toBe('rejected');
+            const j = await request(app).get(`/api/jobs/${job._id}`);
+            expect(j.body.status).toBe('open');
+            const n = await request(app).get('/api/notifications').set(auth(fa));
+            expect(n.body.items.some((x) => /cancelled this hire/.test(x.body))).toBe(true);
+        });
+
+        test('cannot cancel twice', async () => {
+            const res = await request(app).put(`/api/jobs/applications/${apA._id}/cancel-hire`).set(auth(hm));
+            expect(res.status).toBe(409);
+        });
+
+        test('owner can hire someone else after cancelling', async () => {
+            const late = await makeUser({ role: 'freelancer' });
+            const ap = await request(app).post(`/api/jobs/${job._id}/apply`).set(auth(late)).send({ coverLetter: 'Available right away for this' });
+            const res = await request(app).put(`/api/jobs/applications/${ap.body._id}`).set(auth(hm)).send({ status: 'hired' });
+            expect(res.status).toBe(200);
+        });
+
+        test('completed work cannot be cancelled', async () => {
+            const res = await request(app).put(`/api/jobs/applications/${appIds.a}/cancel-hire`).set(auth(hm));
+            expect(res.status).toBe(409);
+        });
+    });
+
+    test('applying is rate-limited per account', async () => {
+        const spammer = await makeUser({ role: 'freelancer' });
+        const statuses = [];
+        for (let i = 0; i < 31; i++) {
+            // Applying to a non-existent job still counts toward the limit
+            const r = await request(app).post('/api/jobs/64b000000000000000000099/apply').set(auth(spammer)).send({ coverLetter: 'Spam spam spam spam' });
+            statuses.push(r.status);
+        }
+        expect(statuses[29]).toBe(404);
+        expect(statuses[30]).toBe(429);
+    });
+});
+
+describe('12. New hiring manager features', () => {
+    test('declining with a reason tells the freelancer why', async () => {
+        const job = await request(app).post('/api/jobs').set(auth(hm)).send({ ...validJob, title: 'Decline reason job' });
+        const f = await makeUser({ role: 'freelancer' });
+        const ap = await request(app).post(`/api/jobs/${job.body._id}/apply`).set(auth(f)).send({ coverLetter: 'Keen to work on this one' });
+        const res = await request(app).put(`/api/jobs/applications/${ap.body._id}`).set(auth(hm)).send({ status: 'rejected', reason: 'budget' });
+        expect(res.status).toBe(200);
+        const mine = await request(app).get(`/api/jobs/${job.body._id}/my-application`).set(auth(f));
+        expect(mine.body.declineReason).toBe('budget');
+        const n = await request(app).get('/api/notifications').set(auth(f));
+        expect(n.body.items.some((x) => /budget/.test(x.body))).toBe(true);
+    });
+
+    test('unknown decline reason is ignored, not stored', async () => {
+        const job = await request(app).post('/api/jobs').set(auth(hm)).send({ ...validJob, title: 'Bad reason job' });
+        const f = await makeUser({ role: 'freelancer' });
+        const ap = await request(app).post(`/api/jobs/${job.body._id}/apply`).set(auth(f)).send({ coverLetter: 'Keen to work on this one' });
+        await request(app).put(`/api/jobs/applications/${ap.body._id}`).set(auth(hm)).send({ status: 'rejected', reason: '<script>' });
+        const mine = await request(app).get(`/api/jobs/${job.body._id}/my-application`).set(auth(f));
+        expect(mine.body.status).toBe('rejected');
+        expect(mine.body.declineReason).toBeUndefined();
+    });
+
+    test('re-post copies a closed job as a new open job; open jobs cannot be re-posted', async () => {
+        const open = await request(app).post('/api/jobs').set(auth(hm)).send({ ...validJob, title: 'Repost source job' });
+        const tooEarly = await request(app).post(`/api/jobs/${open.body._id}/repost`).set(auth(hm));
+        expect(tooEarly.status).toBe(409);
+        await request(app).put(`/api/jobs/${open.body._id}`).set(auth(hm)).send({ status: 'closed' });
+        const notMine = await request(app).post(`/api/jobs/${open.body._id}/repost`).set(auth(otherHm));
+        expect([401, 403]).toContain(notMine.status);
+        const res = await request(app).post(`/api/jobs/${open.body._id}/repost`).set(auth(hm));
+        expect(res.status).toBe(201);
+        expect(res.body._id).not.toBe(open.body._id);
+        expect(res.body.status).toBe('open');
+        expect(res.body.applicants).toBe(0);
+        expect(res.body.title).toBe('Repost source job');
+    });
+
+    test('dashboard summarises the manager\'s jobs and applicants', async () => {
+        const res = await request(app).get('/api/jobs/my/dashboard').set(auth(hm));
+        expect(res.status).toBe(200);
+        expect(res.body.openJobs).toBeGreaterThan(0);
+        expect(res.body.totalApplicants).toBeGreaterThan(0);
+        expect(res.body.completed).toBeGreaterThanOrEqual(1);
+        expect(Array.isArray(res.body.jobs)).toBe(true);
+        const other = await request(app).get('/api/jobs/my/dashboard').set(auth(otherHm));
+        expect(other.body.totalApplicants).toBe(0);
+    });
+
+    describe('reminders', () => {
+        const { runReminders } = require('../utils/reminderService');
+        const Application = require('../models/Application');
+
+        test('endpoint refuses calls without the secret', async () => {
+            process.env.CRON_SECRET = 'cron-test';
+            const res = await request(app).post('/api/jobs/reminders/run');
+            expect(res.status).toBe(401);
+            const ok = await request(app).post('/api/jobs/reminders/run').set('x-cron-secret', 'cron-test');
+            expect(ok.status).toBe(200);
+        });
+
+        test('reminds once about unviewed applicants older than 2 days, not again on the next run', async () => {
+            const owner = await makeUser({ role: 'hiring' });
+            const job = await request(app).post('/api/jobs').set(auth(owner)).send({ ...validJob, title: 'Reminder applicants job' });
+            const f = await makeUser({ role: 'freelancer' });
+            const ap = await request(app).post(`/api/jobs/${job.body._id}/apply`).set(auth(f)).send({ coverLetter: 'Waiting to hear back here' });
+            await Application.updateOne({ _id: ap.body._id }, { $set: { createdAt: new Date(Date.now() - 3 * 86400000) } });
+            await runReminders();
+            await runReminders();
+            const n = await request(app).get('/api/notifications').set(auth(owner));
+            expect(n.body.items.filter((x) => /waiting/.test(x.title))).toHaveLength(1);
+        });
+
+        test('reminds once to mark overdue work completed', async () => {
+            const owner = await makeUser({ role: 'hiring' });
+            const job = await request(app).post('/api/jobs').set(auth(owner)).send({ ...validJob, title: 'Reminder completion job' });
+            const f = await makeUser({ role: 'freelancer' });
+            const ap = await request(app).post(`/api/jobs/${job.body._id}/apply`).set(auth(f)).send({ coverLetter: 'Can deliver in two days', deliveryDays: 2 });
+            await request(app).put(`/api/jobs/applications/${ap.body._id}`).set(auth(owner)).send({ status: 'hired' });
+            const future = new Date(Date.now() + 5 * 86400000);
+            await runReminders(future);
+            await runReminders(future);
+            const n = await request(app).get('/api/notifications').set(auth(owner));
+            expect(n.body.items.filter((x) => /finished/.test(x.title))).toHaveLength(1);
+        });
+    });
+});

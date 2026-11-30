@@ -76,6 +76,8 @@ export interface FirebaseConversation {
     participantNames?: Record<string, string>;
     /** Participant avatar URLs keyed by userId */
     participantAvatars?: Record<string, string>;
+    /** The job this conversation is about, when it started from a job */
+    jobContext?: { id: string; title: string };
 }
 
 interface FirebaseContextType {
@@ -93,7 +95,8 @@ interface FirebaseContextType {
         senderName?: string,
         senderAvatar?: string,
         receiverName?: string,
-        receiverAvatar?: string
+        receiverAvatar?: string,
+        jobContext?: { id: string; title: string }
     ) => Promise<string>;
     // Online (presence for current user is automatic via currentUserId)
     setOffline: (userId: string) => void;
@@ -444,7 +447,8 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
         senderName?: string,
         senderAvatar?: string,
         receiverName?: string,
-        receiverAvatar?: string
+        receiverAvatar?: string,
+        jobContext?: { id: string; title: string }
     ): Promise<string> => {
         await ensureFirebaseReady();
 
@@ -479,6 +483,7 @@ export function FirebaseProvider({ children, currentUserId }: { children: React.
                 lastMessageTime: now,
                 ...(Object.keys(participantNames).length > 0 && { participantNames }),
                 ...(Object.keys(participantAvatars).length > 0 && { participantAvatars }),
+                ...(jobContext?.id ? { jobContext } : {}),
                 [`unreadCounts.${receiverId}`]: increment(text ? 1 : 0),
             },
             { merge: true }

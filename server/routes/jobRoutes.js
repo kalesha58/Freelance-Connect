@@ -6,6 +6,7 @@ const { protect, optionalAuth } = require('../middleware/authMiddleware');
 const { getBlockedUserIdsFor } = require('../utils/blocking');
 const { trackReferralEvent } = require('../utils/referralService');
 const { completeHire, rejectApplication, HireError } = require('../utils/hireService');
+const { runReminders } = require('../utils/reminderService');
 const { parseLimit, buildCursorFilter } = require('../utils/pagination');
 const {
     notifyJobOwnerOnApply,
@@ -14,6 +15,23 @@ const {
     notifyApplicantOnProgress,
 } = require('../utils/notificationHelpers');
 
+const rateLimit = require('express-rate-limit');
+
+// Per-account limits to stop spam accounts; generous enough for real use
+const perUser = (windowMs, limit, message) =>
+    rateLimit({
+        windowMs,
+        limit,
+        keyGenerator: (req) => String(req.user?._id || 'anon'),
+        standardHeaders: true,
+        legacyHeaders: false,
+        validate: false,
+        message: { message },
+    });
+const applyLimiter = perUser(60 * 60 * 1000, 30, 'You have applied to many jobs recently. Please try again in a while.');
+const postJobLimiter = perUser(24 * 60 * 60 * 1000, 20, 'Daily job posting limit reached. Please try again tomorrow.');
+
+const DECLINE_REASONS = new Set(['budget', 'experience', 'skills', 'filled', 'other']);
 const OWNER_LOGGED_EVENTS = new Set(['viewed', 'profile_viewed', 'resume_viewed', 'messaged']);
 const User = require('../models/User');
 
@@ -146,6 +164,95 @@ router.get('/my/applied', protect, async (req, res) => {
     }
 });
 
+// @desc    Hiring manager summary for the dashboard
+// @route   GET /api/jobs/my/dashboard
+// @access  Private
+router.get('/my/dashboard', protect, async (req, res) => {
+    try {
+        const jobs = await Job.find({ clientId: req.user._id }).select('_id title status postedAt').lean();
+        const jobIds = jobs.map((j) => j._id);
+        const apps = await Application.find({ jobId: { $in: jobIds } })
+            .select('jobId status workStatus timeline createdAt deliveryDays')
+            .lean();
+        const unreviewed = apps.filter(
+            (a) => a.status === 'pending' && !(a.timeline || []).some((e) => e.type === 'viewed')
+        );
+        const since = Date.now() - 24 * 60 * 60 * 1000;
+        const perJob = jobs
+            .filter((j) => j.status !== 'closed')
+            .map((j) => ({
+                _id: j._id,
+                title: j.title,
+                newApplicants: unreviewed.filter((a) => String(a.jobId) === String(j._id)).length,
+                totalApplicants: apps.filter((a) => String(a.jobId) === String(j._id)).length,
+            }))
+            .sort((a, b) => b.newApplicants - a.newApplicants);
+        res.json({
+            openJobs: jobs.filter((j) => j.status !== 'closed').length,
+            closedJobs: jobs.filter((j) => j.status === 'closed').length,
+            totalApplicants: apps.length,
+            newApplicants: unreviewed.length,
+            applicantsToday: apps.filter((a) => new Date(a.createdAt).getTime() >= since).length,
+            shortlisted: apps.filter((a) => a.status === 'shortlisted').length,
+            inProgress: apps.filter((a) => a.status === 'hired' && a.workStatus !== 'completed').length,
+            completed: apps.filter((a) => a.workStatus === 'completed').length,
+            jobs: perJob,
+        });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+});
+
+// @desc    Re-post a closed job as a fresh open listing
+// @route   POST /api/jobs/:id/repost
+// @access  Private (Owner only)
+router.post('/:id/repost', protect, postJobLimiter, async (req, res) => {
+    try {
+        const job = await Job.findById(req.params.id).lean();
+        if (!job) return res.status(404).json({ message: 'Job not found' });
+        if (String(job.clientId) !== String(req.user._id)) {
+            return res.status(401).json({ message: 'Not authorized' });
+        }
+        if (job.status !== 'closed') {
+            return res.status(409).json({ message: 'Only closed jobs can be re-posted' });
+        }
+        const copy = await Job.create({
+            title: job.title,
+            budget: job.budget,
+            budgetType: job.budgetType,
+            location: job.location,
+            deadlineLabel: job.deadlineLabel || '',
+            ...(job.deadline && new Date(job.deadline).getTime() > Date.now() ? { deadline: job.deadline } : {}),
+            description: job.description,
+            skills: job.skills,
+            category: job.category,
+            isRemote: job.isRemote,
+            clientId: req.user._id,
+            clientName: req.user.name,
+            clientAvatar: req.user.avatar || req.user.profilePic,
+            clientRating: req.user.rating || 0,
+        });
+        res.status(201).json(copy);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+});
+
+// @desc    Send due reminders to hiring managers (called by a scheduled job)
+// @route   POST /api/jobs/reminders/run
+// @access  Requires header x-cron-secret = CRON_SECRET (or Vercel's Authorization: Bearer CRON_SECRET)
+router.all('/reminders/run', async (req, res) => {
+    const secret = process.env.CRON_SECRET;
+    const given = req.headers['x-cron-secret'] || String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    if (!secret || given !== secret) return res.status(401).json({ message: 'Not authorized' });
+    try {
+        const result = await runReminders();
+        res.json(result);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+});
+
 // @desc    Get jobs posted by current user
 router.get('/my/postings', protect, async (req, res) => {
     try {
@@ -193,7 +300,7 @@ router.get('/my/hires', protect, async (req, res) => {
 // @desc    Create a new job
 // @route   POST /api/jobs
 // @access  Private (Hiring role)
-router.post('/', protect, async (req, res) => {
+router.post('/', protect, postJobLimiter, async (req, res) => {
     if (!HIRING_ROLES.has(req.user.role)) {
         return res.status(403).json({ message: 'Only hiring partners can post jobs' });
     }
@@ -352,7 +459,7 @@ router.delete('/:id', protect, async (req, res) => {
 // @desc    Apply for a job
 // @route   POST /api/jobs/:id/apply
 // @access  Private
-router.post('/:id/apply', protect, async (req, res) => {
+router.post('/:id/apply', protect, applyLimiter, async (req, res) => {
     const { coverLetter } = req.body;
     const bidAmount = req.body.bidAmount == null || req.body.bidAmount === '' ? undefined : Number(req.body.bidAmount);
     const deliveryDays = req.body.deliveryDays == null || req.body.deliveryDays === '' ? undefined : Number(req.body.deliveryDays);
@@ -433,9 +540,22 @@ router.get('/:id/applicants', protect, async (req, res) => {
         }
 
         const applicants = await Application.find({ jobId: req.params.id })
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1 })
+            .populate('applicantId', 'name avatar profilePic tagline rating')
+            .lean();
 
-        res.json(applicants);
+        // Use the freelancer's current name/photo (the copy saved at apply time goes stale)
+        res.json(applicants.map((a) => {
+            const person = a.applicantId && typeof a.applicantId === 'object' ? a.applicantId : null;
+            return {
+                ...a,
+                applicantId: person ? person._id : a.applicantId,
+                applicantName: person?.name || a.applicantName,
+                applicantAvatar: person?.profilePic || person?.avatar || a.applicantAvatar,
+                applicantTagline: person?.tagline || '',
+                applicantRating: person?.rating || 0,
+            };
+        }));
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
@@ -478,11 +598,13 @@ router.put('/applications/:id', protect, async (req, res) => {
         }
 
         if (status === 'rejected') {
-            const updated = await rejectApplication(application._id);
+            const reason = DECLINE_REASONS.has(req.body.reason) ? req.body.reason : undefined;
+            const updated = await rejectApplication(application._id, reason);
             notifyApplicantOnReject({
                 job: application.jobId,
                 applicant: { _id: application.applicantId },
                 applicationId: application._id,
+                reason,
             }).catch(() => {});
             return res.json(updated);
         }
@@ -589,13 +711,48 @@ router.put('/applications/:id/complete', protect, async (req, res) => {
     }
 });
 
+// @desc    Client cancels a hire made by mistake (before completion); the job reopens
+// @route   PUT /api/jobs/applications/:id/cancel-hire
+// @access  Private (Owner only)
+router.put('/applications/:id/cancel-hire', protect, async (req, res) => {
+    try {
+        const application = await Application.findById(req.params.id).populate('jobId');
+        if (!application || !application.jobId) return res.status(404).json({ message: 'Application not found' });
+        if (application.jobId.clientId.toString() !== req.user._id.toString()) {
+            return res.status(401).json({ message: 'Not authorized' });
+        }
+        if (application.status !== 'hired') {
+            return res.status(409).json({ message: 'Only an active hire can be cancelled' });
+        }
+        if (application.workStatus === 'completed') {
+            return res.status(409).json({ message: 'Completed work cannot be cancelled' });
+        }
+        application.status = 'rejected';
+        application.workStatus = undefined;
+        await application.save();
+        await Application.addTimelineEvent({ _id: application._id }, 'rejected');
+        await Job.updateOne({ _id: application.jobId._id }, { $set: { status: 'open' } });
+
+        notifyApplicantOnProgress({
+            job: application.jobId,
+            applicantId: application.applicantId,
+            applicationId: application._id,
+            type: 'hire_cancelled',
+        }).catch(() => {});
+
+        res.json(await Application.findById(application._id));
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+});
+
 // @desc    The current freelancer's application for a job, with its timeline
 // @route   GET /api/jobs/:id/my-application
 // @access  Private
 router.get('/:id/my-application', protect, async (req, res) => {
     try {
         const application = await Application.findOne({ jobId: req.params.id, applicantId: req.user._id })
-            .select('status timeline createdAt coverLetter bidAmount deliveryDays workStatus completedAt reviewedByFreelancer');
+            .select('status timeline createdAt coverLetter bidAmount deliveryDays workStatus completedAt reviewedByFreelancer declineReason');
         if (!application) return res.status(404).json({ message: 'No application for this job' });
         const timeline = application.timeline?.length
             ? application.timeline
@@ -610,6 +767,7 @@ router.get('/:id/my-application', protect, async (req, res) => {
             workStatus: application.workStatus,
             completedAt: application.completedAt,
             reviewedByFreelancer: !!application.reviewedByFreelancer,
+            declineReason: application.declineReason,
             timeline,
         });
     } catch (error) {

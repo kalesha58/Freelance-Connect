@@ -9,3 +9,13 @@ export function completeWork(applicationId: string) {
 export function submitReview(userId: string, applicationId: string, rating: number, comment: string) {
     return apiClient(`/reviews/${userId}`, { method: "POST", body: { applicationId, rating, comment } });
 }
+
+/** Client undoes a hire made by mistake (before completion); the job reopens. */
+export function cancelHire(applicationId: string) {
+    return apiClient(`/jobs/applications/${applicationId}/cancel-hire`, { method: "PUT" });
+}
+
+/** Posts a fresh, open copy of a closed job. */
+export function repostJob(jobId: string) {
+    return apiClient(`/jobs/${jobId}/repost`, { method: "POST" });
+}

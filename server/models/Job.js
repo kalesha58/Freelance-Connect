@@ -17,7 +17,9 @@ const jobSchema = new mongoose.Schema({
     postedAt: { type: Date, default: Date.now },
     applicants: { type: Number, default: 0 },
     isRemote: { type: Boolean, default: true },
-    status: { type: String, enum: ['open', 'pending', 'closed'], default: 'open' }
+    status: { type: String, enum: ['open', 'pending', 'closed'], default: 'open' },
+    /** Last time the owner was reminded about unreviewed applicants */
+    applicantsReminderSentAt: { type: Date }
 });
 
 jobSchema.index({ postedAt: -1 });

@@ -8,7 +8,7 @@ import {
     Alert,
     RefreshControl,
 } from "react-native";
-import { useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";
 
@@ -17,7 +17,8 @@ import { useApp } from "@/context/AppContext";
 import { useMainSearch } from "@/context/MainSearchContext";
 import { Fonts } from "@/theme";
 import { ReviewSheet } from "@/components/ReviewSheet";
-import { completeWork } from "@/utils/workApi";
+import { apiClient } from "@/utils/apiClient";
+import { cancelHire, completeWork, repostJob } from "@/utils/workApi";
 import { hapticSuccess } from "@/utils/haptics";
 import { JobCardSkeleton } from "@/components/SkeletonLoader.tsx";
 import { jobsListContentBackground } from "@/features/Jobs/jobsListLayout";
@@ -39,6 +40,15 @@ function appliedStatusLabel(item: any): string {
     return "Applied";
 }
 
+type HiringSummary = {
+    openJobs: number;
+    newApplicants: number;
+    shortlisted: number;
+    inProgress: number;
+    completed: number;
+    jobs: { _id: string; title: string; newApplicants: number; totalApplicants: number }[];
+};
+
 export default function MyJobsScreen() {
     const colors = useColors();
         const navigation = useNavigation<any>();
@@ -49,7 +59,53 @@ export default function MyJobsScreen() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [fetchError, setFetchError] = useState<string | null>(null);
+    const isHiringRole = user?.role === "hiring" || user?.role === "requester";
+    const [summary, setSummary] = useState<HiringSummary | null>(null);
+    const loadSummary = React.useCallback(() => {
+        if (!isHiringRole) return;
+        apiClient("/jobs/my/dashboard").then(setSummary).catch(() => undefined);
+    }, [isHiringRole]);
     const [reviewTarget, setReviewTarget] = useState<{ userId: string; userName: string; applicationId: string; jobTitle?: string } | null>(null);
+
+    const handleRepost = (jobId: string, title: string) => {
+        Alert.alert("Re-post this job?", `A new, open copy of "${title}" will be posted.`, [
+            { text: "Cancel", style: "cancel" },
+            {
+                text: "Re-post",
+                onPress: async () => {
+                    try {
+                        await repostJob(jobId);
+                        hapticSuccess();
+                        await fetchData();
+                    } catch (e: unknown) {
+                        Alert.alert("Couldn't re-post", e instanceof Error ? e.message : "Please try again.");
+                    }
+                },
+            },
+        ]);
+    };
+
+    const handleCancelHire = (applicationId: string, name: string, jobTitle: string) => {
+        Alert.alert(
+            "Cancel this hire?",
+            `${name} will be told the hire was cancelled, and "${jobTitle}" will reopen for applications.`,
+            [
+                { text: "Keep hire", style: "cancel" },
+                {
+                    text: "Cancel hire",
+                    style: "destructive",
+                    onPress: async () => {
+                        try {
+                            await cancelHire(applicationId);
+                            await fetchData();
+                        } catch (e: unknown) {
+                            Alert.alert("Couldn't cancel", e instanceof Error ? e.message : "Please try again.");
+                        }
+                    },
+                },
+            ]
+        );
+    };
 
     const handleComplete = (applicationId: string, name: string, jobTitle: string) => {
         Alert.alert("Mark as completed?", `Confirm that ${name} finished "${jobTitle}". You can then leave a review.`, [
@@ -71,7 +127,6 @@ export default function MyJobsScreen() {
     const [activeTab, setActiveTab] = useState<"applied" | "saved" | "posted" | "hired">(
         (user?.role === 'hiring' || user?.role === 'requester') ? "hired" : "applied"
     );
-    const isHiringRole = user?.role === "hiring" || user?.role === "requester";
 
     const lastLoadedTab = React.useRef<string | null>(null);
     const fetchData = async () => {
@@ -128,6 +183,23 @@ export default function MyJobsScreen() {
     useEffect(() => {
         fetchData();
     }, [activeTab, savedJobIds]);
+
+    useEffect(() => {
+        loadSummary();
+    }, [loadSummary]);
+
+    // Quietly refresh when coming back (e.g. after editing a job or hiring someone)
+    const hasFocusedOnce = React.useRef(false);
+    useFocusEffect(
+        React.useCallback(() => {
+            if (hasFocusedOnce.current) {
+                fetchData();
+                loadSummary();
+            }
+            hasFocusedOnce.current = true;
+            // eslint-disable-next-line react-hooks/exhaustive-deps
+        }, [activeTab])
+    );
 
     const onRefresh = () => {
         setRefreshing(true);
@@ -186,6 +258,39 @@ export default function MyJobsScreen() {
             <Text style={[styles.screenTitle, { color: colors.foreground }]}>
                 My jobs
             </Text>
+            {isHiringRole && summary ? (
+                <View style={styles.summaryBlock}>
+                    <View style={styles.summaryRow}>
+                        {[
+                            { label: "To review", value: summary.newApplicants, tone: summary.newApplicants > 0 ? colors.primary : colors.foreground },
+                            { label: "Shortlisted", value: summary.shortlisted, tone: colors.foreground },
+                            { label: "In progress", value: summary.inProgress, tone: colors.foreground },
+                            { label: "Completed", value: summary.completed, tone: colors.foreground },
+                        ].map((cell) => (
+                            <View key={cell.label} style={[styles.summaryCell, { backgroundColor: colors.muted }]}>
+                                <Text style={[styles.summaryValue, { color: cell.tone }]}>{cell.value}</Text>
+                                <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]} numberOfLines={1}>{cell.label}</Text>
+                            </View>
+                        ))}
+                    </View>
+                    {summary.jobs
+                        .filter((j) => j.newApplicants > 0)
+                        .slice(0, 3)
+                        .map((j) => (
+                            <TouchableOpacity
+                                key={String(j._id)}
+                                style={[styles.attentionRow, { borderColor: colors.border }]}
+                                onPress={() => navigation.navigate("Applicants", { jobId: String(j._id), jobTitle: j.title })}
+                            >
+                                <View style={[styles.attentionDot, { backgroundColor: colors.primary }]} />
+                                <Text style={[styles.attentionText, { color: colors.foreground }]} numberOfLines={1}>
+                                    <Text style={{ fontWeight: "700" }}>{j.newApplicants} new</Text> on {j.title}
+                                </Text>
+                                <Feather name="chevron-right" size={16} color={colors.textTertiary} />
+                            </TouchableOpacity>
+                        ))}
+                </View>
+            ) : null}
             <View style={styles.pillRow}>
                 {tabs.map((tab) => {
                     const active = activeTab === tab.key;
@@ -250,7 +355,7 @@ export default function MyJobsScreen() {
                                 </View>
                                 <TouchableOpacity
                                     style={styles.rowIconBtn}
-                                    onPress={() => navigation.navigate("Chat", { participantId: item.freelancerId, participantName: item.name })}
+                                    onPress={() => navigation.navigate("Chat", { participantId: item.freelancerId, participantName: item.name, jobId: item.jobId ? String(item.jobId) : undefined, jobTitle: item.jobTitle })}
                                     accessibilityLabel={`Message ${item.name}`}
                                 >
                                     <Feather name="message-circle" size={20} color={colors.primary} />
@@ -284,6 +389,12 @@ export default function MyJobsScreen() {
                                             onPress={() => handleComplete(item._id, item.name, item.jobTitle)}
                                         >
                                             <Text style={[styles.outlineBtnText, { color: colors.primary }]}>Mark completed</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            style={[styles.outlineBtn, { borderColor: colors.border }]}
+                                            onPress={() => handleCancelHire(item._id, item.name, item.jobTitle)}
+                                        >
+                                            <Text style={[styles.outlineBtnText, { color: colors.mutedForeground }]}>Cancel hire</Text>
                                         </TouchableOpacity>
                                     </>
                                 )}
@@ -368,13 +479,28 @@ export default function MyJobsScreen() {
                                         <Text style={[styles.outlineBtnText, { color: colors.primary }]}>View applicants</Text>
                                     </TouchableOpacity>
                                     {!isClosed ? (
+                                        <>
+                                            <TouchableOpacity
+                                                style={[styles.outlineBtn, { borderColor: colors.border }]}
+                                                onPress={() => navigation.navigate("CreateJob", { job: item })}
+                                            >
+                                                <Text style={[styles.outlineBtnText, { color: colors.foreground }]}>Edit</Text>
+                                            </TouchableOpacity>
+                                            <TouchableOpacity
+                                                style={[styles.outlineBtn, { borderColor: colors.border }]}
+                                                onPress={() => handleCloseListing(jobId, item.title)}
+                                            >
+                                                <Text style={[styles.outlineBtnText, { color: colors.mutedForeground }]}>Close job</Text>
+                                            </TouchableOpacity>
+                                        </>
+                                    ) : (
                                         <TouchableOpacity
-                                            style={[styles.outlineBtn, { borderColor: colors.border }]}
-                                            onPress={() => handleCloseListing(jobId, item.title)}
+                                            style={[styles.outlineBtn, { borderColor: colors.primary }]}
+                                            onPress={() => handleRepost(jobId, item.title)}
                                         >
-                                            <Text style={[styles.outlineBtnText, { color: colors.mutedForeground }]}>Close job</Text>
+                                            <Text style={[styles.outlineBtnText, { color: colors.primary }]}>Re-post</Text>
                                         </TouchableOpacity>
-                                    ) : null}
+                                    )}
                                 </View>
                             ) : null}
                         </View>
@@ -460,7 +586,15 @@ const styles = StyleSheet.create({
     rowStatus: { fontSize: 12, fontWeight: "600", marginTop: 4 },
     rowIconBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
 
-    postedActions: { flexDirection: "row", gap: 8, paddingLeft: 76, paddingRight: 16, paddingBottom: 14, marginTop: -4 },
+    postedActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingLeft: 76, paddingRight: 16, paddingBottom: 14, marginTop: -4 },
+    summaryBlock: { marginBottom: 14, gap: 8 },
+    summaryRow: { flexDirection: "row", gap: 8 },
+    summaryCell: { flex: 1, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 8, alignItems: "center" },
+    summaryValue: { fontSize: 20, fontFamily: Fonts.heading },
+    summaryLabel: { fontSize: 11, marginTop: 2 },
+    attentionRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, height: 44, borderWidth: 1, borderRadius: 12 },
+    attentionDot: { width: 8, height: 8, borderRadius: 4 },
+    attentionText: { flex: 1, fontSize: 14 },
     stateChip: { flexDirection: "row", alignItems: "center", gap: 4, height: 32, paddingHorizontal: 10, borderRadius: 16 },
     stateChipText: { fontSize: 12, fontWeight: "700" },
     outlineBtn: { height: 32, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, alignItems: "center", justifyContent: "center" },

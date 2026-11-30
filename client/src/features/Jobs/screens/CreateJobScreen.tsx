@@ -10,7 +10,9 @@ import {
     StatusBar,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute } from "@react-navigation/native";
+import { apiClient } from "@/utils/apiClient";
+import { toast } from "@/components/AppFeedback";
 import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";
 
@@ -30,15 +32,20 @@ export default function CreateJobScreen() {
     const colors = useColors();
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
+    const route = useRoute<any>();
+    const editJob = route.params?.job as
+        | { _id: string; title: string; description?: string; budget: string; budgetType?: "fixed" | "hourly"; category: string; location: string; deadline?: string; deadlineLabel?: string; skills?: string[] }
+        | undefined;
+    const isEdit = !!editJob;
 
-    const [title, setTitle] = useState("");
-    const [description, setDescription] = useState("");
-    const [budget, setBudget] = useState("");
-    const [budgetType, setBudgetType] = useState<"fixed" | "hourly">("fixed");
-    const [category, setCategory] = useState("Mobile Dev");
-    const [deadline, setDeadline] = useState("");
-    const [location, setLocation] = useState("Remote");
-    const [skills, setSkills] = useState("");
+    const [title, setTitle] = useState(editJob?.title ?? "");
+    const [description, setDescription] = useState(editJob?.description ?? "");
+    const [budget, setBudget] = useState(editJob ? String(editJob.budget).replace(/[^0-9.]/g, "") : "");
+    const [budgetType, setBudgetType] = useState<"fixed" | "hourly">(editJob?.budgetType ?? "fixed");
+    const [category, setCategory] = useState(editJob?.category ?? "Mobile Dev");
+    const [deadline, setDeadline] = useState(editJob?.deadlineLabel || (editJob?.deadline ? String(editJob.deadline).slice(0, 10) : ""));
+    const [location, setLocation] = useState(editJob?.location ?? "Remote");
+    const [skills, setSkills] = useState((editJob?.skills ?? []).join(", "));
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const topInsetOffset = Platform.OS === "ios" ? insets.top : 20;
@@ -51,7 +58,29 @@ export default function CreateJobScreen() {
     const errors = validateCreateJobForm(form);
     const canProceed = canProceedCreateJob(form);
 
+    const handleSaveEdit = async () => {
+        if (!canProceed || !editJob || isSubmitting) return;
+        setIsSubmitting(true);
+        try {
+            const payload = buildJobPayload(form);
+            await apiClient(`/jobs/${editJob._id}`, {
+                method: "PUT",
+                body: { ...payload, deadline: payload.deadline ?? "", deadlineLabel: payload.deadlineLabel ?? "" },
+            });
+            toast.success("Job updated.");
+            navigation.goBack();
+        } catch (e: unknown) {
+            toast.error(e instanceof Error ? e.message : "Couldn't save changes.");
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
     const handlePreview = () => {
+        if (isEdit) {
+            handleSaveEdit();
+            return;
+        }
         if (!canProceed) return;
         const payload = buildJobPayload(form);
         navigation.navigate("JobPreview", {
@@ -69,7 +98,7 @@ export default function CreateJobScreen() {
                     <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
                         <Feather name="arrow-left" size={22} color="#fff" />
                     </TouchableOpacity>
-                    <Text style={[styles.headerTitle, { color: "#fff" }]}>Post Your Job</Text>
+                    <Text style={[styles.headerTitle, { color: "#fff" }]}>{isEdit ? "Edit job" : "Post your job"}</Text>
                     <TouchableOpacity
                         style={[styles.previewBtn, { backgroundColor: canProceed ? "#fff" : "rgba(255,255,255,0.2)" }]}
                         onPress={handlePreview}
@@ -79,7 +108,7 @@ export default function CreateJobScreen() {
                             <ActivityIndicator size="small" color={colors.headerBackground} />
                         ) : (
                             <Text style={[styles.previewLabel, { color: canProceed ? colors.headerBackground : "rgba(255,255,255,0.6)" }]}>
-                                Preview
+                                {isEdit ? "Save" : "Preview"}
                             </Text>
                         )}
                     </TouchableOpacity>
@@ -254,12 +283,7 @@ export default function CreateJobScreen() {
 
                 <TouchableOpacity
                     style={[styles.submitBtn, { backgroundColor: canProceed ? colors.buttonPrimary : colors.muted }]}
-                    onPress={() => {
-                        if (!canProceed) return;
-                        setIsSubmitting(true);
-                        handlePreview();
-                        setIsSubmitting(false);
-                    }}
+                    onPress={handlePreview}
                     disabled={!canProceed || isSubmitting}
                     activeOpacity={0.8}
                 >
@@ -267,7 +291,7 @@ export default function CreateJobScreen() {
                         <ActivityIndicator color={colors.onButtonPrimary} />
                     ) : (
                         <Text style={[styles.submitLabel, { color: canProceed ? colors.onButtonPrimary : colors.mutedForeground }]}>
-                            Review Project Brief
+                            {isEdit ? "Save changes" : "Review project brief"}
                         </Text>
                     )}
                 </TouchableOpacity>

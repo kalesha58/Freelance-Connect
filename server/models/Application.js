@@ -35,6 +35,9 @@ const applicationSchema = new mongoose.Schema({
     completedAt: { type: Date },
     reviewedByClient: { type: Boolean, default: false },
     reviewedByFreelancer: { type: Boolean, default: false },
+    // Optional short reason shown to the freelancer when declined
+    declineReason: { type: String, enum: ['budget', 'experience', 'skills', 'filled', 'other'] },
+    completionReminderSentAt: { type: Date },
     createdAt: { type: Date, default: Date.now },
     // What the applicant sees as progress on Job Details. Each type is recorded once, in order.
     timeline: [timelineEventSchema],

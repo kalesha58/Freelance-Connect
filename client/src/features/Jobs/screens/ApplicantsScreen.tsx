@@ -19,6 +19,7 @@ import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
 import { formatSafeLocaleDate } from "@/utils/formatRelativeTime";
 import { logApplicationEvent } from "@/utils/applicationEvents";
+import { AppImage as Image } from "@/components/AppImage";
 import { ErrorState } from "@/components/ErrorState";
 
 /**
@@ -31,6 +32,31 @@ type ApplicantsRouteProp = RouteProp<{ Applicants: { jobId: string; jobTitle: st
  * ApplicantsScreen allows hiring partners to review proposals for their posted jobs.
  * CLI-optimised list with quick actions for hiring or declining candidates.
  */
+type FilterKey = "open" | "shortlisted" | "decided" | "all";
+type SortKey = "newest" | "lowest" | "fastest" | "rating";
+
+const FILTERS: { key: FilterKey; label: string; match: (status: string) => boolean }[] = [
+    { key: "open", label: "To review", match: (s) => s === "pending" },
+    { key: "shortlisted", label: "Shortlisted", match: (s) => s === "shortlisted" },
+    { key: "decided", label: "Hired / declined", match: (s) => s === "hired" || s === "rejected" },
+    { key: "all", label: "All", match: () => true },
+];
+
+const SORTS: { key: SortKey; label: string }[] = [
+    { key: "newest", label: "Newest" },
+    { key: "lowest", label: "Lowest offer" },
+    { key: "fastest", label: "Fastest delivery" },
+    { key: "rating", label: "Highest rated" },
+];
+
+const DECLINE_REASONS = [
+    { key: "budget", label: "Over budget" },
+    { key: "experience", label: "Need more experience" },
+    { key: "skills", label: "Skills not a match" },
+    { key: "filled", label: "Role already filled" },
+    { key: "other", label: "Other / no reason" },
+];
+
 export default function ApplicantsScreen() {
     const colors = useColors();
     const insets = useSafeAreaInsets();
@@ -67,9 +93,38 @@ export default function ApplicantsScreen() {
         }
     };
 
-    const handleUpdateStatus = async (applicationId: string, status: 'shortlisted' | 'rejected') => {
+    const [filter, setFilter] = useState<FilterKey>("open");
+    const [sort, setSort] = useState<SortKey>("newest");
+
+    const visibleApplicants = React.useMemo(() => {
+        const match = FILTERS.find((f) => f.key === filter)!.match;
+        const list = applicants.filter((a) => filter === "all" || match(a.status));
+        const byDate = (a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        return [...list].sort((a, b) => {
+            if (sort === "lowest") return (a.bidAmount || Infinity) - (b.bidAmount || Infinity) || byDate(a, b);
+            if (sort === "fastest") return (a.deliveryDays || Infinity) - (b.deliveryDays || Infinity) || byDate(a, b);
+            if (sort === "rating") return (b.applicantRating || 0) - (a.applicantRating || 0) || byDate(a, b);
+            return byDate(a, b);
+        });
+    }, [applicants, filter, sort]);
+
+    const openSortPicker = () => {
+        Alert.alert("Sort applicants", undefined, [
+            ...SORTS.map((x) => ({ text: x.label, onPress: () => setSort(x.key) })),
+            { text: "Cancel", style: "cancel" as const },
+        ]);
+    };
+
+    const askDeclineReason = (applicationId: string, name: string) => {
+        Alert.alert(`Decline ${name || "applicant"}?`, "Pick a reason. It's shared with them so they know why.", [
+            ...DECLINE_REASONS.map((r) => ({ text: r.label, onPress: () => handleUpdateStatus(applicationId, "rejected", r.key) })),
+            { text: "Cancel", style: "cancel" as const },
+        ]);
+    };
+
+    const handleUpdateStatus = async (applicationId: string, status: 'shortlisted' | 'rejected', reason?: string) => {
         try {
-            await updateApplicationStatus(applicationId, status);
+            await updateApplicationStatus(applicationId, status, reason);
             loadApplicants(); // Refresh list
         } catch (error) {
             Alert.alert("Couldn't update", error instanceof Error ? error.message : "Please try again.");
@@ -101,7 +156,7 @@ export default function ApplicantsScreen() {
             </View>
 
             <FlatList
-                data={isLoading || loadFailed ? [] : applicants}
+                data={isLoading || loadFailed ? [] : visibleApplicants}
                 keyExtractor={(item) => item._id}
                 contentContainerStyle={{ paddingBottom: 40 }}
                 showsVerticalScrollIndicator={false}
@@ -109,24 +164,34 @@ export default function ApplicantsScreen() {
                 windowSize={7}
                 ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
                 ListHeaderComponent={
-                <View style={[styles.infoBanner, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                    <Text style={[styles.infoTitle, { color: colors.foreground }]}>What happens when you hire?</Text>
-                    <View style={styles.infoStepsRow}>
-                        {[
-                            { icon: "file-text", label: "Contract" },
-                            { icon: "message-circle", label: "Chat" },
-                            { icon: "play", label: "Start" }
-                        ].map((step, i) => (
-                            <View key={i} style={styles.infoStepItem}>
-                                <View style={[styles.infoStepIcon, { backgroundColor: colors.headerBackground + "15" }]}>
-                                    <Feather name={step.icon as any} size={14} color={colors.headerBackground} />
-                                </View>
-                                <Text style={[styles.infoStepLabel, { color: colors.mutedForeground }]}>{step.label}</Text>
-                            </View>
-                        ))}
+                    <View style={styles.controls}>
+                        <View style={styles.filterRow}>
+                            {FILTERS.map((f) => {
+                                const active = filter === f.key;
+                                const count = f.key === "all" ? applicants.length : applicants.filter((a) => f.match(a.status)).length;
+                                return (
+                                    <TouchableOpacity
+                                        key={f.key}
+                                        onPress={() => setFilter(f.key)}
+                                        style={[
+                                            styles.filterChip,
+                                            active
+                                                ? { backgroundColor: colors.primary, borderColor: colors.primary }
+                                                : { backgroundColor: colors.card, borderColor: colors.border },
+                                        ]}
+                                    >
+                                        <Text style={[styles.filterChipText, { color: active ? colors.onButtonPrimary : colors.foreground }]}>
+                                            {f.label} {count > 0 ? count : ""}
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </View>
+                        <TouchableOpacity onPress={openSortPicker} style={styles.sortBtn} hitSlop={{ top: 8, bottom: 8 }}>
+                            <Feather name="sliders" size={14} color={colors.primary} />
+                            <Text style={[styles.sortText, { color: colors.primary }]}>{SORTS.find((x) => x.key === sort)?.label}</Text>
+                        </TouchableOpacity>
                     </View>
-                </View>
-
                 }
                 ListEmptyComponent={
                     isLoading ? (
@@ -134,7 +199,9 @@ export default function ApplicantsScreen() {
                     ) : loadFailed ? (
                         <ErrorState onRetry={() => { setIsLoading(true); loadApplicants(); }} />
                     ) : (
-                        <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>No applications yet.</Text>
+                        <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+                            {applicants.length === 0 ? "No applications yet." : "No applicants in this filter."}
+                        </Text>
                     )
                 }
                 renderItem={({ item }) => {
@@ -153,15 +220,24 @@ export default function ApplicantsScreen() {
                             return (
                                 <View key={item._id} style={[styles.proposalCardSurface, { backgroundColor: colors.card, borderColor: colors.border }]}>
                                     <TouchableOpacity style={styles.proposalCardHeader} onPress={openProfile} activeOpacity={0.7}>
-                                        <View style={[styles.proposalAvatarCircle, { backgroundColor: colors.primaryLight }]}>
-                                            <Text style={[styles.proposalAvatarInitials, { color: colors.primary }]}>
-                                                {item.applicantName?.charAt(0)?.toUpperCase()}
-                                            </Text>
-                                        </View>
+                                        {item.applicantAvatar ? (
+                                            <Image source={{ uri: item.applicantAvatar }} style={styles.proposalAvatarCircle} />
+                                        ) : (
+                                            <View style={[styles.proposalAvatarCircle, { backgroundColor: colors.primaryLight }]}>
+                                                <Text style={[styles.proposalAvatarInitials, { color: colors.primary }]}>
+                                                    {item.applicantName?.charAt(0)?.toUpperCase()}
+                                                </Text>
+                                            </View>
+                                        )}
                                         <View style={{ flex: 1 }}>
                                             <Text style={[styles.candidateNameLabel, { color: colors.foreground }]}>{item.applicantName}</Text>
+                                            {item.applicantTagline ? (
+                                                <Text style={[styles.submissionAgeLabel, { color: colors.foreground }]} numberOfLines={1}>
+                                                    {item.applicantTagline}
+                                                </Text>
+                                            ) : null}
                                             <Text style={[styles.submissionAgeLabel, { color: colors.mutedForeground }]}>
-                                                Applied {formatSafeLocaleDate(item.createdAt)}
+                                                {item.applicantRating > 0 ? `★ ${Number(item.applicantRating).toFixed(1)} · ` : ""}Applied {formatSafeLocaleDate(item.createdAt)}
                                             </Text>
                                         </View>
                                         <View style={[styles.statusChip, { backgroundColor: statusMeta.bg }]}>
@@ -206,6 +282,8 @@ export default function ApplicantsScreen() {
                                                         participantId: item.applicantId,
                                                         participantName: item.applicantName,
                                                         participantAvatar: item.applicantAvatar,
+                                                        jobId,
+                                                        jobTitle,
                                                     });
                                                 }}
                                             >
@@ -213,7 +291,7 @@ export default function ApplicantsScreen() {
                                             </TouchableOpacity>
                                             <TouchableOpacity
                                                 style={[styles.declineActionBtn, { borderColor: colors.border }]}
-                                                onPress={() => handleUpdateStatus(item._id, "rejected")}
+                                                onPress={() => askDeclineReason(item._id, item.applicantName)}
                                             >
                                                 <Text style={[styles.declineActionLabel, { color: colors.mutedForeground }]}>Decline</Text>
                                             </TouchableOpacity>
@@ -319,6 +397,12 @@ const styles = StyleSheet.create({
     offerMeta: { fontSize: 14, fontWeight: "500" },
     lowestBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, marginLeft: 4 },
     lowestBadgeText: { fontSize: 11, fontWeight: "700" },
+    controls: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, gap: 10 },
+    filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    filterChip: { height: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+    filterChipText: { fontSize: 13, fontWeight: "600" },
+    sortBtn: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" },
+    sortText: { fontSize: 13, fontWeight: "700" },
     statusChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
     statusChipText: { fontSize: 12, fontWeight: '700' },
     emptyText: { textAlign: 'center', fontSize: 14, marginTop: 24 },

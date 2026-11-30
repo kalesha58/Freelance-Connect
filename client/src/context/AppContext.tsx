@@ -303,7 +303,7 @@ interface AppContextType {
     resetPassword: (emailOrPhone: string, otp: string, password: string) => Promise<void>;
     applyToJob: (jobId: string, coverLetter: string, proposal?: { bidAmount?: number; deliveryDays?: number }) => Promise<void>;
     fetchApplicants: (jobId: string) => Promise<any[]>;
-    updateApplicationStatus: (applicationId: string, status: string) => Promise<void>;
+    updateApplicationStatus: (applicationId: string, status: string, reason?: string) => Promise<void>;
     searchFreelancers: (query?: string, category?: string) => Promise<any[]>;
     searchJobs: (query?: string, category?: string) => Promise<Job[]>;
     fetchMyPostings: () => Promise<Job[]>;
@@ -1004,10 +1004,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return await apiClient(`/jobs/${jobId}/applicants`);
     };
 
-    const updateApplicationStatus = async (applicationId: string, status: string) => {
+    const updateApplicationStatus = async (applicationId: string, status: string, reason?: string) => {
         await apiClient(`/jobs/applications/${applicationId}`, {
             method: "PUT",
-            body: { status },
+            body: reason ? { status, reason } : { status },
         });
     };
 

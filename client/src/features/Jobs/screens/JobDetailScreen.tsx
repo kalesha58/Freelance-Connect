@@ -54,7 +54,15 @@ type MyApplication = {
     deliveryDays?: number;
     workStatus?: "in_progress" | "completed";
     reviewedByFreelancer?: boolean;
+    declineReason?: "budget" | "experience" | "skills" | "filled" | "other";
     timeline: { type: TimelineType; at: string }[];
+};
+
+const DECLINE_LABELS: Record<string, string> = {
+    budget: "Not selected · went with an offer closer to budget",
+    experience: "Not selected · looking for more experience",
+    skills: "Not selected · needed different skills",
+    filled: "Not selected · role already filled",
 };
 
 const TIMELINE_STEPS: { type: TimelineType; label: string; waiting: string }[] = [
@@ -319,7 +327,14 @@ export default function JobDetailScreen() {
                                     waiting: "The client marks the job complete when the work is done",
                                 });
                             } else if (myApplication?.status === "rejected") {
-                                steps.push({ key: "rejected", label: "Not selected this time", at: events.get("rejected"), done: true, waiting: "", muted: true });
+                                steps.push({
+                                    key: "rejected",
+                                    label: DECLINE_LABELS[myApplication.declineReason ?? ""] ?? "Not selected this time",
+                                    at: events.get("rejected"),
+                                    done: true,
+                                    waiting: "",
+                                    muted: true,
+                                });
                             } else {
                                 steps.push({ key: "decision", label: "Decision", at: undefined, done: false, waiting: "Waiting on the hiring manager" });
                             }

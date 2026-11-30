@@ -158,7 +158,14 @@ async function notifyApplicantOnHire({ job, applicant, applicationId }) {
     });
 }
 
-async function notifyApplicantOnReject({ job, applicant, applicationId }) {
+const DECLINE_REASON_COPY = {
+    budget: 'The client went with an offer closer to their budget.',
+    experience: 'The client was looking for more experience for this job.',
+    skills: "The client needed skills that weren't a close match.",
+    filled: 'The client has already filled this role.',
+};
+
+async function notifyApplicantOnReject({ job, applicant, applicationId, reason }) {
     const recipientId = applicant._id || applicant.applicantId;
     const actorId = job.clientId;
     if (!(await shouldNotify(recipientId, actorId))) return;
@@ -167,7 +174,9 @@ async function notifyApplicantOnReject({ job, applicant, applicationId }) {
         userId: recipientId,
         type: 'job_rejected',
         title: `Update on ${job.title}`,
-        body: 'Your application was not selected this time.',
+        body: DECLINE_REASON_COPY[reason]
+            ? `Your application was not selected. ${DECLINE_REASON_COPY[reason]}`
+            : 'Your application was not selected this time.',
         data: {
             actorId: String(job.clientId),
             actorName: job.clientName || 'The hiring manager',
@@ -180,6 +189,7 @@ async function notifyApplicantOnReject({ job, applicant, applicationId }) {
 }
 
 const APPLICATION_UPDATE_COPY = {
+    hire_cancelled: 'The client cancelled this hire and reopened the job.',
     completed: 'The client marked this job as completed. Leave them a review.',
     resume_viewed: 'The hiring manager viewed your resume.',
     shortlisted: "You've been shortlisted.",
@@ -207,7 +217,23 @@ async function notifyApplicantOnProgress({ job, applicantId, applicationId, type
     });
 }
 
+/** Nudges a hiring manager (unreviewed applicants, or work past its delivery date). */
+async function notifyOwnerReminder({ job, title, body, applicationId }) {
+    await safeNotify({
+        userId: job.clientId,
+        type: 'job',
+        title,
+        body,
+        data: {
+            jobId: String(job._id),
+            jobTitle: job.title,
+            applicationId: applicationId ? String(applicationId) : undefined,
+        },
+    });
+}
+
 module.exports = {
+    notifyOwnerReminder,
     notifyApplicantOnProgress,
     notifyPostLike,
     notifyPostComment,

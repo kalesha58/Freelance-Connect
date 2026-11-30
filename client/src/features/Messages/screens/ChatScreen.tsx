@@ -32,6 +32,8 @@ type ChatRouteProp = RouteProp<
             participantId: string;
             participantName?: string;
             participantAvatar?: string;
+            jobId?: string;
+            jobTitle?: string;
         };
     },
     "Chat"
@@ -170,7 +172,7 @@ export default function ChatScreen() {
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
     const route = useRoute<ChatRouteProp>();
-    const { conversationId, participantId, participantName, participantAvatar } = route.params || {};
+    const { conversationId, participantId, participantName, participantAvatar, jobId, jobTitle } = route.params || ({} as any);
 
     const { user } = useApp();
     const {
@@ -186,6 +188,7 @@ export default function ChatScreen() {
         isFirebaseReady,
         ensureFirebaseReady,
         watchUserPresence,
+        conversations,
     } = useFirebase();
 
     const [messages, setMessages] = useState<FirebaseMessage[]>([]);
@@ -225,6 +228,10 @@ export default function ChatScreen() {
     const displayName = participantName || "Chat";
     const participantInitial = displayName.charAt(0).toUpperCase();
     const isOnline = !!onlineUsers[participantId];
+    const jobBanner = React.useMemo(() => {
+        if (jobId && jobTitle) return { id: jobId as string, title: jobTitle as string };
+        return conversations.find((c) => c.id === resolvedConversationId)?.jobContext ?? null;
+    }, [jobId, jobTitle, conversations, resolvedConversationId]);
 
     // ── Ensure partner presence is watched (not only via conversations list) ──
     useEffect(() => {
@@ -335,6 +342,7 @@ export default function ChatScreen() {
                 user.avatar || user.profilePic,
                 participantName,
                 participantAvatar,
+                jobId && jobTitle ? { id: jobId, title: jobTitle } : undefined,
             );
         } catch (err: unknown) {
             console.error("[ChatScreen] sendMessage error:", err);
@@ -428,6 +436,21 @@ export default function ChatScreen() {
                     <Feather name="chevron-right" size={18} color={colors.primary} />
                 </TouchableOpacity>
             )}
+
+            {/* Which job this chat is about */}
+            {jobBanner ? (
+                <TouchableOpacity
+                    style={[styles.jobBanner, { backgroundColor: colors.primaryLight, borderBottomColor: colors.border }]}
+                    onPress={() => navigation.navigate("JobDetail", { id: jobBanner.id })}
+                    activeOpacity={0.7}
+                >
+                    <Feather name="briefcase" size={14} color={colors.primary} />
+                    <Text style={[styles.jobBannerText, { color: colors.foreground }]} numberOfLines={1}>
+                        About: <Text style={{ fontWeight: "700" }}>{jobBanner.title}</Text>
+                    </Text>
+                    <Feather name="chevron-right" size={16} color={colors.primary} />
+                </TouchableOpacity>
+            ) : null}
 
             {/* Messages */}
             <FlatList
@@ -540,6 +563,8 @@ export default function ChatScreen() {
 }
 
 const styles = StyleSheet.create({
+    jobBanner: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+    jobBannerText: { flex: 1, fontSize: 13 },
     chatViewRoot: { flex: 1 },
     chatHeaderRow: {
         flexDirection: "row",

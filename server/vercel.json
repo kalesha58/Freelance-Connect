@@ -9,5 +9,11 @@
       "source": "/(.*)",
       "destination": "/api"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/jobs/reminders/run",
+      "schedule": "0 4 * * *"
+    }
   ]
 }

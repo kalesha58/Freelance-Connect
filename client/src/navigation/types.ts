@@ -23,9 +23,12 @@ export type RootStackParamList = {
         participantId?: string;
         participantName?: string;
         participantAvatar?: string;
+        jobId?: string;
+        jobTitle?: string;
     };
     JobDetail: { id: string };
-    CreateJob: undefined;
+    /** With `job`, the screen opens in edit mode for that posting. */
+    CreateJob: { job?: { _id: string; title: string; description?: string; budget: string; budgetType?: 'fixed' | 'hourly'; category: string; location: string; deadline?: string; deadlineLabel?: string; skills?: string[] } } | undefined;
     MyJobs: undefined;
     JobPreview: {
         title: string;

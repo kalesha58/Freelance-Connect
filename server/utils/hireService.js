@@ -68,7 +68,7 @@ async function completeHire({ jobId, applicationId }) {
 /**
  * Reject an application without closing the job.
  */
-async function rejectApplication(applicationId) {
+async function rejectApplication(applicationId, reason) {
     const application = await Application.findById(applicationId);
     if (!application) {
         throw new HireError('Application not found', 404);
@@ -79,6 +79,7 @@ async function rejectApplication(applicationId) {
     }
 
     application.status = 'rejected';
+    if (reason) application.declineReason = reason;
     await application.save();
     await Application.addTimelineEvent({ _id: application._id }, 'rejected');
     return Application.findById(application._id);
