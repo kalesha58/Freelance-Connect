@@ -130,6 +130,7 @@ export default function ProfileScreen() {
     const [listRefreshing, setListRefreshing] = useState(false);
     const [activeTab, setActiveTab] = useState<'posts' | 'about'>('posts');
     const [bioExpanded, setBioExpanded] = useState(false);
+    const [profileViews, setProfileViews] = useState<{ last7Days: number } | null>(null);
 
     // If viewing own profile, use currentUser, else use targetUser
     const isOwnProfile = !targetUserId || targetUserId === currentUser?._id;
@@ -303,6 +304,11 @@ export default function ProfileScreen() {
             missing: checks.filter(([ok]) => !ok).map(([, label]) => label),
         };
     }, [user]);
+
+    useEffect(() => {
+        if (!isOwnProfile || !currentUser?._id) return;
+        apiClient("/profile/me/views").then(setProfileViews).catch(() => undefined);
+    }, [isOwnProfile, currentUser?._id]);
 
     const handleShareProfile = () => {
         if (!user) return;
@@ -528,6 +534,24 @@ export default function ProfileScreen() {
                     </View>
                 </View>
 
+                {/* ===== PROFILE VIEWS (own profile) ===== */}
+                {isOwnProfile && profileViews ? (
+                    <TouchableOpacity
+                        style={[styles.liViewsRow, { backgroundColor: colors.card }]}
+                        activeOpacity={0.6}
+                        onPress={() => navigation.navigate("ProfileViewers")}
+                    >
+                        <Feather name="eye" size={20} color={colors.foreground} />
+                        <View style={styles.flexFill}>
+                            <Text style={[styles.liViewsTitle, { color: colors.foreground }]}>
+                                {profileViews.last7Days} profile {profileViews.last7Days === 1 ? "view" : "views"}
+                            </Text>
+                            <Text style={[styles.liViewsSub, { color: colors.mutedForeground }]}>Past 7 days · see who viewed you</Text>
+                        </View>
+                        <Feather name="chevron-right" size={20} color={colors.textTertiary} />
+                    </TouchableOpacity>
+                ) : null}
+
                 {/* ===== PROFILE STRENGTH (own profile, until complete) ===== */}
                 {isOwnProfile && profileStrength.missing.length > 0 ? (
                     <View style={[styles.liCard, { backgroundColor: colors.card }]}>
@@ -617,6 +641,14 @@ export default function ProfileScreen() {
                             <TouchableOpacity style={styles.liInlineLink} onPress={() => navigation.navigate("EditProfile")}>
                                 <Feather name="link" size={14} color={colors.primary} />
                                 <Text style={[styles.liInlineLinkText, { color: colors.primary }]}>Add your website or portfolio</Text>
+                            </TouchableOpacity>
+                        ) : null}
+                        {isOwnProfile && user.role === "freelancer" ? (
+                            <TouchableOpacity style={styles.liInlineLink} onPress={() => navigation.navigate("PortfolioEditor")}>
+                                <Feather name="grid" size={14} color={colors.primary} />
+                                <Text style={[styles.liInlineLinkText, { color: colors.primary }]}>
+                                    {(user.portfolioItems?.length ?? 0) > 0 ? "Manage portfolio projects" : "Add portfolio projects"}
+                                </Text>
                             </TouchableOpacity>
                         ) : null}
                     </View>
@@ -1111,6 +1143,9 @@ const styles = StyleSheet.create({
         justifyContent: "center",
     },
     liBtnText: { fontSize: 15, fontWeight: "700" },
+    liViewsRow: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, paddingVertical: 14, marginBottom: 8 },
+    liViewsTitle: { fontSize: 15, fontWeight: "700" },
+    liViewsSub: { fontSize: 13, marginTop: 2 },
     liCard: { paddingHorizontal: 16, paddingVertical: 16, marginBottom: 8, gap: 10 },
     liCardHeadRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     liCardTitle: { fontSize: 18, fontFamily: Fonts.heading },

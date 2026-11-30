@@ -61,7 +61,10 @@ const userSchema = new mongoose.Schema({
     /** Shown on freelancer profile as headline (e.g. “Senior UI/UX Designer”) */
     portfolioItems: [{
         title: { type: String, default: '' },
+        /** Cover image (first of `images`) kept for older app versions */
         imageUrl: { type: String, default: '' },
+        images: { type: [String], default: [] },
+        description: { type: String, default: '', maxlength: 500 },
         link: { type: String, default: '' }
     }],
     /** Reviews left by hiring partners / clients — shown on public freelancer profile */

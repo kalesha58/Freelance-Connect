@@ -26,6 +26,7 @@ import { formatRelativeTime } from "@/utils/formatRelativeTime";
 import { normalizeHttpUrl } from "@/utils/urlHelpers";
 import { openPdfViewer } from "@/navigation/openPdfViewer";
 import { logApplicationEvent } from "@/utils/applicationEvents";
+import { PortfolioViewer, PortfolioProject, projectImages } from "@/components/PortfolioViewer";
 import { formatFreelancerRates } from "@/utils/formatFreelancerRates";
 import type { IPublicFreelancerProfile } from "./FreelancerProfileScreen.interfaces";
 import { useFirebase, buildConversationId } from "@/context/FirebaseContext";
@@ -43,6 +44,7 @@ export default function FreelancerProfileScreen() {
     const navigation = useNavigation<any>();
     const route = useRoute<FreelancerProfileRouteProp>();
     const { id, applicationId } = route.params || ({} as { id?: string; applicationId?: string });
+    const [openProject, setOpenProject] = useState<PortfolioProject | null>(null);
 
     useEffect(() => {
         logApplicationEvent(applicationId, "profile_viewed");
@@ -193,7 +195,7 @@ export default function FreelancerProfileScreen() {
     const title = profile?.tagline?.trim() || "Freelancer";
     const reviewsList = profile?.freelancerReviews ?? [];
     const reviewsCount = reviewsList.length;
-    const portfolioList = (profile?.portfolioItems ?? []).filter((p) => p?.imageUrl || p?.title);
+    const portfolioList = (profile?.portfolioItems ?? []).filter((p) => p?.imageUrl || p?.images?.length || p?.title);
     const ratingVal = profile?.rating ?? 0;
     const successPct =
         ratingVal > 0 ? Math.min(100, Math.round((ratingVal / 5) * 100)) : 0;
@@ -421,18 +423,22 @@ export default function FreelancerProfileScreen() {
                     <View style={styles.portfolioDisplayGrid}>
                         {portfolioList.map((item, index) => (
                             <TouchableOpacity
-                                key={`${item.imageUrl}-${index}`}
+                                key={`${item.title}-${index}`}
                                 style={[styles.portfolioGalleryItem, { backgroundColor: colors.muted + "30" }]}
                                 activeOpacity={0.85}
-                                onPress={() => {
-                                    if (item.link) openPortfolioInApp(item.link, item.title || "Portfolio");
-                                }}
+                                onPress={() => setOpenProject(item)}
                             >
-                                {item.imageUrl ? (
-                                    <Image source={{ uri: item.imageUrl }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
+                                {projectImages(item)[0] ? (
+                                    <Image source={{ uri: projectImages(item)[0] }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
                                 ) : (
                                     <MaterialCommunityIcons name="image-outline" size={28} color="rgba(255,255,255,0.8)" />
                                 )}
+                                {projectImages(item).length > 1 ? (
+                                    <View style={styles.portfolioCountBadge}>
+                                        <Feather name="layers" size={11} color="#FFFFFF" />
+                                        <Text style={styles.portfolioCountText}>{projectImages(item).length}</Text>
+                                    </View>
+                                ) : null}
                                 {!!item.title && (
                                     <View style={styles.portfolioTitleOverlay}>
                                         <Text style={styles.portfolioTitleText} numberOfLines={2}>
@@ -549,11 +555,21 @@ export default function FreelancerProfileScreen() {
                     </TouchableOpacity>
                 </View>
             </View>
+            <PortfolioViewer
+                project={openProject}
+                onClose={() => setOpenProject(null)}
+                onOpenLink={(url) => {
+                    setOpenProject(null);
+                    openPortfolioInApp(url, openProject?.title || "Portfolio");
+                }}
+            />
         </View>
     );
 }
 
 const styles = StyleSheet.create({
+    portfolioCountBadge: { position: "absolute", top: 6, right: 6, flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "rgba(0,0,0,0.55)", borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2 },
+    portfolioCountText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
     profileRoot: { flex: 1 },
     centered: { flex: 1, justifyContent: "center", alignItems: "center" },
     retryBtn: {

@@ -1,6 +1,8 @@
 export interface IPortfolioItem {
     title?: string;
     imageUrl?: string;
+    images?: string[];
+    description?: string;
     link?: string;
 }
 

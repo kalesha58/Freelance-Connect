@@ -15,7 +15,7 @@ import {
 } from "react-native";
 import { AppImage as Image } from "@/components/AppImage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute } from "@react-navigation/native";
 import Feather from "react-native-vector-icons/Feather";
 
 import { useApp } from "@/context/AppContext";
@@ -39,13 +39,17 @@ export default function CreatePostScreen() {
     const colors = useColors();
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
-    const { user, addPost } = useApp();
+    const { user, addPost, editPost } = useApp();
+    const route = useRoute<any>();
+    // With a post param the screen edits that post's text (the photo stays as posted)
+    const editing = route.params?.post as { _id: string; caption?: string; imageUrl?: string } | undefined;
 
     const isFreelancer = user?.role === "freelancer";
 
-    const [caption, setCaption] = useState("");
+    const [caption, setCaption] = useState(editing?.caption ?? "");
     const [selection, setSelection] = useState({ start: 0, end: 0 });
-    const [selectedImage, setSelectedImage] = useState<string | null>(null);
+    const [selectedImage, setSelectedImage] = useState<string | null>(editing?.imageUrl ?? null);
+    const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null);
     const [postType, setPostType] = useState<"social" | "portfolio">("social");
     const [isPosting, setIsPosting] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
@@ -100,7 +104,9 @@ export default function CreatePostScreen() {
                 return;
             }
             if (result.assets && result.assets.length > 0) {
-                setSelectedImage(result.assets[0].uri || null);
+                const asset = result.assets[0];
+                setSelectedImage(asset.uri || null);
+                setImageSize(asset.width && asset.height ? { width: asset.width, height: asset.height } : null);
             }
         } catch (err) {
             console.error("ImagePicker Error:", err);
@@ -123,6 +129,7 @@ export default function CreatePostScreen() {
         try {
             const result = await generateAIImage(caption.trim());
             setSelectedImage(result.url);
+            setImageSize(null);
         } catch (error: any) {
             console.error("AI Image Generation Error:", error);
             Alert.alert("Couldn't create image", error.message || "Please try again.");
@@ -137,6 +144,12 @@ export default function CreatePostScreen() {
         Keyboard.dismiss();
 
         try {
+            if (editing) {
+                await editPost(editing._id, { caption: caption.trim(), tags: hashtags });
+                hapticSuccess();
+                navigation.goBack();
+                return;
+            }
             let imageUrl: string | undefined;
             if (selectedImage) {
                 setIsUploading(true);
@@ -150,6 +163,8 @@ export default function CreatePostScreen() {
                 tags: hashtags,
                 type: postType,
                 imageUrl,
+                // Lets the feed reserve the right height before the photo downloads
+                ...(imageUrl && imageSize ? { imageWidth: imageSize.width, imageHeight: imageSize.height } : {}),
             });
 
             hapticSuccess();
@@ -185,14 +200,18 @@ export default function CreatePostScreen() {
     };
 
     const avatarUri = user?.profilePic || user?.avatar;
-    const postLabel = isUploading ? "Uploading" : "Post";
+    const postLabel = isUploading ? "Uploading" : editing ? "Save" : "Post";
 
     const toolbarItems = [
-        { id: "photo", icon: "image", label: "Add photo", onPress: () => pickImage(false) },
-        { id: "camera", icon: "camera", label: "Take photo", onPress: () => pickImage(true) },
-        ...(aiImageGenerationEnabled
-            ? [{ id: "ai", icon: "zap", label: "Create image from text", onPress: handleAIImageGenerate }]
-            : []),
+        ...(editing
+            ? []
+            : [
+                { id: "photo", icon: "image", label: "Add photo", onPress: () => pickImage(false) },
+                { id: "camera", icon: "camera", label: "Take photo", onPress: () => pickImage(true) },
+                ...(aiImageGenerationEnabled
+                    ? [{ id: "ai", icon: "zap", label: "Create image from text", onPress: handleAIImageGenerate }]
+                    : []),
+            ]),
         { id: "tag", icon: "hash", label: "Add hashtag", onPress: () => insertAtCursor("#") },
     ];
 
@@ -311,14 +330,19 @@ export default function CreatePostScreen() {
                     ) : selectedImage ? (
                         <View style={styles.imageFrame}>
                             <Image source={{ uri: selectedImage }} style={[styles.image, { backgroundColor: colors.muted }]} resizeMode="cover" />
-                            <TouchableOpacity
-                                style={[styles.removeImageBtn, { backgroundColor: colors.foreground + "B3" }]}
-                                onPress={() => setSelectedImage(null)}
-                                accessibilityLabel="Remove photo"
-                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                            >
-                                <Feather name="x" size={16} color={colors.card} />
-                            </TouchableOpacity>
+                            {!editing ? (
+                                <TouchableOpacity
+                                    style={[styles.removeImageBtn, { backgroundColor: colors.foreground + "B3" }]}
+                                    onPress={() => {
+                                        setSelectedImage(null);
+                                        setImageSize(null);
+                                    }}
+                                    accessibilityLabel="Remove photo"
+                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                >
+                                    <Feather name="x" size={16} color={colors.card} />
+                                </TouchableOpacity>
+                            ) : null}
                         </View>
                     ) : null}
                 </ScrollView>

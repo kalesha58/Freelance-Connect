@@ -44,6 +44,7 @@ interface ConversationItemProps {
     lastMessageTime: number;
     unreadCount: number;
     isOnline: boolean;
+    jobTitle?: string;
     onPress: () => void;
 }
 
@@ -134,6 +135,7 @@ const ConversationItem = React.memo(function ConversationItem({
     lastMessageTime,
     unreadCount,
     isOnline,
+    jobTitle,
     onPress,
 }: ConversationItemProps) {
     const colors = useColors();
@@ -174,6 +176,12 @@ const ConversationItem = React.memo(function ConversationItem({
                         {formatTime(lastMessageTime)}
                     </Text>
                 </View>
+                {jobTitle ? (
+                    <View style={styles.jobTag}>
+                        <Feather name="briefcase" size={11} color={colors.primary} />
+                        <Text style={[styles.jobTagText, { color: colors.primary }]} numberOfLines={1}>{jobTitle}</Text>
+                    </View>
+                ) : null}
                 <View style={styles.convoPreviewRow}>
                     {!hasUnread && lastMessage ? (
                         <Ionicons name="checkmark-done" size={15} color={colors.primary} style={styles.readTick} />
@@ -209,7 +217,7 @@ export default function MessagesScreen() {
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
     const { user, blockedUserIds, isLoading, fetchAllUsers } = useApp();
-    const { conversations } = useFirebase();
+    const { conversations, loadMoreConversations, hasMoreConversations } = useFirebase();
     /** Immediate value for the TextInput so typing stays responsive */
     const [searchInput, setSearchInput] = useState("");
     /** Debounced value drives filtering so list work does not run every keystroke */
@@ -308,12 +316,14 @@ export default function MessagesScreen() {
                         lastMessageTime={item.lastMessageTime}
                         unreadCount={unread}
                         isOnline={isOnline}
+                        jobTitle={item.jobContext?.title}
                         onPress={() =>
                             navigation.navigate("Chat", {
                                 conversationId: item.id,
                                 participantId: otherParticipantId,
                                 participantName,
                                 participantAvatar,
+                                ...(item.jobContext ? { jobId: item.jobContext.id, jobTitle: item.jobContext.title } : {}),
                             })
                         }
                     />
@@ -361,6 +371,10 @@ export default function MessagesScreen() {
                     </View>
                 }
                 renderItem={renderConversation}
+                onEndReached={() => {
+                    if (hasMoreConversations && !debouncedSearch) loadMoreConversations();
+                }}
+                onEndReachedThreshold={0.5}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
                 initialNumToRender={12}
@@ -513,6 +527,8 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         alignItems: "center",
     },
+    jobTag: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 2 },
+    jobTagText: { fontSize: 12, fontWeight: "600", flexShrink: 1 },
     readTick: { marginRight: 4 },
     lastMsgCopy: { flex: 1, fontSize: 13, marginRight: 8 },
     unreadBadge: {

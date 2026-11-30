@@ -238,20 +238,38 @@ const escapeRegex = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Tells freelancers with a matching skill (and job alerts on) about a newly posted job. */
 async function notifyMatchingFreelancersOnNewJob({ job }) {
     const skills = [...new Set([...(job.skills || []), job.category].filter(Boolean).map((v) => String(v).trim()))];
-    if (!skills.length) return 0;
     const User = require('../models/User');
     const recipients = await User.find({
         role: 'freelancer',
         'notificationPrefs.jobAlerts': { $ne: false },
-        skills: { $in: skills.map((sk) => new RegExp(`^${escapeRegex(sk)}$`, 'i')) },
+        skills: { $in: skills.length ? skills.map((sk) => new RegExp(`^${escapeRegex(sk)}$`, 'i')) : [] },
         _id: { $ne: job.clientId },
     })
         .select('_id skills')
         .limit(MAX_JOB_ALERT_RECIPIENTS)
         .lean();
 
+    // Freelancers whose saved searches match this job (merged with skill matches, one alert each)
+    const SavedSearch = require('../models/SavedSearch');
+    const budget = Math.max(0, ...(String(job.budget || '').match(/\d+(?:\.\d+)?/g) || ['0']).map(Number));
+    const text = `${job.title} ${job.description || ''} ${(job.skills || []).join(' ')} ${job.category || ''}`.toLowerCase();
+    const searches = await SavedSearch.find({ alerts: true, userId: { $ne: job.clientId } }).lean();
+    const searchHits = new Map();
+    for (const ss of searches) {
+        if (ss.query && !text.includes(ss.query.toLowerCase())) continue;
+        if (ss.category && String(job.category || '').toLowerCase() !== ss.category.toLowerCase() &&
+            !(job.skills || []).some((sk) => String(sk).toLowerCase() === ss.category.toLowerCase())) continue;
+        if (ss.remoteOnly && !job.isRemote) continue;
+        if (ss.hourlyOnly && job.budgetType !== 'hourly') continue;
+        if (ss.minBudget && budget < ss.minBudget) continue;
+        if (ss.maxBudget !== undefined && ss.maxBudget !== null && budget > ss.maxBudget) continue;
+        if (!searchHits.has(String(ss.userId))) searchHits.set(String(ss.userId), ss.label);
+    }
+    const byId = new Map(recipients.map((r) => [String(r._id), r]));
+    for (const uid of searchHits.keys()) if (!byId.has(uid)) byId.set(uid, { _id: uid, skills: [] });
+
     let sent = 0;
-    for (const r of recipients) {
+    for (const r of [...byId.values()].slice(0, MAX_JOB_ALERT_RECIPIENTS)) {
         if (!(await shouldNotify(r._id, job.clientId))) continue;
         const mine = new Set((r.skills || []).map((x) => String(x).toLowerCase()));
         const matched = skills.filter((sk) => mine.has(sk.toLowerCase()));
@@ -259,7 +277,9 @@ async function notifyMatchingFreelancersOnNewJob({ job }) {
             userId: r._id,
             type: 'job_posted',
             title: `New job: ${job.title}`,
-            body: matched.length ? `Matches your skills: ${matched.slice(0, 3).join(', ')}` : 'A new job that may suit you.',
+            body: searchHits.has(String(r._id))
+                ? `Matches your saved search: ${searchHits.get(String(r._id))}`
+                : matched.length ? `Matches your skills: ${matched.slice(0, 3).join(', ')}` : 'A new job that may suit you.',
             data: { jobId: String(job._id), jobTitle: job.title, actorId: String(job.clientId), actorName: job.clientName || '' },
         });
         sent += 1;
