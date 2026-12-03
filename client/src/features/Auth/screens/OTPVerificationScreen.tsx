@@ -31,8 +31,11 @@ type Props = {
 const OTPVerificationScreen: React.FC<Props> = ({ navigation, route }) => {
     const insets = useSafeAreaInsets();
     const colors = useColors();
-    const { signUp, verifyOTP, forgotPassword } = useApp();
+    const { user, verifyOTP, forgotPassword, verifyEmail, resendVerification, sendVerification } = useApp();
     const { email, flow } = route.params;
+    // "signup" and "verify-email" both confirm the account email; "forgot" is password reset
+    const isEmailVerification = flow !== 'forgot';
+    const isLoggedIn = !!user?._id;
     const [otp, setOtp] = useState<string[]>(Array(6).fill(''));
     const [otpError, setOtpError] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -60,23 +63,33 @@ const OTPVerificationScreen: React.FC<Props> = ({ navigation, route }) => {
         setOtpError(false);
         setLoading(true);
         try {
-            await verifyOTP(email, code);
-            if (flow === 'forgot') {
+            if (!isEmailVerification) {
+                await verifyOTP(email, code);
                 setLoading(false);
                 navigation.navigate('ResetPassword', { email, otp: code });
-            } else {
-                // signup flow — create user and go to home
-                const { name, role } = route.params;
-                await signUp(name || email.split('@')[0], email, route.params.password || '', role || 'freelancer');
-                setLoading(false);
-                // RootNavigator will automatically switch to Main stack when user is set
+                return;
             }
+            await verifyEmail(email, code);
+            setLoading(false);
+            if (isLoggedIn) {
+                // Older account verifying from Profile/Settings
+                Alert.alert('Email verified', 'Thanks! Your email is now verified.');
+                navigation.goBack();
+            }
+            // New signups: the app switches to the main screens automatically once logged in
         } catch (e: any) {
             setLoading(false);
             setOtpError(true);
-            Alert.alert('Error', e.message || 'OTP verification failed.');
+            setOtp(Array(6).fill(''));
+            Alert.alert("Couldn't verify", e.message || 'Please check the code and try again.');
         }
     };
+
+    // Submit as soon as all 6 digits are in (typed or pasted)
+    React.useEffect(() => {
+        if (isComplete && !loading && !otpError) handleVerify();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isComplete]);
 
     const handleResend = async () => {
         if (!isExpired) return;
@@ -85,7 +98,9 @@ const OTPVerificationScreen: React.FC<Props> = ({ navigation, route }) => {
         setOtpError(false);
 
         try {
-            await forgotPassword(email);
+            if (!isEmailVerification) await forgotPassword(email);
+            else if (isLoggedIn) await sendVerification();
+            else await resendVerification(email);
             setResendLoading(false);
             restart();
             Alert.alert('OTP Sent', `A new code has been sent to ${maskedEmail}`);
@@ -110,8 +125,8 @@ const OTPVerificationScreen: React.FC<Props> = ({ navigation, route }) => {
 
             <Header
                 onBack={() => navigation.goBack()}
-                title="Verify OTP"
-                rightElement={<Text style={{ fontSize: 13, color: '#fff', fontWeight: '500' }}>Step 2 of 2</Text>}
+                title={isEmailVerification ? 'Verify email' : 'Verify OTP'}
+                rightElement={isLoggedIn ? undefined : <Text style={{ fontSize: 13, color: '#fff', fontWeight: '500' }}>Step 2 of 2</Text>}
                 tintColor="#FFFFFF"
             />
 
@@ -135,7 +150,9 @@ const OTPVerificationScreen: React.FC<Props> = ({ navigation, route }) => {
                 {/* Title & description */}
                 <Text style={[styles.heading, { color: colors.text }]}>Check your inbox</Text>
                 <Text style={[styles.description, { color: colors.textSecondary }]}>
-                    We've sent a 6-digit verification code to
+                    {isEmailVerification
+                        ? "Enter the 6-digit code we emailed to confirm it's you. It expires in 10 minutes."
+                        : "We've sent a 6-digit verification code to"}
                 </Text>
                 <Text style={[styles.email, { color: colors.text }]}>{maskedEmail}</Text>
 

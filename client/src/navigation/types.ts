@@ -11,7 +11,7 @@ export type RootStackParamList = {
     Onboarding: undefined;
     Login: undefined;
     Signup: { role?: 'freelancer' | 'hiring' | 'requester' };
-    OTPVerification: { email: string; flow: 'signup' | 'forgot'; name?: string; role?: 'freelancer' | 'hiring' | 'requester'; password?: string };
+    OTPVerification: { email: string; flow: 'signup' | 'forgot' | 'verify-email'; name?: string; role?: 'freelancer' | 'hiring' | 'requester'; password?: string };
     ForgotPassword: undefined;
     ResetPassword: { email: string; otp: string };
     Home: undefined;

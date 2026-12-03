@@ -38,6 +38,7 @@ import { uploadImage, apiClient } from "@/utils/apiClient";
 import { formatNumber, formatCurrency } from "@/utils/formatters";
 import { normalizeHttpUrl } from "@/utils/urlHelpers";
 import { openPdfViewer } from "@/navigation/openPdfViewer";
+import { VerifyEmailBanner } from "@/components/VerifyEmailBanner";
 const { width } = Dimensions.get('window');
 
 const COVER_HEIGHT = 180;
@@ -535,6 +536,8 @@ export default function ProfileScreen() {
                         )}
                     </View>
                 </View>
+
+                {isOwnProfile ? <VerifyEmailBanner /> : null}
 
                 {/* ===== PROFILE VIEWS (own profile) ===== */}
                 {isOwnProfile && profileViews ? (

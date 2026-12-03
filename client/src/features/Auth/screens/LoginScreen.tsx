@@ -84,6 +84,12 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
             }
         } catch (error: unknown) {
             setLoading(false);
+            // New account that hasn't confirmed its email yet: a code was just sent
+            const err = error as { code?: string; data?: { email?: string } };
+            if (err?.code === 'EMAIL_NOT_VERIFIED') {
+                navigation.navigate('OTPVerification', { email: err.data?.email || trimmedIdentifier, flow: 'verify-email' });
+                return;
+            }
             Alert.alert(
                 'Login Failed',
                 getAuthErrorMessage(error, 'Please check your credentials and try again.'),

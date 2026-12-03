@@ -109,6 +109,8 @@ export const RootNavigator = () => {
             ) : (
                 <>
                     <Stack.Screen name="Main" component={MainTabNavigator} />
+                    {/* Logged-in users verifying their email from Profile/Settings */}
+                    <Stack.Screen name="OTPVerification" component={OTPVerificationScreen} />
                     {/* Re-registered here so users can re-open the guided setup from
                         Settings ("Guided profile setup") after they've already finished it once. */}
                     <Stack.Screen name="ProfileSetup" getComponent={() => require('@/features/Profile/screens/ProfileSetupScreen').default} options={authHeaderScreenOptions} />

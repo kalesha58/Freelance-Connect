@@ -81,13 +81,22 @@ const SignupScreen: React.FC<Props> = ({ navigation, route }) => {
         setLoading(true);
 
         try {
-            await signUp(
+            const { email: pendingEmail, emailSent } = await signUp(
                 trimmedName,
                 trimmedEmail,
                 password,
                 role,
                 trimmedReferral || undefined,
             );
+            setLoading(false);
+            // Account created: confirm the email before logging in
+            navigation.navigate('OTPVerification', { email: pendingEmail, flow: 'verify-email' });
+            if (emailSent === false) {
+                showAlert({
+                    title: "We couldn't send the code",
+                    message: 'Your account was created. Tap "Resend" on the next screen in a minute to get your code.',
+                });
+            }
         } catch (error: unknown) {
             setLoading(false);
             showAlert({

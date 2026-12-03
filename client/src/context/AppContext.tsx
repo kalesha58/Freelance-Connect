@@ -65,6 +65,8 @@ export interface User {
     _id: string; // Backend uses _id
     name: string;
     email: string;
+    /** false = new account not verified yet; undefined = account created before verification existed */
+    emailVerified?: boolean;
     username?: string;
     phone?: string;
     role: UserRole;
@@ -282,7 +284,13 @@ interface AppContextType {
     /** Set when the latest feed fetch failed (cleared on success). */
     postsLoadError: string | null;
     signIn: (emailOrPhone: string, password: string) => Promise<void>;
-    signUp: (name: string, email: string, password: string, role: UserRole, referredByCode?: string) => Promise<void>;
+    /** Creates the account; returns the email that must be verified before the user is logged in. */
+    signUp: (name: string, email: string, password: string, role: UserRole, referredByCode?: string) => Promise<{ email: string; emailSent?: boolean }>;
+    /** Confirms the email with the 6-digit code and logs the user in. */
+    verifyEmail: (email: string, otp: string) => Promise<void>;
+    resendVerification: (email: string) => Promise<void>;
+    /** Logged-in users whose email isn't verified yet ask for a code. */
+    sendVerification: () => Promise<{ email: string }>;
     signOut: () => Promise<void>;
     fetchPosts: (userId?: string, options?: { refresh?: boolean }) => Promise<void>;
     loadMorePosts: () => Promise<void>;
@@ -759,9 +767,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 method: "POST",
                 body: { name, email, password, role, referredByCode },
             });
-
-            await AsyncStorage.setItem(AUTH_TOKEN_KEY, data.token);
-            await hydrateUserAfterAuth(data);
+            // New accounts verify their email before getting a login token
+            if (data?.token) {
+                await AsyncStorage.setItem(AUTH_TOKEN_KEY, data.token);
+                await hydrateUserAfterAuth(data);
+            }
+            return { email: data?.email || email.trim().toLowerCase(), emailSent: data?.emailSent };
 
         } catch (error) {
             throw error;
@@ -966,6 +977,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             method: "POST",
             body: { emailOrPhone },
         });
+    };
+
+    const verifyEmail = async (email: string, otp: string) => {
+        const data = await apiClient("/auth/verify-email", { method: "POST", body: { email, otp } });
+        if (user?._id) {
+            // Already logged in (older account verifying): just update the profile
+            setUser((prev) => (prev ? { ...prev, emailVerified: true } : prev));
+            return;
+        }
+        await AsyncStorage.setItem(AUTH_TOKEN_KEY, data.token);
+        await hydrateUserAfterAuth(data);
+    };
+
+    const resendVerification = async (email: string) => {
+        await apiClient("/auth/resend-verification", { method: "POST", body: { email } });
+    };
+
+    const sendVerification = async () => {
+        const data = await apiClient("/auth/send-verification", { method: "POST" });
+        if (data?.alreadyVerified) setUser((prev) => (prev ? { ...prev, emailVerified: true } : prev));
+        return { email: data?.email || user?.email || "" };
     };
 
     const verifyOTP = async (email: string, otp: string) => {
@@ -1349,6 +1381,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // Screens then only re-render when the data they read changes, not on every provider render.
     const latestFns = useRef<any>({});
     latestFns.current = {
+        verifyEmail,
+        resendVerification,
+        sendVerification,
         editPost,
         signIn,
         signUp,

@@ -128,9 +128,22 @@ const userSchema = new mongoose.Schema({
     },
     savedJobs: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Job' }],
     savedPosts: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Post' }],
-    passwordResetOtpHash: { type: String },
-    passwordResetOtpExpiresAt: { type: Date },
-    passwordResetOtpAttempts: { type: Number, default: 0 },
+    // OTP secrets are never returned in API responses (select: false); auth routes ask for them explicitly
+    passwordResetOtpHash: { type: String, select: false },
+    passwordResetOtpExpiresAt: { type: Date, select: false },
+    passwordResetOtpAttempts: { type: Number, default: 0, select: false },
+    /**
+     * Email verification. New accounts start false and must verify before logging in.
+     * Accounts created before verification existed have no value (treated as "not verified yet" but not blocked).
+     */
+    emailVerified: { type: Boolean },
+    emailVerifiedAt: { type: Date },
+    emailOtpHash: { type: String, select: false },
+    emailOtpExpiresAt: { type: Date, select: false },
+    emailOtpAttempts: { type: Number, default: 0, select: false },
+    emailOtpSentAt: { type: Date, select: false },
+    emailOtpSendCount: { type: Number, default: 0, select: false },
+    emailOtpWindowStart: { type: Date, select: false },
     createdAt: { type: Date, default: Date.now }
 });
 
