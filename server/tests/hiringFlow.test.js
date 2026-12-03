@@ -656,3 +656,61 @@ describe('14. Profiles, posts, saved searches', () => {
         });
     });
 });
+
+describe('15. Invite to apply and hire details', () => {
+    let job, target;
+    beforeAll(async () => {
+        job = (await request(app).post('/api/jobs').set(auth(hm)).send({ ...validJob, title: 'Invite flow job' })).body;
+        target = await makeUser({ role: 'freelancer', name: 'Invited Person' });
+    });
+
+    test('owner invites a freelancer once; they are notified with the job', async () => {
+        const res = await request(app).post(`/api/jobs/${job._id}/invite`).set(auth(hm)).send({ freelancerId: target.id });
+        expect(res.status).toBe(201);
+        const again = await request(app).post(`/api/jobs/${job._id}/invite`).set(auth(hm)).send({ freelancerId: target.id });
+        expect(again.status).toBe(409);
+        await new Promise((r) => setTimeout(r, 200));
+        const n = await request(app).get('/api/notifications').set(auth(target));
+        const invite = n.body.items.find((x) => /invited you/.test(x.title));
+        expect(invite).toBeTruthy();
+        expect(invite.data.jobId).toBe(job._id);
+    });
+
+    test('only the owner can invite, and only freelancers', async () => {
+        const other = await request(app).post(`/api/jobs/${job._id}/invite`).set(auth(otherHm)).send({ freelancerId: fl3.id });
+        expect([401, 403]).toContain(other.status);
+        const notFreelancer = await request(app).post(`/api/jobs/${job._id}/invite`).set(auth(hm)).send({ freelancerId: otherHm.id });
+        expect(notFreelancer.status).toBe(400);
+    });
+
+    test('cannot invite someone who already applied', async () => {
+        await request(app).post(`/api/jobs/${job._id}/apply`).set(auth(fl3)).send({ coverLetter: 'Already applying here' });
+        const res = await request(app).post(`/api/jobs/${job._id}/invite`).set(auth(hm)).send({ freelancerId: fl3.id });
+        expect(res.status).toBe(409);
+    });
+
+    test('my hires include the agreed delivery days and hire date', async () => {
+        const res = await request(app).get('/api/jobs/my/hires').set(auth(hm));
+        const h = res.body.find((x) => String(x._id) === appIds.a);
+        expect(h.deliveryDays).toBe(7);
+        expect(h.bidAmount).toBe(18000);
+        expect(h.hiredAt).toBeTruthy();
+    });
+});
+
+describe('16. Hiring partner profile', () => {
+    test('public hiring stats count jobs, hires and completed work', async () => {
+        const res = await request(app).get(`/api/profile/${hm.id}/hiring-stats`);
+        expect(res.status).toBe(200);
+        expect(res.body.jobsPosted).toBeGreaterThan(3);
+        expect(res.body.hires).toBeGreaterThanOrEqual(2);
+        expect(res.body.completed).toBeGreaterThanOrEqual(2);
+        const empty = await request(app).get(`/api/profile/${otherHm.id}/hiring-stats`);
+        expect(empty.body).toEqual({ jobsPosted: 0, openJobs: 0, hires: 0, completed: 0 });
+    });
+
+    test('freelancer reviews of a hiring partner are public', async () => {
+        const res = await request(app).get(`/api/reviews/${hm.id}`);
+        expect(res.body.summary.count).toBeGreaterThanOrEqual(1);
+    });
+});

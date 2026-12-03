@@ -14,6 +14,7 @@ const {
     notifyApplicantOnReject,
     notifyApplicantOnProgress,
     notifyMatchingFreelancersOnNewJob,
+    notifyFreelancerInvited,
 } = require('../utils/notificationHelpers');
 
 const rateLimit = require('express-rate-limit');
@@ -34,6 +35,7 @@ const postJobLimiter = perUser(24 * 60 * 60 * 1000, 20, 'Daily job posting limit
 
 const DECLINE_REASONS = new Set(['budget', 'experience', 'skills', 'filled', 'other']);
 const SavedSearch = require('../models/SavedSearch');
+const inviteLimiter = perUser(24 * 60 * 60 * 1000, 50, 'Daily invite limit reached. Please try again tomorrow.');
 const OWNER_LOGGED_EVENTS = new Set(['viewed', 'profile_viewed', 'resume_viewed', 'messaged']);
 const User = require('../models/User');
 
@@ -266,6 +268,31 @@ router.get('/my/dashboard', protect, async (req, res) => {
     }
 });
 
+// @desc    Owner invites a freelancer to apply
+// @route   POST /api/jobs/:id/invite   body: { freelancerId }
+// @access  Private (Owner only)
+router.post('/:id/invite', protect, inviteLimiter, async (req, res) => {
+    try {
+        const job = await Job.findById(req.params.id);
+        if (!job) return res.status(404).json({ message: 'Job not found' });
+        if (String(job.clientId) !== String(req.user._id)) return res.status(401).json({ message: 'Not authorized' });
+        if (job.status === 'closed') return res.status(409).json({ message: 'This job is closed' });
+        const freelancerId = String(req.body?.freelancerId || '');
+        const freelancer = await User.findById(freelancerId).select('role name').lean().catch(() => null);
+        if (!freelancer || freelancer.role !== 'freelancer') return res.status(400).json({ message: 'You can only invite freelancers' });
+        if (await Application.exists({ jobId: job._id, applicantId: freelancerId })) {
+            return res.status(409).json({ message: `${freelancer.name} has already applied` });
+        }
+        // One invite per freelancer per job (atomic so double taps don't notify twice)
+        const r = await Job.updateOne({ _id: job._id, invitedIds: { $ne: freelancerId } }, { $push: { invitedIds: freelancerId } });
+        if (!r.modifiedCount) return res.status(409).json({ message: `${freelancer.name} was already invited` });
+        notifyFreelancerInvited({ job, owner: req.user, freelancerId }).catch(() => {});
+        res.status(201).json({ ok: true });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+});
+
 // @desc    Re-post a closed job as a fresh open listing
 // @route   POST /api/jobs/:id/repost
 // @access  Private (Owner only)
@@ -356,6 +383,8 @@ router.get('/my/hires', protect, async (req, res) => {
             jobId: app.jobId?._id,
             hiredAt: app.createdAt,
             workStatus: app.workStatus || 'in_progress',
+            deliveryDays: app.deliveryDays,
+            hiredAt: (app.timeline || []).find((e) => e.type === 'hired')?.at || app.createdAt,
             completedAt: app.completedAt,
             reviewedByClient: !!app.reviewedByClient,
             bidAmount: app.bidAmount,

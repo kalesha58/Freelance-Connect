@@ -17,6 +17,7 @@ import { useColors } from "@/hooks/useColors";
 import { useApp } from "@/context/AppContext";
 import { useMainSearch } from "@/context/MainSearchContext";
 import { Fonts } from "@/theme";
+import { formatRelativeTime } from "@/utils/formatRelativeTime";
 import { ReviewSheet } from "@/components/ReviewSheet";
 import { apiClient } from "@/utils/apiClient";
 import { cancelHire, completeWork, repostJob } from "@/utils/workApi";
@@ -30,6 +31,14 @@ import { jobsListContentBackground } from "@/features/Jobs/jobsListLayout";
  * MyJobsScreen: applied / saved jobs for freelancers; hires / postings / saved for hiring roles.
  */
 /** Latest step of an application, matching the timeline on Job Details. */
+/** "Due 12 Dec" or "Overdue by 3 days" for a hire with a delivery estimate. */
+function dueLabel(hiredAt: string, days: number): string {
+    const due = new Date(new Date(hiredAt).getTime() + days * 86400000);
+    const diff = Math.ceil((due.getTime() - Date.now()) / 86400000);
+    if (diff < 0) return `Overdue by ${-diff} ${diff === -1 ? "day" : "days"}`;
+    return `Due ${due.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+}
+
 function appliedStatusLabel(item: any): string {
     if (item.applicationStatus === "hired") return item.workStatus === "completed" ? "Completed" : "Hired · Work in progress";
     if (item.applicationStatus === "rejected") return "Not selected";
@@ -65,6 +74,15 @@ export default function MyJobsScreen() {
     const [fetchError, setFetchError] = useState<string | null>(null);
     const isHiringRole = user?.role === "hiring" || user?.role === "requester";
     const [summary, setSummary] = useState<HiringSummary | null>(null);
+    // To review / Shortlisted: jump straight to that job's applicants when only one job has some
+    const openApplicantsTile = (filter: "open" | "shortlisted") => {
+        const jobsWith = (summary?.jobs ?? []).filter((j) => (filter === "open" ? j.newApplicants > 0 : j.totalApplicants > 0));
+        if (jobsWith.length === 1) {
+            navigation.navigate("Applicants", { jobId: String(jobsWith[0]._id), jobTitle: jobsWith[0].title, initialFilter: filter });
+        } else {
+            setActiveTab("posted");
+        }
+    };
     const loadSummary = React.useCallback(() => {
         if (!isHiringRole) return;
         apiClient("/jobs/my/dashboard").then(setSummary).catch(() => undefined);
@@ -294,15 +312,15 @@ export default function MyJobsScreen() {
                 <View style={styles.summaryBlock}>
                     <View style={styles.summaryRow}>
                         {[
-                            { label: "To review", value: summary.newApplicants, tone: summary.newApplicants > 0 ? colors.primary : colors.foreground },
-                            { label: "Shortlisted", value: summary.shortlisted, tone: colors.foreground },
-                            { label: "In progress", value: summary.inProgress, tone: colors.foreground },
-                            { label: "Completed", value: summary.completed, tone: colors.foreground },
+                            { label: "To review", value: summary.newApplicants, tone: summary.newApplicants > 0 ? colors.primary : colors.foreground, onPress: () => openApplicantsTile("open") },
+                            { label: "Shortlisted", value: summary.shortlisted, tone: colors.foreground, onPress: () => openApplicantsTile("shortlisted") },
+                            { label: "In progress", value: summary.inProgress, tone: colors.foreground, onPress: () => setActiveTab("hired") },
+                            { label: "Completed", value: summary.completed, tone: colors.foreground, onPress: () => setActiveTab("hired") },
                         ].map((cell) => (
-                            <View key={cell.label} style={[styles.summaryCell, { backgroundColor: colors.muted }]}>
+                            <TouchableOpacity key={cell.label} style={[styles.summaryCell, { backgroundColor: colors.muted }]} onPress={cell.onPress} activeOpacity={0.7}>
                                 <Text style={[styles.summaryValue, { color: cell.tone }]}>{cell.value}</Text>
                                 <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]} numberOfLines={1}>{cell.label}</Text>
-                            </View>
+                            </TouchableOpacity>
                         ))}
                     </View>
                     {summary.jobs
@@ -387,6 +405,15 @@ export default function MyJobsScreen() {
                                     <Text style={[styles.rowMeta, { color: colors.mutedForeground }]} numberOfLines={1}>
                                         Hired for {item.jobTitle}
                                     </Text>
+                                    {item.bidAmount || item.deliveryDays ? (
+                                        <Text style={[styles.rowMeta, { color: colors.foreground }]} numberOfLines={1}>
+                                            {[
+                                                item.bidAmount ? `₹${Number(item.bidAmount).toLocaleString("en-IN")}` : null,
+                                                item.deliveryDays ? `${item.deliveryDays} days` : null,
+                                                item.workStatus !== "completed" && item.deliveryDays && item.hiredAt ? dueLabel(item.hiredAt, item.deliveryDays) : null,
+                                            ].filter(Boolean).join(" · ")}
+                                        </Text>
+                                    ) : null}
                                 </View>
                                 <TouchableOpacity
                                     style={styles.rowIconBtn}
@@ -441,7 +468,12 @@ export default function MyJobsScreen() {
                     const jobId = item._id || item.id;
                     const isSaved = savedJobIds.includes(jobId);
                     const isClosed = item.status === "closed";
-                    const place = [item.location, item.isRemote ? "Remote" : null].filter(Boolean).join(" · ");
+                    // No duplicate "Remote · Remote" when the location itself is "Remote"
+                    const loc = String(item.location || "").trim();
+                    const place = [item.category, loc, item.isRemote && loc.toLowerCase() !== "remote" ? "Remote" : null]
+                        .filter(Boolean)
+                        .join(" · ");
+                    const isMine = activeTab === "posted";
                     return (
                         <View>
                             <TouchableOpacity
@@ -451,12 +483,19 @@ export default function MyJobsScreen() {
                             >
                                 <View style={[styles.logo, { backgroundColor: colors.primaryLight }]}>
                                     <Text style={[styles.logoInitial, { color: colors.primary }]}>
-                                        {(item.clientName || item.title || "?").charAt(0).toUpperCase()}
+                                        {((isMine ? item.title : item.clientName) || item.title || "?").charAt(0).toUpperCase()}
                                     </Text>
                                 </View>
                                 <View style={styles.rowBody}>
                                     <Text style={[styles.rowTitle, { color: colors.foreground }]} numberOfLines={2}>{item.title}</Text>
-                                    {item.clientName ? (
+                                    {/* Your own postings don't repeat your name; others show who posted */}
+                                    {isMine ? (
+                                        item.postedAt ? (
+                                            <Text style={[styles.rowSub, { color: colors.mutedForeground }]} numberOfLines={1}>
+                                                Posted {formatRelativeTime(item.postedAt)}
+                                            </Text>
+                                        ) : null
+                                    ) : item.clientName ? (
                                         <Text style={[styles.rowSub, { color: colors.foreground }]} numberOfLines={1}>{item.clientName}</Text>
                                     ) : null}
                                     {place ? (

@@ -42,8 +42,18 @@ export type RootStackParamList = {
         skills?: string[];
         deadlineLabel?: string;
     };
-    Applicants: { jobId: string; jobTitle: string };
-    HireConfirm: { applicantId: string; jobId: string };
+    Applicants: { jobId: string; jobTitle: string; initialFilter?: 'open' | 'shortlisted' | 'decided' | 'all' };
+    HireConfirm: {
+        applicationId: string;
+        freelancerId: string;
+        freelancerName?: string;
+        freelancerAvatar?: string;
+        freelancerTagline?: string;
+        freelancerRating?: number;
+        bidAmount?: number;
+        deliveryDays?: number;
+        jobTitle?: string;
+    };
     /** applicationId: set when opened from a job applicant list, so views reach the applicant timeline. */
     FreelancerProfile: { id: string; applicationId?: string };
     Search: undefined;

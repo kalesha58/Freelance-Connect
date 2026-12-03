@@ -60,6 +60,29 @@ router.get('/me/views', protect, async (req, res) => {
     }
 });
 
+// @desc    Public hiring stats for a hiring partner's profile
+router.get('/:userId/hiring-stats', optionalAuth, async (req, res) => {
+    try {
+        const Job = require('../models/Job');
+        const Application = require('../models/Application');
+        if (!require('mongoose').Types.ObjectId.isValid(req.params.userId)) return res.status(400).json({ message: 'Invalid user' });
+        const jobs = await Job.find({ clientId: req.params.userId }).select('_id status').lean();
+        const ids = jobs.map((j) => j._id);
+        const [hires, completed] = await Promise.all([
+            Application.countDocuments({ jobId: { $in: ids }, status: 'hired' }),
+            Application.countDocuments({ jobId: { $in: ids }, workStatus: 'completed' }),
+        ]);
+        res.json({
+            jobsPosted: jobs.length,
+            openJobs: jobs.filter((j) => j.status !== 'closed').length,
+            hires,
+            completed,
+        });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
 router.get('/:userId', optionalAuth, async (req, res) => {
     try {
         if (req.user?._id) {

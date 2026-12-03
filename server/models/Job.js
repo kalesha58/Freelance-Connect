@@ -19,7 +19,9 @@ const jobSchema = new mongoose.Schema({
     isRemote: { type: Boolean, default: true },
     status: { type: String, enum: ['open', 'pending', 'closed'], default: 'open' },
     /** Last time the owner was reminded about unreviewed applicants */
-    applicantsReminderSentAt: { type: Date }
+    applicantsReminderSentAt: { type: Date },
+    /** Freelancers the owner invited to apply (one invite each) */
+    invitedIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }]
 });
 
 jobSchema.index({ postedAt: -1 });

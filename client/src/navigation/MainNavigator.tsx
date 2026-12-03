@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { ActionSheetIOS, Alert, Platform, StyleSheet, View } from 'react-native';
 import { createNativeBottomTabNavigator } from '@bottom-tabs/react-navigation';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import Feather from 'react-native-vector-icons/Feather';
@@ -33,6 +33,31 @@ const SafeNotificationsScreen = withScreenBoundary(NotificationsScreen);
  * MainTabNavigator provides the core tab-based navigation for the application.
  * Uses native Apple liquid-glass tabs on iOS, and a customized floating pill bar on Android/Web.
  */
+/**
+ * "+" button: freelancers go straight to a new post; hiring partners choose between
+ * posting a job and sharing a community post, so the result never depends on the current tab.
+ */
+function openCreateFor(isHiringRole: boolean, navigation: any) {
+    if (!isHiringRole) {
+        navigation?.navigate('CreatePost');
+        return;
+    }
+    const options = ['Post a job', 'Create a post', 'Cancel'];
+    const go = (i: number) => {
+        if (i === 0) navigation?.navigate('CreateJob');
+        if (i === 1) navigation?.navigate('CreatePost');
+    };
+    if (Platform.OS === 'ios') {
+        ActionSheetIOS.showActionSheetWithOptions({ options, cancelButtonIndex: 2, title: 'Create' }, go);
+    } else {
+        Alert.alert('Create', undefined, [
+            { text: 'Post a job', onPress: () => go(0) },
+            { text: 'Create a post', onPress: () => go(1) },
+            { text: 'Cancel', style: 'cancel' },
+        ]);
+    }
+}
+
 export const MainTabNavigator = () => {
     const insets = useSafeAreaInsets();
     const colors = useColors();
@@ -41,6 +66,7 @@ export const MainTabNavigator = () => {
     const [activeTab, setActiveTab] = useState<keyof MainTabParamList>('Feed');
     const [drawerVisible, setDrawerVisible] = useState(false);
     const isHiringRole = user?.role === 'hiring' || user?.role === 'requester';
+    const openCreate = (navigation: any) => openCreateFor(isHiringRole, navigation);
 
     return (
         <MainSearchProvider activeTab={activeTab}>
@@ -87,9 +113,7 @@ export const MainTabNavigator = () => {
                             listeners={({ navigation }) => ({
                                 tabPress: (e) => {
                                     e.preventDefault();
-                                    // Hiring roles post jobs from job tabs; everywhere else "+" creates a community post.
-                                    const target = isHiringRole && activeTab !== 'Feed' ? 'CreateJob' : 'CreatePost';
-                                    (navigation as any)?.navigate(target);
+                                    openCreate(navigation);
                                 },
                             })}
                             options={{
@@ -189,8 +213,7 @@ export const MainTabNavigator = () => {
                             listeners={({ navigation }) => ({
                                 tabPress: (e) => {
                                     e.preventDefault();
-                                    const target = isHiringRole && activeTab !== 'Feed' ? 'CreateJob' : 'CreatePost';
-                                    (navigation as any)?.navigate(target);
+                                    openCreate(navigation);
                                 },
                             })}
                             options={{
