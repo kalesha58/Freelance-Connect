@@ -9,6 +9,8 @@ import {
     TouchableOpacity,
     View,
     FlatList,
+    Modal,
+    ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
@@ -93,7 +95,7 @@ export default function ApplicantsScreen() {
         }
     };
 
-    const [filter, setFilter] = useState<FilterKey>("open");
+    const [filter, setFilter] = useState<FilterKey>(((route.params as any)?.initialFilter as FilterKey) || "open");
     const [sort, setSort] = useState<SortKey>("newest");
 
     const visibleApplicants = React.useMemo(() => {
@@ -130,6 +132,8 @@ export default function ApplicantsScreen() {
             Alert.alert("Couldn't update", error instanceof Error ? error.message : "Please try again.");
         }
     };
+
+    const [detail, setDetail] = useState<any | null>(null);
 
     const openBids = applicants
         .filter((a) => (a.status === "pending" || a.status === "shortlisted") && a.bidAmount > 0)
@@ -268,9 +272,14 @@ export default function ApplicantsScreen() {
                                     ) : null}
 
                                     {item.coverLetter ? (
-                                        <View style={[styles.pitchTextContainer, { backgroundColor: colors.muted }]}>
+                                        <TouchableOpacity
+                                            style={[styles.pitchTextContainer, { backgroundColor: colors.muted }]}
+                                            onPress={() => setDetail(item)}
+                                            activeOpacity={0.7}
+                                        >
                                             <Text style={[styles.proposalBodyText, { color: colors.foreground }]} numberOfLines={3}>{item.coverLetter}</Text>
-                                        </View>
+                                            <Text style={[styles.readMore, { color: colors.primary }]}>Read full proposal</Text>
+                                        </TouchableOpacity>
                                     ) : null}
 
                                     {isOpen && (
@@ -316,6 +325,11 @@ export default function ApplicantsScreen() {
                                                     freelancerId: item.applicantId,
                                                     freelancerName: item.applicantName,
                                                     freelancerAvatar: item.applicantAvatar,
+                                                    freelancerTagline: item.applicantTagline,
+                                                    freelancerRating: item.applicantRating,
+                                                    bidAmount: item.bidAmount,
+                                                    deliveryDays: item.deliveryDays,
+                                                    jobTitle,
                                                 })}
                                             >
                                                 <Text style={[styles.acceptHireLabel, { color: colors.onButtonPrimary }]}>Hire</Text>
@@ -326,6 +340,104 @@ export default function ApplicantsScreen() {
                             );
                 }}
             />
+            <Modal visible={!!detail} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setDetail(null)}>
+                {detail ? (
+                    <View style={[styles.detailRoot, { backgroundColor: colors.card }]}>
+                        <View style={[styles.detailBar, { borderBottomColor: colors.border }]}>
+                            <TouchableOpacity onPress={() => setDetail(null)} style={styles.detailClose} accessibilityLabel="Close">
+                                <Feather name="x" size={24} color={colors.foreground} />
+                            </TouchableOpacity>
+                            <Text style={[styles.detailTitle, { color: colors.foreground }]}>Proposal</Text>
+                            <View style={styles.detailClose} />
+                        </View>
+                        <ScrollView contentContainerStyle={styles.detailBody}>
+                            <View style={styles.detailPerson}>
+                                {detail.applicantAvatar ? (
+                                    <Image source={{ uri: detail.applicantAvatar }} style={styles.detailAvatar} />
+                                ) : (
+                                    <View style={[styles.detailAvatar, { backgroundColor: colors.primaryLight, alignItems: "center", justifyContent: "center" }]}>
+                                        <Text style={[styles.proposalAvatarInitials, { color: colors.primary }]}>{detail.applicantName?.charAt(0)?.toUpperCase()}</Text>
+                                    </View>
+                                )}
+                                <View style={{ flex: 1 }}>
+                                    <Text style={[styles.candidateNameLabel, { color: colors.foreground, fontSize: 18 }]}>{detail.applicantName}</Text>
+                                    {detail.applicantTagline ? (
+                                        <Text style={[styles.submissionAgeLabel, { color: colors.foreground }]}>{detail.applicantTagline}</Text>
+                                    ) : null}
+                                    <Text style={[styles.submissionAgeLabel, { color: colors.mutedForeground }]}>
+                                        {detail.applicantRating > 0 ? `★ ${Number(detail.applicantRating).toFixed(1)} · ` : "No reviews yet · "}Applied {formatSafeLocaleDate(detail.createdAt)}
+                                    </Text>
+                                </View>
+                            </View>
+                            <View style={styles.detailFacts}>
+                                <View style={[styles.detailFact, { backgroundColor: colors.muted }]}>
+                                    <Text style={[styles.detailFactLabel, { color: colors.mutedForeground }]}>Offer</Text>
+                                    <Text style={[styles.detailFactValue, { color: colors.foreground }]}>
+                                        {detail.bidAmount ? `₹${Number(detail.bidAmount).toLocaleString("en-IN")}` : "Not given"}
+                                    </Text>
+                                </View>
+                                <View style={[styles.detailFact, { backgroundColor: colors.muted }]}>
+                                    <Text style={[styles.detailFactLabel, { color: colors.mutedForeground }]}>Delivery</Text>
+                                    <Text style={[styles.detailFactValue, { color: colors.foreground }]}>
+                                        {detail.deliveryDays ? `${detail.deliveryDays} days` : "Not given"}
+                                    </Text>
+                                </View>
+                            </View>
+                            <Text style={[styles.detailSection, { color: colors.foreground }]}>Their note</Text>
+                            <Text style={[styles.detailNote, { color: colors.foreground }]}>{detail.coverLetter}</Text>
+                            <TouchableOpacity
+                                style={[styles.detailProfileBtn, { borderColor: colors.primary }]}
+                                onPress={() => {
+                                    const d = detail;
+                                    setDetail(null);
+                                    navigation.navigate("FreelancerProfile", { id: String(d.applicantId), applicationId: d._id });
+                                }}
+                            >
+                                <Feather name="user" size={16} color={colors.primary} />
+                                <Text style={[styles.readMore, { color: colors.primary, marginTop: 0 }]}>View profile, resume and portfolio</Text>
+                            </TouchableOpacity>
+                        </ScrollView>
+                        {detail.status === "pending" || detail.status === "shortlisted" ? (
+                            <View style={[styles.detailActions, { borderTopColor: colors.border }]}>
+                                <TouchableOpacity
+                                    style={[styles.declineActionBtn, { borderColor: colors.border }]}
+                                    onPress={() => { const d = detail; setDetail(null); askDeclineReason(d._id, d.applicantName); }}
+                                >
+                                    <Text style={[styles.declineActionLabel, { color: colors.mutedForeground }]}>Decline</Text>
+                                </TouchableOpacity>
+                                {detail.status === "pending" ? (
+                                    <TouchableOpacity
+                                        style={[styles.reviewProfileBtn, { borderColor: colors.primary }]}
+                                        onPress={() => { const d = detail; setDetail(null); handleUpdateStatus(d._id, "shortlisted"); }}
+                                    >
+                                        <Text style={[styles.reviewProfileLabel, { color: colors.primary }]}>Shortlist</Text>
+                                    </TouchableOpacity>
+                                ) : null}
+                                <TouchableOpacity
+                                    style={[styles.acceptHireBtn, { backgroundColor: colors.buttonPrimary }]}
+                                    onPress={() => {
+                                        const d = detail;
+                                        setDetail(null);
+                                        navigation.navigate("HireConfirm", {
+                                            applicationId: d._id,
+                                            freelancerId: d.applicantId,
+                                            freelancerName: d.applicantName,
+                                            freelancerAvatar: d.applicantAvatar,
+                                            freelancerTagline: d.applicantTagline,
+                                            freelancerRating: d.applicantRating,
+                                            bidAmount: d.bidAmount,
+                                            deliveryDays: d.deliveryDays,
+                                            jobTitle,
+                                        });
+                                    }}
+                                >
+                                    <Text style={[styles.acceptHireLabel, { color: colors.onButtonPrimary }]}>Hire</Text>
+                                </TouchableOpacity>
+                            </View>
+                        ) : null}
+                    </View>
+                ) : null}
+            </Modal>
         </View>
     );
 }
@@ -399,6 +511,22 @@ const styles = StyleSheet.create({
     offerMeta: { fontSize: 14, fontWeight: "500" },
     lowestBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, marginLeft: 4 },
     lowestBadgeText: { fontSize: 11, fontWeight: "700" },
+    readMore: { fontSize: 13, fontWeight: "700", marginTop: 6 },
+    detailRoot: { flex: 1 },
+    detailBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+    detailClose: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+    detailTitle: { fontSize: 17, fontWeight: "700" },
+    detailBody: { padding: 16, gap: 14 },
+    detailPerson: { flexDirection: "row", alignItems: "center", gap: 12 },
+    detailAvatar: { width: 56, height: 56, borderRadius: 28 },
+    detailFacts: { flexDirection: "row", gap: 10 },
+    detailFact: { flex: 1, borderRadius: 12, padding: 12 },
+    detailFactLabel: { fontSize: 12 },
+    detailFactValue: { fontSize: 17, fontWeight: "800", marginTop: 2 },
+    detailSection: { fontSize: 15, fontWeight: "700" },
+    detailNote: { fontSize: 15, lineHeight: 22 },
+    detailProfileBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 42, borderRadius: 21, borderWidth: 1.5 },
+    detailActions: { flexDirection: "row", gap: 8, padding: 16, borderTopWidth: StyleSheet.hairlineWidth },
     controls: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, gap: 10 },
     filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
     filterChip: { height: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, alignItems: "center", justifyContent: "center" },

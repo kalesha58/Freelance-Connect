@@ -57,6 +57,7 @@ export default function NotificationsScreen() {
     const navigation = useNavigation<any>();
     const { searchQuery } = useMainSearch();
     const {
+        user,
         fetchNotifications,
         markNotificationRead,
         markAllNotificationsRead,
@@ -137,6 +138,12 @@ export default function NotificationsScreen() {
         const postOwnerId = (data.postOwnerId as string | undefined) || actorId;
 
         if (jobId && JOB_FILTER_TYPES.has(item.type)) {
+            // New applications and hiring reminders take the job's owner straight to its applicants
+            const isHiring = user?.role === "hiring" || user?.role === "requester";
+            if (isHiring && (item.type === "job_application" || item.type === "job")) {
+                navigation.navigate("Applicants", { jobId, jobTitle: (data.jobTitle as string) || "Applicants" });
+                return;
+            }
             navigation.navigate("JobDetail", { id: jobId });
             return;
         }

@@ -30,6 +30,7 @@ import { normalizeHttpUrl } from "@/utils/urlHelpers";
 import { RootStackParamList } from "@/navigation/types";
 import { BrowseHeaderIconButton, JobsBrowseChrome, JobsBrowseHeader } from "@/features/Jobs/components";
 import { ProfileSkeleton } from "@/components/SkeletonLoader";
+import { ProfileHighlights } from "@/components/ProfileHighlights";
 
 const { width } = Dimensions.get('window');
 
@@ -301,17 +302,25 @@ export default function UserProfileScreen() {
                                 >
                                     <Text style={[styles.secondaryBtnText, { color: colors.foreground }]}>Message</Text>
                                 </TouchableOpacity>
-                                {canFollow && (
-                                    <TouchableOpacity
-                                        style={[styles.secondaryBtn, { backgroundColor: colors.destructive + "10", borderColor: colors.destructive }]}
-                                        onPress={async () => {
-                                            await blockUser(userId, "Blocked from profile");
-                                            navigation.goBack();
-                                        }}
-                                    >
-                                        <Text style={[styles.secondaryBtnText, { color: colors.destructive }]}>Block</Text>
-                                    </TouchableOpacity>
-                                )}
+                                {/* Everyone can block (App Store requirement), with a confirmation */}
+                                <TouchableOpacity
+                                    style={[styles.secondaryBtn, { backgroundColor: colors.destructive + "10", borderColor: colors.destructive }]}
+                                    onPress={() =>
+                                        Alert.alert(`Block ${targetUser.name}?`, "They won't be able to message you or see your posts, and you won't see theirs.", [
+                                            { text: "Cancel", style: "cancel" },
+                                            {
+                                                text: "Block",
+                                                style: "destructive",
+                                                onPress: async () => {
+                                                    await blockUser(userId, "Blocked from profile");
+                                                    navigation.goBack();
+                                                },
+                                            },
+                                        ])
+                                    }
+                                >
+                                    <Text style={[styles.secondaryBtnText, { color: colors.destructive }]}>Block</Text>
+                                </TouchableOpacity>
                             </>
                         ) : (
                             <TouchableOpacity 
@@ -323,6 +332,22 @@ export default function UserProfileScreen() {
                         )}
                     </View>
                 </View>
+
+                {/* Hiring managers looking at a freelancer: full profile with portfolio, resume and Invite to apply */}
+                {!isOwnProfile && targetUser.role === "freelancer" && (currentUser?.role === "hiring" || currentUser?.role === "requester") ? (
+                    <TouchableOpacity
+                        style={[styles.fullProfileBtn, { borderColor: colors.primary }]}
+                        onPress={() => navigation.navigate("FreelancerProfile", { id: userId })}
+                    >
+                        <Feather name="briefcase" size={15} color={colors.primary} />
+                        <Text style={[styles.fullProfileText, { color: colors.primary }]}>View work profile and invite to apply</Text>
+                    </TouchableOpacity>
+                ) : null}
+
+                <ProfileHighlights
+                    userId={String(userId)}
+                    isHiring={targetUser.role === "hiring" || targetUser.role === "requester"}
+                />
 
                 {/* Content Tabs */}
                 <View style={[styles.tabBar, { borderBottomColor: colors.border }]}>
@@ -393,6 +418,8 @@ export default function UserProfileScreen() {
 }
 
 const styles = StyleSheet.create({
+    fullProfileBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 42, marginHorizontal: 16, marginBottom: 8, borderRadius: 21, borderWidth: 1.5 },
+    fullProfileText: { fontSize: 14, fontWeight: "700" },
     container: { flex: 1 },
     centered: { flex: 1, justifyContent: "center", alignItems: "center" },
     statusBarFill: {

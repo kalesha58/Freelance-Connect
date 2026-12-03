@@ -29,6 +29,7 @@ import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useColors } from "@/hooks/useColors";
 import { COLORS_LIGHT, ColorsType } from "@/theme/colors";
 import { Fonts } from "@/theme";
+import { ProfileHighlights } from "@/components/ProfileHighlights";
 import { PostCardSkeleton } from "@/components/SkeletonLoader";
 import CustomActionSheet from "@/components/CustomActionSheet";
 import { useApp } from "@/context/AppContext";
@@ -296,7 +297,8 @@ export default function ProfileScreen() {
             [!!user?.coverPhoto, "A cover photo"],
             ...(user?.role === "freelancer"
                 ? ([[!!(user?.skills && user.skills.length > 0), "Skills"], [!!(user?.socialLinks && user.socialLinks.length > 0), "A portfolio link"]] as [boolean, string][])
-                : []),
+                : // Hiring partners: what freelancers look for before applying
+                ([[!!user?.companyName, "Your company name"], [!!user?.industry, "Your industry"], [!!user?.companyWebsite, "A company website"]] as [boolean, string][])),
         ];
         const done = checks.filter(([ok]) => ok).length;
         return {
@@ -563,7 +565,7 @@ export default function ProfileScreen() {
                             <View style={[styles.liBarFill, { width: `${profileStrength.percent}%`, backgroundColor: colors.primary }]} />
                         </View>
                         <Text style={[styles.liCardBody, { color: colors.mutedForeground }]}>
-                            Profiles with {profileStrength.missing.slice(0, 2).join(" and ").toLowerCase()} get noticed more by clients.
+                            Profiles with {profileStrength.missing.slice(0, 2).join(" and ").toLowerCase()} {isHiringRole ? "get more and better applications." : "get noticed more by clients."}
                         </Text>
                         <TouchableOpacity
                             style={[styles.liBtnSmall, { borderColor: colors.border }]}
@@ -574,6 +576,13 @@ export default function ProfileScreen() {
                         </TouchableOpacity>
                     </View>
                 ) : null}
+
+                {/* ===== HIRING ACTIVITY + REVIEWS ===== */}
+                <ProfileHighlights
+                    userId={String(user._id)}
+                    isHiring={isHiringRole}
+                    onSeeAllReviews={isOwnProfile ? () => navigation.navigate("Ratings") : undefined}
+                />
 
                 {/* ===== AT A GLANCE ===== */}
                 {user.role === "freelancer" ? (

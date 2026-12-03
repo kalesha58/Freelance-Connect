@@ -287,7 +287,20 @@ async function notifyMatchingFreelancersOnNewJob({ job }) {
     return sent;
 }
 
+/** A hiring manager invited a freelancer to apply to one of their jobs. */
+async function notifyFreelancerInvited({ job, owner, freelancerId }) {
+    if (!(await shouldNotify(freelancerId, owner._id))) return;
+    await safeNotify({
+        userId: freelancerId,
+        type: 'job',
+        title: `${owner.name} invited you to apply`,
+        body: `"${job.title}" — take a look and apply if it suits you.`,
+        data: { ...actorPayload(owner), jobId: String(job._id), jobTitle: job.title, invited: true },
+    });
+}
+
 module.exports = {
+    notifyFreelancerInvited,
     notifyMatchingFreelancersOnNewJob,
     notifyOwnerReminder,
     notifyApplicantOnProgress,

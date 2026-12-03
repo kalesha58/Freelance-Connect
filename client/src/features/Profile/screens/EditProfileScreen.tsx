@@ -70,6 +70,13 @@ export default function EditProfileScreen() {
     const [services, setServices] = useState<string[]>(user?.services || []);
     const isFreelancer = user?.role === "freelancer";
     const [newService, setNewService] = useState("");
+    const [skillList, setSkillList] = useState<string[]>((user as any)?.skills || []);
+    const [newSkill, setNewSkill] = useState("");
+    const addSkill = () => {
+        const v = newSkill.trim();
+        if (v && !skillList.some((x) => x.toLowerCase() === v.toLowerCase())) setSkillList([...skillList, v].slice(0, 30));
+        setNewSkill("");
+    };
     const [companyName, setCompanyName] = useState(user?.companyName || "");
     const [companyWebsite, setCompanyWebsite] = useState(user?.companyWebsite || "");
     const [industry, setIndustry] = useState(user?.industry || "");
@@ -206,6 +213,28 @@ export default function EditProfileScreen() {
         setSocialLinks(socialLinks.filter((_, i) => i !== idx));
     };
 
+    // Ask before throwing away edits
+    // Same defaults the form starts from, so untouched empty fields don't count as changes
+    const initialValues = React.useRef(
+        JSON.stringify([
+            user?.bio || "", user?.tagline || "", user?.location || "", user?.companyName || "",
+            user?.companyWebsite || "", user?.industry || "", user?.coverPhoto || "",
+            (user as any)?.skills || [], user?.services || [],
+        ])
+    ).current;
+    const isDirty =
+        JSON.stringify([bio, tagline, location, companyName, companyWebsite, industry, coverPhoto, skillList, services]) !== initialValues;
+    const handleBack = () => {
+        if (!isDirty || isSaving) {
+            navigation.goBack();
+            return;
+        }
+        Alert.alert("Discard changes?", "Your edits to your profile haven't been saved.", [
+            { text: "Keep editing", style: "cancel" },
+            { text: "Discard", style: "destructive", onPress: () => navigation.goBack() },
+        ]);
+    };
+
     const handleSaveProfile = async () => {
         setIsSaving(true);
         try {
@@ -220,6 +249,7 @@ export default function EditProfileScreen() {
                 payload.education = education;
                 payload.experience = experience;
                 payload.services = services;
+                payload.skills = skillList;
                 payload.portfolioUrl = portfolioUrl.trim();
                 if (resumeUrl.trim()) {
                     payload.resumeUrl = resumeUrl.trim();
@@ -329,7 +359,7 @@ export default function EditProfileScreen() {
                 title="Edit Profile"
                 subtitle="Photo, bio, skills & portfolio"
                 leftAction={
-                    <BrowseHeaderIconButton onPress={() => navigation.goBack()} accessibilityLabel="Go back">
+                    <BrowseHeaderIconButton onPress={handleBack} accessibilityLabel="Go back">
                         <Feather name="arrow-left" size={20} color="#fff" />
                     </BrowseHeaderIconButton>
                 }
@@ -597,6 +627,52 @@ export default function EditProfileScreen() {
                                 </View>
                             )}
                         </View>
+                    </>
+                )}
+
+                {isFreelancer && (
+                    <>
+                        <SectionHeader title="Skills" icon="award" colors={colors} />
+                        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                            <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>
+                                Skills help you show up in "Recommended for you" and job alerts
+                            </Text>
+                            <View style={styles.addServiceRow}>
+                                <TextInput
+                                    style={[styles.input, { flex: 1, color: colors.foreground, backgroundColor: colors.muted + "10", borderColor: colors.border }]}
+                                    value={newSkill}
+                                    onChangeText={setNewSkill}
+                                    onSubmitEditing={addSkill}
+                                    returnKeyType="done"
+                                    placeholder="Add a skill"
+                                    placeholderTextColor={colors.mutedForeground}
+                                />
+                                <TouchableOpacity style={[styles.addBtnSmall, { backgroundColor: colors.primary }]} onPress={addSkill} accessibilityLabel="Add skill">
+                                    <Feather name="plus" size={20} color={colors.onButtonPrimary} />
+                                </TouchableOpacity>
+                            </View>
+                            {skillList.length > 0 && (
+                                <View style={styles.servicesChipContainer}>
+                                    {skillList.map((sk, idx) => (
+                                        <View key={`${sk}-${idx}`} style={[styles.serviceChip, { backgroundColor: colors.primary + "15", borderColor: colors.primary + "30" }]}>
+                                            <Text style={[styles.serviceChipText, { color: colors.primary }]}>{sk}</Text>
+                                            <TouchableOpacity onPress={() => setSkillList(skillList.filter((_, i) => i !== idx))} accessibilityLabel={`Remove ${sk}`}>
+                                                <Feather name="x" size={14} color={colors.primary} />
+                                            </TouchableOpacity>
+                                        </View>
+                                    ))}
+                                </View>
+                            )}
+                        </View>
+
+                        <TouchableOpacity
+                            style={[styles.card, styles.portfolioLinkRow, { backgroundColor: colors.card, borderColor: colors.border }]}
+                            onPress={() => navigation.navigate("PortfolioEditor")}
+                        >
+                            <Feather name="grid" size={18} color={colors.primary} />
+                            <Text style={[styles.serviceChipText, { color: colors.foreground, flex: 1 }]}>Portfolio projects</Text>
+                            <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
+                        </TouchableOpacity>
                     </>
                 )}
 
@@ -1064,6 +1140,7 @@ function EmptyHistory({ placeholder, colors }: { placeholder: string, colors: an
 }
 
 const styles = StyleSheet.create({
+    portfolioLinkRow: { flexDirection: "row", alignItems: "center", gap: 10 },
     container: { flex: 1 },
     saveBtnText: { color: "#fff", fontSize: 15, fontWeight: "700" },
     scrollContent: { padding: 16 },

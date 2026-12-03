@@ -30,6 +30,7 @@ type HireConfirmRouteProp = RouteProp<{
 
 import { useApp } from "@/context/AppContext";
 import { Fonts } from "@/theme";
+import { AppImage as Image } from "@/components/AppImage";
 
 /**
  * HireConfirmScreen provides a point of commitment for requesters.
@@ -41,21 +42,24 @@ export default function HireConfirmScreen() {
     const navigation = useNavigation<any>();
     const route = useRoute<HireConfirmRouteProp>();
     const { updateApplicationStatus } = useApp();
-    const { applicationId, freelancerId, freelancerName, freelancerAvatar } = route.params || {};
+    const {
+        applicationId, freelancerId, freelancerName, freelancerAvatar,
+        freelancerTagline, freelancerRating, bidAmount, deliveryDays, jobTitle,
+    } = (route.params || {}) as any;
 
     const [isConfirming, setIsConfirming] = useState(false);
     const [hasConfirmed, setHasConfirmed] = useState(false);
 
     const freelancer = {
         name: freelancerName || "Freelancer",
-        title: "Selected Professional",
-        rate: "Market Rate",
-        rating: 4.9
+        title: freelancerTagline || "",
+        rating: Number(freelancerRating) || 0,
     };
+    const offerText = bidAmount ? `₹${Number(bidAmount).toLocaleString("en-IN")}` : "Not specified";
+    const deliveryText = deliveryDays ? `${deliveryDays} ${Number(deliveryDays) === 1 ? "day" : "days"}` : "Not specified";
     const topInsetOffset = Platform.OS === "ios" ? insets.top : 20;
 
     const handleConfirm = async () => {
-        console.log("Confirm Hire Clicked. Params:", { applicationId, freelancerId, freelancerName });
         
         setIsConfirming(true);
         try {
@@ -140,18 +144,35 @@ export default function HireConfirmScreen() {
             <ScrollView contentContainerStyle={[styles.confirmationContentArea, { paddingBottom: 120 }]} showsVerticalScrollIndicator={false}>
                 <View style={[styles.hiringTargetCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                     <Text style={[styles.hiringTargetContext, { color: colors.mutedForeground }]}>You are hiring</Text>
-                    <View style={[styles.targetAvatarCircle, { backgroundColor: colors.headerBackground }]}>
-                        <Text style={styles.targetAvatarInitials}>{freelancer.name.charAt(0)}</Text>
-                    </View>
+                    {freelancerAvatar ? (
+                        <Image source={{ uri: freelancerAvatar }} style={styles.targetAvatarCircle} />
+                    ) : (
+                        <View style={[styles.targetAvatarCircle, { backgroundColor: colors.primaryLight }]}>
+                            <Text style={[styles.targetAvatarInitials, { color: colors.primary }]}>{freelancer.name.charAt(0).toUpperCase()}</Text>
+                        </View>
+                    )}
                     <Text style={[styles.targetProfileName, { color: colors.foreground }]}>{freelancer.name}</Text>
-                    <Text style={[styles.targetProfessionalTitle, { color: colors.mutedForeground }]}>{freelancer.title}</Text>
+                    {freelancer.title ? (
+                        <Text style={[styles.targetProfessionalTitle, { color: colors.mutedForeground }]}>{freelancer.title}</Text>
+                    ) : null}
                     <View style={styles.targetRatingLine}>
-                        <Ionicons name="star" size={14} color={colors.warning} />
-                        <Text style={[styles.targetRatingValue, { color: colors.foreground }]}>{freelancer.rating} rating</Text>
+                        <Ionicons name="star" size={14} color={freelancer.rating > 0 ? colors.warning : colors.border} />
+                        <Text style={[styles.targetRatingValue, { color: colors.foreground }]}>
+                            {freelancer.rating > 0 ? `${freelancer.rating.toFixed(1)} rating` : "No reviews yet"}
+                        </Text>
                     </View>
-                    <View style={[styles.rateSnapBox, { backgroundColor: colors.blueLight }]}>
-                        <Text style={[styles.rateSnapLabel, { color: colors.mutedForeground }]}>Rate</Text>
-                        <Text style={[styles.rateSnapValue, { color: colors.primary }]}>{freelancer.rate}</Text>
+                    {jobTitle ? (
+                        <Text style={[styles.targetProfessionalTitle, { color: colors.foreground, marginTop: 8 }]}>For: {jobTitle}</Text>
+                    ) : null}
+                    <View style={styles.offerBoxes}>
+                        <View style={[styles.rateSnapBox, { backgroundColor: colors.blueLight }]}>
+                            <Text style={[styles.rateSnapLabel, { color: colors.mutedForeground }]}>Their offer</Text>
+                            <Text style={[styles.rateSnapValue, { color: colors.primary }]}>{offerText}</Text>
+                        </View>
+                        <View style={[styles.rateSnapBox, { backgroundColor: colors.blueLight }]}>
+                            <Text style={[styles.rateSnapLabel, { color: colors.mutedForeground }]}>Delivery</Text>
+                            <Text style={[styles.rateSnapValue, { color: colors.primary }]}>{deliveryText}</Text>
+                        </View>
                     </View>
                 </View>
 
@@ -208,6 +229,7 @@ export default function HireConfirmScreen() {
 }
 
 const styles = StyleSheet.create({
+    offerBoxes: { flexDirection: "row", flexWrap: "wrap", gap: 10, alignSelf: "stretch", justifyContent: "center" },
     hireConfirmationRoot: { flex: 1 },
     successRootContainer: { flex: 1, alignItems: "center", justifyContent: "center", padding: 20 },
     successCardPresentation: { width: "100%", borderRadius: 24, padding: 28, borderWidth: 1, alignItems: "center", gap: 14 },
@@ -227,7 +249,7 @@ const styles = StyleSheet.create({
     hiringTargetCard: { borderRadius: 20, padding: 20, borderWidth: 1, alignItems: "center", gap: 6 },
     hiringTargetContext: { fontSize: 12, fontWeight: '600', textTransform: "uppercase", letterSpacing: 0.5 },
     targetAvatarCircle: { width: 72, height: 72, borderRadius: 36, alignItems: "center", justifyContent: "center", marginVertical: 6 },
-    targetAvatarInitials: { color: "#fff", fontSize: 28, fontWeight: '700' },
+    targetAvatarInitials: { fontSize: 28, fontWeight: '700' },
     targetProfileName: { fontSize: 20, fontFamily: Fonts.heading},
     targetProfessionalTitle: { fontSize: 13, fontWeight: '400' },
     targetRatingLine: { flexDirection: "row", alignItems: "center", gap: 5 },

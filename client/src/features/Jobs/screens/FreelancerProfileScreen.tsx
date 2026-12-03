@@ -26,6 +26,7 @@ import { formatRelativeTime } from "@/utils/formatRelativeTime";
 import { normalizeHttpUrl } from "@/utils/urlHelpers";
 import { openPdfViewer } from "@/navigation/openPdfViewer";
 import { logApplicationEvent } from "@/utils/applicationEvents";
+import { toast } from "@/components/AppFeedback";
 import { PortfolioViewer, PortfolioProject, projectImages } from "@/components/PortfolioViewer";
 import { formatFreelancerRates } from "@/utils/formatFreelancerRates";
 import type { IPublicFreelancerProfile } from "./FreelancerProfileScreen.interfaces";
@@ -158,6 +159,51 @@ export default function FreelancerProfileScreen() {
         },
         [navigation, applicationId],
     );
+
+    const isHiringViewer = currentUser?.role === "hiring" || currentUser?.role === "requester";
+    const [inviting, setInviting] = useState(false);
+
+    const sendInvite = async (job: { _id: string; title: string }) => {
+        setInviting(true);
+        try {
+            await apiClient(`/jobs/${job._id}/invite`, { method: "POST", body: { freelancerId: id } });
+            toast.success(`Invited ${profile?.name?.split(" ")[0] || "them"} to "${job.title}".`);
+        } catch (e: unknown) {
+            Alert.alert("Couldn't send invite", e instanceof Error ? e.message : "Please try again.");
+        } finally {
+            setInviting(false);
+        }
+    };
+
+    const handleInvite = async () => {
+        if (!id || inviting) return;
+        setInviting(true);
+        let open: { _id: string; title: string }[] = [];
+        try {
+            const mine = await apiClient("/jobs/my/postings?limit=50");
+            open = (mine || []).filter((j: any) => j.status !== "closed");
+        } catch {
+            Alert.alert("Couldn't load your jobs", "Check your connection and try again.");
+            setInviting(false);
+            return;
+        }
+        setInviting(false);
+        if (open.length === 0) {
+            Alert.alert("No open jobs", "Post a job first, then invite freelancers to apply.", [
+                { text: "Not now", style: "cancel" },
+                { text: "Post a job", onPress: () => navigation.navigate("CreateJob") },
+            ]);
+            return;
+        }
+        if (open.length === 1) {
+            sendInvite(open[0]);
+            return;
+        }
+        Alert.alert("Invite to which job?", undefined, [
+            ...open.slice(0, 6).map((j) => ({ text: j.title, onPress: () => sendInvite(j) })),
+            { text: "Cancel", style: "cancel" as const },
+        ]);
+    };
 
     const handleMessagePress = useCallback(async () => {
         if (!id || !profile || !currentUser?._id || messageLoading) return;
@@ -542,17 +588,21 @@ export default function FreelancerProfileScreen() {
                         )}
                     </TouchableOpacity>
 
-                    <TouchableOpacity
-                        style={[styles.primaryHireActionBtn, { backgroundColor: colors.buttonPrimary, flex: 1.35 }]}
-                        onPress={() => navigation.navigate("HireConfirm", { 
-                            freelancerId: profile._id,
-                            freelancerName: profile.name,
-                            freelancerAvatar: profile.avatar || profile.profilePic
-                        })}
-                        activeOpacity={0.85}
-                    >
-                        <Text style={[styles.primaryHireActionLabel, { color: colors.onButtonPrimary }]}>Hire {profile.name.split(" ")[0]}</Text>
-                    </TouchableOpacity>
+                    {/* Hiring partners invite to one of their open jobs; hiring itself happens from that job's applicants */}
+                    {isHiringViewer ? (
+                        <TouchableOpacity
+                            style={[styles.primaryHireActionBtn, { backgroundColor: colors.buttonPrimary, flex: 1.35 }]}
+                            onPress={handleInvite}
+                            disabled={inviting}
+                            activeOpacity={0.85}
+                        >
+                            {inviting ? (
+                                <ActivityIndicator size="small" color={colors.onButtonPrimary} />
+                            ) : (
+                                <Text style={[styles.primaryHireActionLabel, { color: colors.onButtonPrimary }]}>Invite to apply</Text>
+                            )}
+                        </TouchableOpacity>
+                    ) : null}
                 </View>
             </View>
             <PortfolioViewer

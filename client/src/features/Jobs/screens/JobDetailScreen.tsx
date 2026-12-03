@@ -26,6 +26,7 @@ import { displayBudgetINR } from "@/utils/formatters";
 import { Fonts } from "@/theme";
 import { apiClient } from "@/utils/apiClient";
 import { ReviewSheet } from "@/components/ReviewSheet";
+import { completeWork, repostJob } from "@/utils/workApi";
 import { ErrorState } from "@/components/ErrorState";
 import { DetailSkeleton } from "@/components/SkeletonLoader";
 
@@ -93,7 +94,7 @@ export default function JobDetailScreen() {
     const navigation = useNavigation<any>();
     const route = useRoute<JobDetailRouteProp>();
     const { id } = route.params || {};
-    const { user, jobs, fetchJobById, applyToJob, savedJobIds, appliedJobIds, toggleSaveJob } = useApp();
+    const { user, jobs, fetchJobById, applyToJob, savedJobIds, appliedJobIds, toggleSaveJob, closeJob } = useApp();
 
     const cachedJob = jobs.find((j) => j._id === id || j.id === id);
     const [job, setJob] = useState<Job | null>(cachedJob ?? null);
@@ -115,6 +116,21 @@ export default function JobDetailScreen() {
     const hasApplied = appliedJobIds.includes(String(jobId)) || serverApplication;
     const isSaved = savedJobIds.includes(String(jobId));
     const isClosed = job?.status === "closed";
+    const isFreelancer = user?.role === "freelancer";
+    const isOwner = !!job?.clientId && !!user?._id && String(job.clientId) === String(user._id);
+
+    // Owner view: applicant counts and the current hire for this job
+    const [ownerApps, setOwnerApps] = useState<any[] | null>(null);
+    useFocusEffect(
+        useCallback(() => {
+            if (!isOwner || !jobId) return;
+            let cancelled = false;
+            apiClient(`/jobs/${jobId}/applicants`)
+                .then((list: any[]) => { if (!cancelled) setOwnerApps(list || []); })
+                .catch(() => { if (!cancelled) setOwnerApps([]); });
+            return () => { cancelled = true; };
+        }, [isOwner, jobId])
+    );
     const skills = job?.skills ?? [];
 
     useEffect(() => {
@@ -258,7 +274,60 @@ export default function JobDetailScreen() {
     const longDescription = (job.description?.length ?? 0) > 320;
     const initial = (job.clientName || job.title || "?").trim().charAt(0).toUpperCase();
     const applicantsText =
-        job.applicants > 0 ? `${job.applicants} ${job.applicants === 1 ? "applicant" : "applicants"}` : "Be the first to apply";
+        job.applicants > 0
+            ? `${job.applicants} ${job.applicants === 1 ? "applicant" : "applicants"}`
+            : isFreelancer ? "Be the first to apply" : "No applicants yet";
+    const newCount = (ownerApps ?? []).filter((a) => a.status === "pending").length;
+    const shortlistedCount = (ownerApps ?? []).filter((a) => a.status === "shortlisted").length;
+    const hire = (ownerApps ?? []).find((a) => a.status === "hired");
+
+    const confirmClose = () =>
+        Alert.alert("Close this job?", "It stops accepting applications. You can re-post it later.", [
+            { text: "Cancel", style: "cancel" },
+            {
+                text: "Close job",
+                style: "destructive",
+                onPress: async () => {
+                    try {
+                        await closeJob(jobId);
+                        setJob((j) => (j ? { ...j, status: "closed" } : j));
+                    } catch (e: unknown) {
+                        Alert.alert("Couldn't close", e instanceof Error ? e.message : "Please try again.");
+                    }
+                },
+            },
+        ]);
+    const repost = () =>
+        Alert.alert("Re-post this job?", "A new, open copy will be posted.", [
+            { text: "Cancel", style: "cancel" },
+            {
+                text: "Re-post",
+                onPress: async () => {
+                    try {
+                        const copy = await repostJob(jobId);
+                        navigation.replace("JobDetail", { id: copy._id });
+                    } catch (e: unknown) {
+                        Alert.alert("Couldn't re-post", e instanceof Error ? e.message : "Please try again.");
+                    }
+                },
+            },
+        ]);
+    const markCompleted = () =>
+        hire &&
+        Alert.alert("Mark as completed?", `Confirm that ${hire.applicantName} finished this job.`, [
+            { text: "Cancel", style: "cancel" },
+            {
+                text: "Mark completed",
+                onPress: async () => {
+                    try {
+                        await completeWork(hire._id);
+                        setOwnerApps((list) => (list ?? []).map((a) => (a._id === hire._id ? { ...a, workStatus: "completed" } : a)));
+                    } catch (e: unknown) {
+                        Alert.alert("Couldn't update", e instanceof Error ? e.message : "Please try again.");
+                    }
+                },
+            },
+        ]);
 
     return (
         <View style={[styles.jobDetailRoot, { backgroundColor: colors.background }]}>
@@ -272,9 +341,11 @@ export default function JobDetailScreen() {
                 <TouchableOpacity style={styles.navBtn} onPress={handleShare} accessibilityLabel="Share job">
                     <Feather name="share" size={20} color={colors.foreground} />
                 </TouchableOpacity>
+                {isFreelancer ? (
                 <TouchableOpacity style={styles.navBtn} onPress={() => toggleSaveJob(jobId)} accessibilityLabel={isSaved ? "Remove from saved" : "Save job"}>
                     <Ionicons name={isSaved ? "bookmark" : "bookmark-outline"} size={22} color={isSaved ? colors.primary : colors.foreground} />
                 </TouchableOpacity>
+                ) : null}
             </View>
 
             <ScrollView contentContainerStyle={{ paddingBottom: 110 + insets.bottom }} showsVerticalScrollIndicator={false}>
@@ -324,6 +395,73 @@ export default function JobDetailScreen() {
                         </View>
                     ) : null}
                 </View>
+
+                {/* Owner: manage this job */}
+                {isOwner ? (
+                    <View style={[styles.section, { backgroundColor: colors.card }]}>
+                        <Text style={[styles.cardTitleText, { color: colors.foreground }]}>Your job</Text>
+                        <View style={styles.ownerStats}>
+                            {[
+                                { label: "New", value: newCount, tone: newCount > 0 ? colors.primary : colors.foreground },
+                                { label: "Shortlisted", value: shortlistedCount, tone: colors.foreground },
+                                { label: "Total", value: (ownerApps ?? []).filter((a) => a.status !== "withdrawn").length, tone: colors.foreground },
+                            ].map((c) => (
+                                <TouchableOpacity
+                                    key={c.label}
+                                    style={[styles.ownerStat, { backgroundColor: colors.muted }]}
+                                    onPress={() => navigation.navigate("Applicants", { jobId, jobTitle: job.title })}
+                                >
+                                    <Text style={[styles.ownerStatValue, { color: c.tone }]}>{ownerApps ? c.value : "–"}</Text>
+                                    <Text style={[styles.ownerStatLabel, { color: colors.mutedForeground }]}>{c.label}</Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+
+                        {hire ? (
+                            <View style={[styles.hireRow, { borderColor: colors.border }]}>
+                                <TouchableOpacity
+                                    style={styles.hireInfo}
+                                    onPress={() => navigation.navigate("FreelancerProfile", { id: String(hire.applicantId), applicationId: hire._id })}
+                                >
+                                    <Text style={[styles.hireLabel, { color: colors.mutedForeground }]}>Hired</Text>
+                                    <Text style={[styles.hireName, { color: colors.foreground }]} numberOfLines={1}>{hire.applicantName}</Text>
+                                    <Text style={[styles.hireLabel, { color: hire.workStatus === "completed" ? colors.success : colors.primary }]}>
+                                        {hire.workStatus === "completed" ? "Completed" : "In progress"}
+                                        {hire.bidAmount ? ` · ₹${Number(hire.bidAmount).toLocaleString("en-IN")}` : ""}
+                                        {hire.deliveryDays ? ` · ${hire.deliveryDays} days` : ""}
+                                    </Text>
+                                </TouchableOpacity>
+                                {hire.workStatus !== "completed" ? (
+                                    <TouchableOpacity style={[styles.smallBtn, { borderColor: colors.primary }]} onPress={markCompleted}>
+                                        <Text style={[styles.smallBtnText, { color: colors.primary }]}>Mark completed</Text>
+                                    </TouchableOpacity>
+                                ) : null}
+                            </View>
+                        ) : null}
+
+                        <View style={styles.ownerActions}>
+                            {!isClosed ? (
+                                <>
+                                    <TouchableOpacity style={[styles.smallBtn, { borderColor: colors.border }]} onPress={() => navigation.navigate("CreateJob", { job })}>
+                                        <Feather name="edit-2" size={14} color={colors.foreground} />
+                                        <Text style={[styles.smallBtnText, { color: colors.foreground }]}>Edit</Text>
+                                    </TouchableOpacity>
+                                    {!hire ? (
+                                        <TouchableOpacity style={[styles.smallBtn, { borderColor: colors.border }]} onPress={confirmClose}>
+                                            <Feather name="slash" size={14} color={colors.mutedForeground} />
+                                            <Text style={[styles.smallBtnText, { color: colors.mutedForeground }]}>Close job</Text>
+                                        </TouchableOpacity>
+                                    ) : null}
+                                </>
+                            ) : (
+                                <TouchableOpacity style={[styles.smallBtn, { borderColor: colors.primary }]} onPress={repost}>
+                                    <Feather name="repeat" size={14} color={colors.primary} />
+                                    <Text style={[styles.smallBtnText, { color: colors.primary }]}>Re-post</Text>
+                                </TouchableOpacity>
+                            )}
+                        </View>
+                    </View>
+                ) : null}
 
                 {/* Application status timeline */}
                 {hasApplied ? (
@@ -503,7 +641,8 @@ export default function JobDetailScreen() {
                     </View>
                 ) : null}
 
-                {/* About the client */}
+                {/* About the client (not shown to the client themselves) */}
+                {!isOwner ? (
                 <View style={[styles.section, { backgroundColor: colors.card }]}>
                     <Text style={[styles.cardTitleText, { color: colors.foreground }]}>About the client</Text>
                     <TouchableOpacity
@@ -529,8 +668,22 @@ export default function JobDetailScreen() {
                         {job.clientId ? <Feather name="chevron-right" size={20} color={colors.textTertiary} /> : null}
                     </TouchableOpacity>
                 </View>
+                ) : null}
             </ScrollView>
 
+            {isOwner ? (
+            <View style={[styles.bottomBar, { backgroundColor: colors.card, borderTopColor: colors.border, paddingBottom: insets.bottom + 10 }]}>
+                <TouchableOpacity
+                    style={[styles.applyBtn, { backgroundColor: colors.buttonPrimary }]}
+                    onPress={() => navigation.navigate("Applicants", { jobId, jobTitle: job.title })}
+                >
+                    <Feather name="users" size={18} color={colors.onButtonPrimary} />
+                    <Text style={[styles.applyBtnText, { color: colors.onButtonPrimary }]}>
+                        View applicants{newCount > 0 ? ` (${newCount} new)` : ""}
+                    </Text>
+                </TouchableOpacity>
+            </View>
+            ) : isFreelancer ? (
             <View style={[styles.bottomBar, { backgroundColor: colors.card, borderTopColor: colors.border, paddingBottom: insets.bottom + 10 }]}>
                 <TouchableOpacity
                     style={[styles.saveBtn, { borderColor: isSaved ? colors.primary : colors.border }]}
@@ -554,6 +707,7 @@ export default function JobDetailScreen() {
                     </Text>
                 </TouchableOpacity>
             </View>
+            ) : null}
 
             <Modal visible={showCoverModal} animationType="slide" transparent onRequestClose={() => setShowCoverModal(false)}>
                 <View style={styles.modalOverlay}>
@@ -697,6 +851,17 @@ const styles = StyleSheet.create({
     offerInput: { height: 46, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, fontSize: 15 },
     withdrawBtn: { alignSelf: "flex-start", paddingVertical: 4 },
     withdrawText: { fontSize: 14, fontWeight: "600", textDecorationLine: "underline" },
+    ownerStats: { flexDirection: "row", gap: 8 },
+    ownerStat: { flex: 1, borderRadius: 12, paddingVertical: 10, alignItems: "center" },
+    ownerStatValue: { fontSize: 20, fontFamily: Fonts.heading },
+    ownerStatLabel: { fontSize: 12, marginTop: 2 },
+    ownerActions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    smallBtn: { flexDirection: "row", alignItems: "center", gap: 6, height: 34, paddingHorizontal: 14, borderRadius: 17, borderWidth: 1.5 },
+    smallBtnText: { fontSize: 13, fontWeight: "700" },
+    hireRow: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 12, padding: 12 },
+    hireInfo: { flex: 1, minWidth: 0 },
+    hireLabel: { fontSize: 12, fontWeight: "600" },
+    hireName: { fontSize: 15, fontWeight: "700", marginVertical: 2 },
     sheetHandle: { alignSelf: "center", width: 40, height: 4, borderRadius: 2, marginBottom: 14 },
     modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" },
     modalSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, borderWidth: 1 },
