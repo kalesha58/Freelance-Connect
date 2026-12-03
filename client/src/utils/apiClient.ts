@@ -94,6 +94,8 @@ export const apiClient = async (endpoint: string, options: RequestOptions = {}) 
         if (!response.ok) {
             const error: any = new Error(data.message || 'Something went wrong');
             error.status = response.status;
+            error.code = data.code;
+            error.data = data;
             throw error;
         }
 

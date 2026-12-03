@@ -33,11 +33,22 @@ const OTPInput: React.FC<Props> = ({
     }, []);
 
     const handleChangeText = (text: string, index: number) => {
+        const digits = text.replace(/\D/g, '');
+        // Pasted or autofilled code (iOS "From Mail", Android SMS): spread it across the boxes
+        if (digits.length > 1) {
+            const filled = [...value];
+            digits.slice(0, length - index).split('').forEach((d, k) => { filled[index + k] = d; });
+            onChange(filled);
+            const next = Math.min(index + digits.length, length - 1);
+            inputs.current[next]?.focus();
+            if (index + digits.length >= length) inputs.current[length - 1]?.blur();
+            return;
+        }
         const newValue = [...value];
-        newValue[index] = text.slice(-1); // Only take the last character
+        newValue[index] = digits.slice(-1);
         onChange(newValue);
 
-        if (text && index < length - 1) {
+        if (digits && index < length - 1) {
             inputs.current[index + 1]?.focus();
         }
     };
@@ -63,8 +74,11 @@ const OTPInput: React.FC<Props> = ({
                         },
                         value[i] !== '' && { borderColor: colors.primary, backgroundColor: colors.card },
                     ]}
-                    maxLength={1}
+                    maxLength={i === 0 ? length : 1}
                     keyboardType="number-pad"
+                    textContentType={i === 0 ? 'oneTimeCode' : 'none'}
+                    autoComplete={i === 0 ? 'one-time-code' : 'off'}
+                    accessibilityLabel={`Digit ${i + 1} of ${length}`}
                     onChangeText={(text) => handleChangeText(text, i)}
                     onKeyPress={(e) => handleKeyPress(e, i)}
                     value={value[i]}

@@ -24,6 +24,7 @@ import { apiClient } from "@/utils/apiClient";
 import { signOutFirebase } from "@/services/firebaseAuthBridge";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Fonts } from "@/theme";
+import { VerifyEmailBanner } from "@/components/VerifyEmailBanner";
 
 /**
  * SettingsScreen: account, plans, notifications, theme and support.
@@ -169,11 +170,16 @@ export default function SettingsScreen() {
                         )}
                         <View style={styles.rowMainContent}>
                             <Text style={[styles.profileName, { color: colors.foreground }]} numberOfLines={1}>{user.name}</Text>
-                            <Text style={[styles.profileEmail, { color: colors.mutedForeground }]} numberOfLines={1}>{user.email}</Text>
+                            <Text style={[styles.profileEmail, { color: colors.mutedForeground }]} numberOfLines={1}>
+                                {user.email}
+                                {user.emailVerified === true ? <Text style={{ color: colors.success, fontWeight: "700" }}>  ✓ Verified</Text> : null}
+                            </Text>
                         </View>
                         <Feather name="chevron-right" size={20} color={colors.textTertiary} />
                     </TouchableOpacity>
                 )}
+
+                <VerifyEmailBanner />
 
                 <SettingSection title="Your account" colors={colors}>
                     <SettingRow icon="user" label="Edit profile" onPress={() => navigation.navigate("EditProfile")} colors={colors} />

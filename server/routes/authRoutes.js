@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const User = require('../models/User');
 const { protect } = require('../middleware/authMiddleware');
-const { sendPasswordResetOtpEmail } = require('../utils/mailer');
+const { sendPasswordResetOtpEmail, sendVerificationOtpEmail } = require('../utils/mailer');
 const {
     generateReferralCode,
     linkReferralOnSignup,
@@ -32,8 +32,56 @@ const MAX_OTP_ATTEMPTS = 5;
 const PASSWORD_POLICY_REGEX = /^(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&]).{6,}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const hashOtp = (otp) => crypto.createHash('sha256').update(String(otp)).digest('hex');
-const generateOtp = () => String(Math.floor(100000 + Math.random() * 900000));
+// Keyed hash so a stored hash can't be reversed by trying all 1,000,000 codes
+const hashOtp = (otp) =>
+    crypto.createHmac('sha256', process.env.JWT_SECRET || 'otp').update(String(otp)).digest('hex');
+const generateOtp = () => String(crypto.randomInt(100000, 1000000));
+
+const SIGNUP_ROLES = new Set(['freelancer', 'hiring', 'requester']);
+const RESEND_COOLDOWN_MS = 60 * 1000;
+const MAX_SENDS_PER_HOUR = 5;
+const OTP_FIELDS = '+emailOtpHash +emailOtpExpiresAt +emailOtpAttempts +emailOtpSentAt +emailOtpSendCount +emailOtpWindowStart';
+const RESET_FIELDS = '+passwordResetOtpHash +passwordResetOtpExpiresAt +passwordResetOtpAttempts';
+const normalizeEmail = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+const escapeRegex = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Never send password or OTP secrets back to the app. */
+function publicUser(userDoc) {
+    const u = userDoc.toObject ? userDoc.toObject() : { ...userDoc };
+    for (const k of ['password', 'passwordResetOtpHash', 'passwordResetOtpExpiresAt', 'passwordResetOtpAttempts',
+        'emailOtpHash', 'emailOtpExpiresAt', 'emailOtpAttempts', 'emailOtpSentAt', 'emailOtpSendCount', 'emailOtpWindowStart']) {
+        delete u[k];
+    }
+    return u;
+}
+
+/**
+ * Creates and emails a fresh verification code, respecting a 60s cooldown and 5 sends per hour.
+ * Returns { sent: true } or { sent: false, retryAfter } when throttled.
+ */
+async function issueEmailOtp(user) {
+    const now = Date.now();
+    if (user.emailOtpSentAt && now - user.emailOtpSentAt.getTime() < RESEND_COOLDOWN_MS) {
+        return { sent: false, retryAfter: Math.ceil((RESEND_COOLDOWN_MS - (now - user.emailOtpSentAt.getTime())) / 1000) };
+    }
+    const windowStart = user.emailOtpWindowStart ? user.emailOtpWindowStart.getTime() : 0;
+    if (now - windowStart > 60 * 60 * 1000) {
+        user.emailOtpWindowStart = new Date(now);
+        user.emailOtpSendCount = 0;
+    }
+    if ((user.emailOtpSendCount || 0) >= MAX_SENDS_PER_HOUR) {
+        return { sent: false, retryAfter: Math.ceil((windowStart + 60 * 60 * 1000 - now) / 1000) };
+    }
+    const otp = generateOtp();
+    user.emailOtpHash = hashOtp(otp);
+    user.emailOtpExpiresAt = new Date(now + OTP_TTL_MS);
+    user.emailOtpAttempts = 0;
+    user.emailOtpSentAt = new Date(now);
+    user.emailOtpSendCount = (user.emailOtpSendCount || 0) + 1;
+    await user.save();
+    await sendVerificationOtpEmail({ to: user.email, otp, name: user.name });
+    return { sent: true };
+}
 
 // @desc    Complete user profile
 // @route   POST /api/auth/complete-profile
@@ -72,13 +120,29 @@ router.post('/complete-profile', protect, async (req, res) => {
 // @route   POST /api/auth/signup
 // @access  Public
 router.post('/signup', async (req, res) => {
-    const { name, email, password, role, referredByCode } = req.body;
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const email = normalizeEmail(req.body?.email);
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const role = req.body?.role;
+    const { referredByCode } = req.body || {};
+
+    // Admin accounts are never created through public signup
+    if (!SIGNUP_ROLES.has(role)) return res.status(400).json({ message: 'Choose freelancer or hiring partner.' });
+    if (name.length < 2 || name.length > 80) return res.status(400).json({ message: 'Please enter your name.' });
+    if (!EMAIL_REGEX.test(email)) return res.status(400).json({ message: 'Please enter a valid email address.' });
+    if (!PASSWORD_POLICY_REGEX.test(password)) {
+        return res.status(400).json({ message: 'Password must be 6+ chars with uppercase, number, and special character.' });
+    }
 
     try {
-        const userExists = await User.findOne({ email });
-
-        if (userExists) {
-            return res.status(400).json({ message: 'User already exists' });
+        const existing = await User.findOne({ email: new RegExp(`^${escapeRegex(email)}$`, 'i') }).select(OTP_FIELDS);
+        if (existing) {
+            // Signed up before but never verified: send a new code instead of a dead end
+            if (existing.emailVerified === false) {
+                const result = await issueEmailOtp(existing).catch(() => ({ sent: false }));
+                return res.status(200).json({ pendingVerification: true, email: existing.email, ...result });
+            }
+            return res.status(400).json({ message: 'An account with this email already exists. Try logging in.' });
         }
 
         const referralCode = await generateReferralCode(name);
@@ -92,28 +156,101 @@ router.post('/signup', async (req, res) => {
             role,
             referralCode,
             signupIp: ip,
-            signupDeviceIdHash: deviceIdHash
+            signupDeviceIdHash: deviceIdHash,
+            emailVerified: false,
         });
 
-        if (user) {
-            await linkReferralOnSignup({
-                newUser: user,
-                referredByCode,
-                ip,
-                deviceIdHash
-            });
+        await linkReferralOnSignup({ newUser: user, referredByCode, ip, deviceIdHash });
 
-            const fresh = await User.findById(user._id).select('-password').lean();
-            const body = await attachFirebaseToken(
-                { ...fresh, token: generateToken(user._id) },
-                user
-            );
-            res.status(201).json(body);
-        } else {
-            res.status(400).json({ message: 'Invalid user data' });
+        const withOtp = await User.findById(user._id).select(OTP_FIELDS);
+        let emailSent = true;
+        try {
+            await issueEmailOtp(withOtp);
+        } catch (err) {
+            console.error('[Auth] verification email failed:', err.message);
+            emailSent = false;
         }
+        // No login token until the email is verified
+        res.status(201).json({ pendingVerification: true, email: user.email, emailSent });
     } catch (error) {
         res.status(500).json({ message: error.message });
+    }
+});
+
+// @desc    Confirm email with the 6-digit code; logs the user in
+// @route   POST /api/auth/verify-email
+// @access  Public
+router.post('/verify-email', async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    const otp = typeof req.body?.otp === 'string' ? req.body.otp.trim() : '';
+    if (!EMAIL_REGEX.test(email) || !/^\d{6}$/.test(otp)) {
+        return res.status(400).json({ message: 'Enter the 6-digit code from your email.' });
+    }
+    try {
+        const user = await User.findOne({ email: new RegExp(`^${escapeRegex(email)}$`, 'i') }).select(OTP_FIELDS);
+        if (!user || !user.emailOtpHash || !user.emailOtpExpiresAt) {
+            return res.status(400).json({ message: 'This code is invalid or has expired. Request a new one.' });
+        }
+        if (user.emailOtpExpiresAt.getTime() < Date.now()) {
+            return res.status(400).json({ message: 'This code has expired. Request a new one.' });
+        }
+        if ((user.emailOtpAttempts || 0) >= MAX_OTP_ATTEMPTS) {
+            return res.status(429).json({ message: 'Too many wrong attempts. Request a new code.' });
+        }
+        if (hashOtp(otp) !== user.emailOtpHash) {
+            user.emailOtpAttempts = (user.emailOtpAttempts || 0) + 1;
+            await user.save();
+            const left = MAX_OTP_ATTEMPTS - user.emailOtpAttempts;
+            return res.status(400).json({ message: left > 0 ? `Wrong code. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'Too many wrong attempts. Request a new code.' });
+        }
+        user.emailVerified = true;
+        user.emailVerifiedAt = new Date();
+        user.emailOtpHash = undefined;
+        user.emailOtpExpiresAt = undefined;
+        user.emailOtpAttempts = 0;
+        await user.save();
+
+        const body = await attachFirebaseToken({ ...publicUser(user), token: generateToken(user._id) }, user);
+        res.json(body);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+});
+
+// @desc    Send a new verification code (from the code screen)
+// @route   POST /api/auth/resend-verification
+// @access  Public — same reply whether or not the email exists
+router.post('/resend-verification', async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    const generic = { message: 'If this email needs verifying, a new code has been sent.' };
+    if (!EMAIL_REGEX.test(email)) return res.status(400).json({ message: 'Please enter a valid email address.' });
+    try {
+        const user = await User.findOne({ email: new RegExp(`^${escapeRegex(email)}$`, 'i') }).select(OTP_FIELDS);
+        if (!user || user.emailVerified === true) return res.json(generic);
+        const result = await issueEmailOtp(user);
+        if (!result.sent) {
+            return res.status(429).json({ message: `Please wait ${result.retryAfter}s before asking for another code.`, retryAfter: result.retryAfter });
+        }
+        res.json(generic);
+    } catch (error) {
+        res.status(500).json({ message: "Couldn't send the code. Please try again." });
+    }
+});
+
+// @desc    Logged-in users (e.g. accounts from before verification) ask for a code
+// @route   POST /api/auth/send-verification
+// @access  Private
+router.post('/send-verification', protect, async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id).select(OTP_FIELDS);
+        if (user.emailVerified === true) return res.json({ alreadyVerified: true });
+        const result = await issueEmailOtp(user);
+        if (!result.sent) {
+            return res.status(429).json({ message: `Please wait ${result.retryAfter}s before asking for another code.`, retryAfter: result.retryAfter });
+        }
+        res.json({ sent: true, email: user.email });
+    } catch (error) {
+        res.status(500).json({ message: "Couldn't send the code. Please try again." });
     }
 });
 
@@ -121,17 +258,26 @@ router.post('/signup', async (req, res) => {
 // @route   POST /api/auth/login
 // @access  Public
 router.post('/login', async (req, res) => {
-    const { emailOrPhone, password } = req.body;
+    const rawId = typeof req.body?.emailOrPhone === 'string' ? req.body.emailOrPhone.trim() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
     try {
-        // Find user by email or phone
+        // Email match ignores case; phone matches exactly
         const user = await User.findOne({
-            $or: [{ email: emailOrPhone }, { phone: emailOrPhone }]
-        });
+            $or: [{ email: new RegExp(`^${escapeRegex(rawId)}$`, 'i') }, { phone: rawId }]
+        }).select(OTP_FIELDS);
 
         if (user && (await user.matchPassword(password))) {
-            const userObj = user.toObject();
-            delete userObj.password;
+            // New accounts must confirm their email first; a fresh code is sent automatically
+            if (user.emailVerified === false) {
+                await issueEmailOtp(user).catch(() => undefined);
+                return res.status(403).json({
+                    code: 'EMAIL_NOT_VERIFIED',
+                    email: user.email,
+                    message: 'Please verify your email. We sent a code to your inbox.',
+                });
+            }
+            const userObj = publicUser(user);
             const body = await attachFirebaseToken(
                 { ...userObj, token: generateToken(user._id) },
                 user
@@ -157,7 +303,7 @@ router.post('/forgot-password', async (req, res) => {
     }
 
     try {
-        const user = await User.findOne({ email: emailOrPhone });
+        const user = await User.findOne({ email: new RegExp(`^${escapeRegex(emailOrPhone)}$`, 'i') }).select(RESET_FIELDS);
         if (!user) {
             return res.json(genericResponse);
         }
@@ -168,7 +314,7 @@ router.post('/forgot-password', async (req, res) => {
         user.passwordResetOtpAttempts = 0;
         await user.save();
 
-        await sendPasswordResetOtpEmail({ to: user.email, otp });
+        await sendPasswordResetOtpEmail({ to: user.email, otp, name: user.name });
         return res.json(genericResponse);
     } catch (error) {
         return res.status(500).json({ message: error.message });
@@ -194,7 +340,7 @@ router.post('/reset-password', async (req, res) => {
     }
 
     try {
-        const user = await User.findOne({ email: emailOrPhone });
+        const user = await User.findOne({ email: new RegExp(`^${escapeRegex(emailOrPhone)}$`, 'i') }).select(RESET_FIELDS);
         if (!user || !user.passwordResetOtpHash || !user.passwordResetOtpExpiresAt) {
             return res.status(400).json({ message: 'Invalid or expired reset request.' });
         }
@@ -248,7 +394,7 @@ router.post('/verify-otp', async (req, res) => {
     }
 
     try {
-        const user = await User.findOne({ email });
+        const user = await User.findOne({ email: new RegExp(`^${escapeRegex(email)}$`, 'i') }).select(RESET_FIELDS);
         if (!user || !user.passwordResetOtpHash || !user.passwordResetOtpExpiresAt) {
             return res.status(400).json({ message: 'Invalid or expired OTP request.' });
         }
