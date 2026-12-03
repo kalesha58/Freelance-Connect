@@ -12,6 +12,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { apiClient } from "@/utils/apiClient";
+import { useApp } from "@/context/AppContext";
+import { clearDraft, createJobDraftKey, lastJobPrefsKey, loadDraft, saveDraft } from "@/utils/drafts";
 import { toast } from "@/components/AppFeedback";
 import Feather from "react-native-vector-icons/Feather";
 import Ionicons from "react-native-vector-icons/Ionicons";
@@ -28,6 +30,8 @@ import {
 /**
  * CreateJobScreen allows requesters to post new project requirements.
  */
+const STARTER_CATEGORIES = ["Design", "Development", "Marketing", "Sales", "Writing", "Photography", "Tutoring", "Video"];
+
 export default function CreateJobScreen() {
     const colors = useColors();
     const insets = useSafeAreaInsets();
@@ -42,9 +46,9 @@ export default function CreateJobScreen() {
     const [description, setDescription] = useState(editJob?.description ?? "");
     const [budget, setBudget] = useState(editJob ? String(editJob.budget).replace(/[^0-9.]/g, "") : "");
     const [budgetType, setBudgetType] = useState<"fixed" | "hourly">(editJob?.budgetType ?? "fixed");
-    const [category, setCategory] = useState(editJob?.category ?? "Mobile Dev");
+    const [category, setCategory] = useState(editJob?.category ?? "");
     const [deadline, setDeadline] = useState(editJob?.deadlineLabel || (editJob?.deadline ? String(editJob.deadline).slice(0, 10) : ""));
-    const [location, setLocation] = useState(editJob?.location ?? "Remote");
+    const [location, setLocation] = useState(editJob?.location ?? "");
     const [skills, setSkills] = useState((editJob?.skills ?? []).join(", "));
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -57,6 +61,71 @@ export default function CreateJobScreen() {
 
     const errors = validateCreateJobForm(form);
     const canProceed = canProceedCreateJob(form);
+
+    const { user, jobs } = useApp();
+    const draftKey = createJobDraftKey(user?._id);
+    const [draftRestored, setDraftRestored] = useState(false);
+    const hydrated = React.useRef(isEdit);
+
+    // New job: restore an unfinished draft, otherwise prefill from the last job posted
+    React.useEffect(() => {
+        if (isEdit) return;
+        (async () => {
+            const draft = await loadDraft<Record<string, string>>(draftKey);
+            if (draft && Object.values(draft).some((v) => String(v || "").trim())) {
+                setTitle(draft.title ?? "");
+                setDescription(draft.description ?? "");
+                setBudget(draft.budget ?? "");
+                setBudgetType((draft.budgetType as "fixed" | "hourly") ?? "fixed");
+                setCategory(draft.category ?? "");
+                setDeadline(draft.deadline ?? "");
+                setLocation(draft.location ?? "");
+                setSkills(draft.skills ?? "");
+                setDraftRestored(true);
+            } else {
+                const prefs = await loadDraft<{ category?: string; location?: string }>(lastJobPrefsKey(user?._id));
+                setCategory(prefs?.category ?? "");
+                setLocation(prefs?.location || user?.location || "Remote");
+            }
+            hydrated.current = true;
+        })();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    // Keep the draft up to date while typing (new jobs only)
+    React.useEffect(() => {
+        if (isEdit || !hydrated.current) return;
+        const t = setTimeout(() => {
+            saveDraft(draftKey, { title, description, budget, budgetType, category, deadline, location, skills });
+        }, 400);
+        return () => clearTimeout(t);
+    }, [isEdit, draftKey, title, description, budget, budgetType, category, deadline, location, skills]);
+
+    const discardDraft = () => {
+        clearDraft(draftKey);
+        setTitle(""); setDescription(""); setBudget(""); setBudgetType("fixed");
+        setDeadline(""); setSkills(""); setCategory(""); setLocation(user?.location || "Remote");
+        setDraftRestored(false);
+    };
+
+    // Suggestions from real jobs on the platform, so categories stay consistent
+    const categorySuggestions = React.useMemo(() => {
+        const counts = new Map<string, number>();
+        for (const j of jobs) {
+            const c = String(j.category || "").trim();
+            if (c) counts.set(c, (counts.get(c) || 0) + 1);
+        }
+        const q = category.trim().toLowerCase();
+        const fromJobs = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+        // Starting points only when nothing has been posted yet; real categories take over as jobs appear
+        const pool = fromJobs.length >= 4 ? fromJobs : Array.from(new Set([...fromJobs, ...STARTER_CATEGORIES]));
+        return pool
+            .filter((c) => c.toLowerCase() !== q && (!q || c.toLowerCase().includes(q)))
+            .slice(0, 6);
+    }, [jobs, category]);
+    const locationSuggestions = Array.from(new Set(["Remote", user?.location].filter(Boolean) as string[])).filter(
+        (l) => l.toLowerCase() !== location.trim().toLowerCase()
+    );
 
     const handleSaveEdit = async () => {
         if (!canProceed || !editJob || isSubmitting) return;
@@ -188,6 +257,16 @@ export default function CreateJobScreen() {
                         <Text style={[styles.hint, { color: colors.mutedForeground }]}>Separate skills with commas</Text>
                     </View>
 
+                    {draftRestored ? (
+                        <View style={[styles.draftBanner, { backgroundColor: colors.primaryLight }]}>
+                            <Feather name="file-text" size={14} color={colors.primary} />
+                            <Text style={[styles.draftText, { color: colors.foreground }]}>We kept your unfinished job.</Text>
+                            <TouchableOpacity onPress={discardDraft} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                <Text style={[styles.draftAction, { color: colors.primary }]}>Start over</Text>
+                            </TouchableOpacity>
+                        </View>
+                    ) : null}
+
                     <View style={styles.fieldGroup}>
                         <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Category*</Text>
                         <TextInput
@@ -197,6 +276,15 @@ export default function CreateJobScreen() {
                             value={category}
                             onChangeText={setCategory}
                         />
+                        {categorySuggestions.length ? (
+                            <View style={styles.suggestRow}>
+                                {categorySuggestions.map((c) => (
+                                    <TouchableOpacity key={c} onPress={() => setCategory(c)} style={[styles.suggestChip, { borderColor: colors.border }]}>
+                                        <Text style={[styles.suggestText, { color: colors.foreground }]}>{c}</Text>
+                                    </TouchableOpacity>
+                                ))}
+                            </View>
+                        ) : null}
                         {errors.category ? <Text style={[styles.fieldError, { color: colors.destructive }]}>{errors.category}</Text> : null}
                     </View>
 
@@ -209,6 +297,15 @@ export default function CreateJobScreen() {
                             value={location}
                             onChangeText={setLocation}
                         />
+                        {locationSuggestions.length ? (
+                            <View style={styles.suggestRow}>
+                                {locationSuggestions.map((l) => (
+                                    <TouchableOpacity key={l} onPress={() => setLocation(l)} style={[styles.suggestChip, { borderColor: colors.border }]}>
+                                        <Text style={[styles.suggestText, { color: colors.foreground }]}>{l}</Text>
+                                    </TouchableOpacity>
+                                ))}
+                            </View>
+                        ) : null}
                         {errors.location ? <Text style={[styles.fieldError, { color: colors.destructive }]}>{errors.location}</Text> : null}
                     </View>
                 </View>
@@ -301,6 +398,12 @@ export default function CreateJobScreen() {
 }
 
 const styles = StyleSheet.create({
+    draftBanner: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, marginBottom: 12 },
+    draftText: { flex: 1, fontSize: 13 },
+    draftAction: { fontSize: 13, fontWeight: "700" },
+    suggestRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
+    suggestChip: { height: 30, paddingHorizontal: 12, borderRadius: 15, borderWidth: 1, justifyContent: "center" },
+    suggestText: { fontSize: 13, fontWeight: "600" },
     container: { flex: 1 },
     headerSolid: { width: "100%", paddingBottom: 16, borderBottomLeftRadius: 20, borderBottomRightRadius: 20 },
     headerContent: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: 10 },

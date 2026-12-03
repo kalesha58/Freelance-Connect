@@ -19,6 +19,7 @@ import { useApp } from "@/context/AppContext";
 import { buildJobPayload, type CreateJobForm } from "@/utils/jobValidation";
 import { toast } from "@/components/AppFeedback";
 import { Fonts } from "@/theme";
+import { clearDraft, createJobDraftKey, lastJobPrefsKey, saveDraft } from "@/utils/drafts";
 
 type JobPreviewParams = {
     title: string;
@@ -75,6 +76,9 @@ export default function JobPreviewScreen() {
             };
             const payload = buildJobPayload(form);
             await addJob(payload);
+            // Posted: forget the draft and remember category/location for next time
+            clearDraft(createJobDraftKey(user?._id));
+            saveDraft(lastJobPrefsKey(user?._id), { category: payload.category, location: payload.location });
             toast.success("Job posted successfully!");
             navigation.dispatch(
                 CommonActions.reset({
