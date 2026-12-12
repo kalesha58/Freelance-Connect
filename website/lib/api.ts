@@ -1,4 +1,4 @@
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 import { API_BASE_URL } from "./site";
 import type { Job, Post, PublicUser } from "./types";
 
@@ -38,9 +38,13 @@ export async function getJob(id: string): Promise<Job | null> {
   return getJson<Job>(`/jobs/${id}`);
 }
 
+/** Cache tag for the Community feed; the /api pass-through clears it when a post changes. */
+export const POSTS_TAG = "posts";
+
 export async function getPosts(): Promise<Post[] | null> {
   "use cache";
   cacheLife("minutes");
+  cacheTag(POSTS_TAG);
   const data = await getJson<{ items: Post[] }>(`/posts?limit=20`);
   return data?.items ?? null;
 }

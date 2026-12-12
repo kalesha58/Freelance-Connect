@@ -81,3 +81,17 @@ export interface PublicUser {
   reviewsCount?: number;
   reviews?: Review[];
 }
+
+/** The signed-in user, from GET /api/auth/me (same object the app keeps in AppContext). */
+export interface Me extends PublicUser {
+  email: string;
+  emailVerified?: boolean;
+  isProfileComplete?: boolean;
+  phone?: string;
+  resumeUrl?: string;
+  resumeFileName?: string;
+  resumePublicId?: string;
+  referralCode?: string;
+  notificationPrefs?: { jobAlerts?: boolean; messages?: boolean; activity?: boolean };
+  isAvailableForHire?: boolean;
+}

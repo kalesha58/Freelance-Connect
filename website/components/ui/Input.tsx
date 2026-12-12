@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
-import { cn } from "../../lib/cn";
+import { cn, fieldGap } from "../../lib/cn";
 
 /** Web version of the app's Input (client/src/components/Input.tsx). */
 interface IInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
@@ -38,7 +38,7 @@ export function Input({ label, error, hint, isPassword, leftIcon, className, id,
   const hasError = !!error;
 
   return (
-    <div className={cn("mb-5 w-full", className)}>
+    <div className={cn(fieldGap(className), "w-full", className)}>
       {label ? (
         <label htmlFor={inputId} className="mb-2 block text-sm font-semibold text-foreground">
           {label}

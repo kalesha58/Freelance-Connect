@@ -6,3 +6,6 @@ export { Chip } from "./Chip";
 export { Badge, RoleBadge, VerifiedBadge } from "./Badge";
 export { TabBar } from "./TabBar";
 export type { ITabBarItem } from "./TabBar";
+export { Sheet } from "./Sheet";
+export { Switch } from "./Switch";
+export { Textarea, Select, TagInput } from "./Field";
