@@ -8,6 +8,25 @@ const { destroyResumeAsset } = require('../utils/resumeDelivery');
 
 const USERNAME_REGEX = /^[A-Za-z0-9_]{3,20}$/;
 
+/**
+ * Fields anyone may see on another user's profile (GET /:userId): exactly what the app's
+ * ProfileScreen, UserProfileScreen and FreelancerProfileScreen read. Never email, phone,
+ * earnings, subscription, referral, device, saved items or notification settings.
+ * Your own full record stays on GET /me.
+ */
+const PROFILE_PUBLIC_FIELDS = [
+    'name', 'username', 'role', 'avatar', 'profilePic', 'coverPhoto', 'bio', 'tagline', 'location',
+    'companyName', 'companyWebsite', 'industry', 'skills', 'services', 'education', 'experience',
+    'rating', 'hourlyRate', 'projectRate', 'portfolioUrl', 'socialLinks', 'portfolioItems',
+    'isAvailableForHire', 'projectsCompleted', 'followers', 'following', 'isProfileComplete',
+    'isVerified', 'createdAt',
+    'freelancerReviews._id', 'freelancerReviews.clientName', 'freelancerReviews.jobTitle',
+    'freelancerReviews.rating', 'freelancerReviews.comment', 'freelancerReviews.createdAt',
+].join(' ');
+
+/** Resumes can hold contact details, so only signed-in users (e.g. hiring managers) get them. */
+const PROFILE_SIGNED_IN_FIELDS = 'resumeUrl resumeFileName resumePublicId';
+
 // Get profile of the current authenticated user
 router.get('/me', protect, async (req, res) => {
     try {
@@ -91,7 +110,8 @@ router.get('/:userId', optionalAuth, async (req, res) => {
                 return res.status(404).json({ message: 'User not found' });
             }
         }
-        const user = await User.findById(req.params.userId).select('-password');
+        const fields = req.user ? `${PROFILE_PUBLIC_FIELDS} ${PROFILE_SIGNED_IN_FIELDS}` : PROFILE_PUBLIC_FIELDS;
+        const user = await User.findById(req.params.userId).select(fields);
         if (!user) return res.status(404).json({ message: 'User not found' });
         // Record a signed-in visit by someone else (once per viewer per day)
         if (req.user?._id && String(req.user._id) !== String(user._id)) {
