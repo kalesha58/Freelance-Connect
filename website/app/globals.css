@@ -1,0 +1,33 @@
+@import "tailwindcss";
+/* Colours, radii, sizes and fonts shared with the mobile app (design-tokens/tokens.mjs). */
+@import "./tokens.generated.css";
+
+@layer base {
+  body {
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+  }
+
+  /* Headings use Bricolage Grotesque, like the app's screen titles. */
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

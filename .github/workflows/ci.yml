@@ -42,3 +42,13 @@ jobs:
           cache-dependency-path: client/package-lock.json
       - run: npm ci --ignore-scripts
       - run: npx tsc --noEmit -p .
+
+  design-tokens:
+    name: Design tokens in sync (app + website)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node design-tokens/build.mjs --check

@@ -24,6 +24,7 @@ import { cancelHire, completeWork, repostJob } from "@/utils/workApi";
 import { hapticSuccess } from "@/utils/haptics";
 import { JobCardSkeleton } from "@/components/SkeletonLoader.tsx";
 import { jobsListContentBackground } from "@/features/Jobs/jobsListLayout";
+import { isHiringRole as checkHiringRole } from '@/utils/roles';
 
 
 
@@ -72,7 +73,7 @@ export default function MyJobsScreen() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [fetchError, setFetchError] = useState<string | null>(null);
-    const isHiringRole = user?.role === "hiring" || user?.role === "requester";
+    const isHiringRole = checkHiringRole(user?.role);
     const [summary, setSummary] = useState<HiringSummary | null>(null);
     // To review / Shortlisted: jump straight to that job's applicants when only one job has some
     const openApplicantsTile = (filter: "open" | "shortlisted") => {
@@ -147,7 +148,7 @@ export default function MyJobsScreen() {
         ]);
     };
     const [activeTab, setActiveTab] = useState<"applied" | "saved" | "posted" | "hired">(
-        (user?.role === 'hiring' || user?.role === 'requester') ? "hired" : "applied"
+        checkHiringRole(user?.role) ? "hired" : "applied"
     );
 
     const lastLoadedTab = React.useRef<string | null>(null);

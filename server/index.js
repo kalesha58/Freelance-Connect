@@ -96,6 +96,8 @@ app.use(
     publicStatsLimiter,
     require('./routes/kaamhubConnectWebsiteRoutes')
 );
+// Read-only data for the public website (safe fields only)
+app.use('/api/public', publicStatsLimiter, require('./routes/publicRoutes'));
 app.use('/api/admin', require('./routes/adminRoutes'));
 
 app.get('/api/routes', (req, res) => {

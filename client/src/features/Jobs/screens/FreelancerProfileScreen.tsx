@@ -32,6 +32,7 @@ import { formatFreelancerRates } from "@/utils/formatFreelancerRates";
 import type { IPublicFreelancerProfile } from "./FreelancerProfileScreen.interfaces";
 import { useFirebase, buildConversationId } from "@/context/FirebaseContext";
 import { Fonts } from "@/theme";
+import { isHiringRole } from '@/utils/roles';
 
 
 type FreelancerProfileRouteProp = RouteProp<{ FreelancerProfile: { id: string; applicationId?: string } }, "FreelancerProfile">;
@@ -160,7 +161,7 @@ export default function FreelancerProfileScreen() {
         [navigation, applicationId],
     );
 
-    const isHiringViewer = currentUser?.role === "hiring" || currentUser?.role === "requester";
+    const isHiringViewer = isHiringRole(currentUser?.role);
     const [inviting, setInviting] = useState(false);
 
     const sendInvite = async (job: { _id: string; title: string }) => {
