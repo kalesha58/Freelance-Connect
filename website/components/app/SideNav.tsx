@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "../../lib/cn";
+import { SideNavAccount } from "../session/SideNavAccount";
 import { Icon } from "./icons";
 import { MAIN_TABS, activeTab } from "./nav";
 
@@ -42,6 +43,7 @@ export function SideNavView({ pathname }: { pathname: string }) {
           </Link>
         );
       })}
+      <SideNavAccount />
     </nav>
   );
 }

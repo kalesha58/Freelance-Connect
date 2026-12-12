@@ -2,19 +2,17 @@ import Link from "next/link";
 import { safeUrl } from "../../lib/format";
 import { roleLabel } from "../../lib/roles";
 import type { Post } from "../../lib/types";
-import { AppOnlyAction } from "./AppOnlyAction";
 import { Avatar } from "./Avatar";
 import { Icon } from "./icons";
+import { PostSocial } from "./PostSocial";
 import { RelativeTime } from "./RelativeTime";
 
-/** Web copy of the app's PostCard: author line, text or image, like / comment / share / save row. */
+/** Web copy of the app's PostCard: author line, text or image, then likes, comments and share (PostSocial). */
 export function PostCard({ post }: { post: Post }) {
   const image = safeUrl(post.postImage || post.imageUrl);
-  const likes = post.likes?.length ?? 0;
   const comments = post.commentsCount ?? post.comments?.length ?? 0;
   const tags = (post.tags ?? []).filter((t) => t.length <= 40);
   const link = safeUrl(post.externalLink);
-  const iconBtn = "flex h-10 w-10 items-center justify-center rounded-chip text-foreground hover:bg-muted";
 
   return (
     <article className="border-b border-border bg-card">
@@ -41,29 +39,13 @@ export function PostCard({ post }: { post: Post }) {
         </div>
       ) : null}
 
-      <div className="flex items-center justify-between px-2 pt-1">
-        <div className="flex">
-          <AppOnlyAction action="like posts" variant="icon" className={iconBtn} ariaLabel="Like">
-            <Icon name="heart" size={24} />
-          </AppOnlyAction>
-          <AppOnlyAction action="comment on posts" variant="icon" className={iconBtn} ariaLabel="Comment">
-            <Icon name="comment" size={22} />
-          </AppOnlyAction>
-          <AppOnlyAction action="share posts" variant="icon" className={iconBtn} ariaLabel="Share">
-            <Icon name="send" size={21} />
-          </AppOnlyAction>
-        </div>
-        <AppOnlyAction action="save posts" variant="icon" className={iconBtn} ariaLabel="Save post">
-          <Icon name="bookmark" size={22} />
-        </AppOnlyAction>
-      </div>
-
-      <div className="px-4 pb-4">
-        {likes > 0 ? (
-          <p className="text-sm font-bold text-foreground">
-            {likes.toLocaleString("en-IN")} {likes === 1 ? "like" : "likes"}
-          </p>
-        ) : null}
+      <PostSocial
+        postId={post._id}
+        ownerId={String(post.userId)}
+        likes={(post.likes ?? []).map(String)}
+        commentsCount={comments}
+        canInteract={post.type !== "marketing"}
+      >
         {image && post.caption ? (
           <p className="mt-1 line-clamp-3 text-sm text-foreground">
             <span className="font-bold">{post.userName} </span>
@@ -76,8 +58,7 @@ export function PostCard({ post }: { post: Post }) {
             {post.ctaLinkLabel || "Learn more"} <Icon name="externalLink" size={14} />
           </a>
         ) : null}
-        {comments > 0 ? <p className="mt-1 text-sm text-muted-foreground">{comments === 1 ? "1 comment" : `${comments} comments`}</p> : null}
-      </div>
+      </PostSocial>
     </article>
   );
 }

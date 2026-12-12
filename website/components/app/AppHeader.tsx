@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { AccountButton } from "../session/AccountMenu";
 import { Icon } from "./icons";
 
 const TITLES: Record<string, string> = {
@@ -13,8 +14,8 @@ const TITLES: Record<string, string> = {
 };
 
 /**
- * Top bar, laid out like the app's MainAppHeader: menu/avatar on the left, a rounded search pill,
- * then messages. Searching from Community or Jobs searches jobs; from "Find talent" it searches people.
+ * Top bar, laid out like the app's MainAppHeader: logo, a rounded search pill, messages,
+ * then your photo (opens the account menu) or a Log in button. Searching from Community or Jobs searches jobs; from "Find talent" it searches people.
  */
 export function AppHeader() {
   const pathname = usePathname();
@@ -56,6 +57,7 @@ export function AppHeader() {
         >
           <Icon name="message" size={22} />
         </Link>
+        <AccountButton />
       </div>
     </header>
   );

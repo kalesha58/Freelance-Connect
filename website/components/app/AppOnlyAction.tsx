@@ -71,7 +71,7 @@ export function AppOnlyAction({
             Continue in the app
           </h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            To {action}, open Kaam Hub Connect on your phone. It looks and works just like this page. Signing in on the website is coming soon.
+            To {action}, open Kaam Hub Connect on your phone. It looks and works just like this page. This part of the website is coming soon.
           </p>
           <div className="mt-6 flex flex-col gap-2">
             {stores.length ? (

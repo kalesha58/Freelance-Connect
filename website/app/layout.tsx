@@ -1,5 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { Suspense } from "react";
+import { ProfileGate } from "../components/session/ProfileGate";
+import { SessionProvider } from "../components/session/SessionProvider";
+import { THEME_INIT_SCRIPT } from "../components/session/theme";
 import { colors } from "../lib/tokens.generated";
 import "./globals.css";
 
@@ -31,8 +35,19 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${bricolage.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">{children}</body>
+    // suppressHydrationWarning: the saved theme (data-theme) and browser extensions change these two tags before React loads.
+    <html lang="en" className={`${bricolage.variable} h-full antialiased`} data-scroll-behavior="smooth" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-full flex flex-col" suppressHydrationWarning>
+        <SessionProvider>
+          <Suspense fallback={null}>
+            <ProfileGate />
+          </Suspense>
+          {children}
+        </SessionProvider>
+      </body>
     </html>
   );
 }

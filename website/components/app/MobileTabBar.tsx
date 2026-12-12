@@ -5,7 +5,7 @@ import { TabBar } from "../ui";
 import { Icon } from "./icons";
 import { MAIN_TABS, activeTab } from "./nav";
 
-const DETAIL_SCREEN = /^\/(jobs|u)\/[^/]+$/;
+const DETAIL_SCREEN = /^\/((jobs|u)\/[^/]+|settings(\/.*)?|profile(\/.*)?)$/;
 
 /** Phone layout: the app's floating pill tab bar, fixed to the bottom. */
 export function MobileTabBar() {
