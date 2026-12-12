@@ -1,4 +1,5 @@
 const express = require('express');
+const { clientIp } = require('../utils/clientIp');
 const router = express.Router();
 const User = require('../models/User');
 const Referral = require('../models/Referral');
@@ -85,7 +86,7 @@ router.post('/apply', protect, async (req, res) => {
             return res.status(400).json({ message: 'You cannot use your own referral code.' });
         }
 
-        const ip = req.headers['x-forwarded-for']?.toString().split(',')[0]?.trim() || req.ip || '';
+        const ip = clientIp(req);
         const deviceIdHash = hashDeviceId(req.headers['x-device-id']);
 
         const result = await linkReferralOnSignup({

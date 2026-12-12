@@ -8,6 +8,7 @@ const morgan = require('morgan');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const connectDB = require('./config/db');
+const { rateLimitKey } = require('./utils/clientIp');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -21,6 +22,7 @@ const authLimiter = rateLimit({
     max: 100,
     standardHeaders: true,
     legacyHeaders: false,
+    keyGenerator: rateLimitKey,
     message: { message: 'Too many requests, please try again later.' },
 });
 
@@ -29,6 +31,7 @@ const usersSearchLimiter = rateLimit({
     max: 200,
     standardHeaders: true,
     legacyHeaders: false,
+    keyGenerator: rateLimitKey,
     message: { message: 'Too many search requests, please try again later.' },
 });
 
@@ -37,6 +40,7 @@ const publicStatsLimiter = rateLimit({
     max: 120,
     standardHeaders: true,
     legacyHeaders: false,
+    keyGenerator: rateLimitKey,
     message: { message: 'Too many requests, please try again later.' },
 });
 

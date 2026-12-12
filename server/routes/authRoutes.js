@@ -1,4 +1,5 @@
 const express = require('express');
+const { clientIp } = require('../utils/clientIp');
 const router = express.Router();
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
@@ -146,7 +147,7 @@ router.post('/signup', async (req, res) => {
         }
 
         const referralCode = await generateReferralCode(name);
-        const ip = req.headers['x-forwarded-for']?.toString().split(',')[0]?.trim() || req.ip || '';
+        const ip = clientIp(req);
         const deviceIdHash = hashDeviceId(req.headers['x-device-id']);
 
         const user = await User.create({
