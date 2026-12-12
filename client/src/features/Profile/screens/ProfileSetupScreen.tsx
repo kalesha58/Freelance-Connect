@@ -43,6 +43,7 @@ import {
     resolveDegreePick,
     resolveRolePick,
 } from "@/constants/profileSetupOptions";
+import { isHiringRole } from '@/utils/roles';
 
 const PHONE_REGEX = /^[+]?[0-9\s-]{6,20}$/;
 
@@ -155,7 +156,7 @@ export default function ProfileSetupScreen() {
         [fetchOptions],
     );
 
-    const isHiring = user?.role === "hiring" || user?.role === "requester";
+    const isHiring = isHiringRole(user?.role);
     const STEPS = isHiring ? HIRING_STEPS : FREELANCER_STEPS;
     const currentStepMeta = STEPS[currentStep];
     const currentUsernameLower = (user?.username || "").trim().toLowerCase();

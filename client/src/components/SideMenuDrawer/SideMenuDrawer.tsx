@@ -20,6 +20,7 @@ import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { formatNumber } from "@/utils/formatters";
+import { isHiringRole } from '@/utils/roles';
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const DRAWER_WIDTH = Math.min(SCREEN_WIDTH * 0.82, 340);
@@ -192,7 +193,7 @@ export function SideMenuDrawer({ visible, onClose }: SideMenuDrawerProps) {
                             ) : null}
 
                             {/* Company */}
-                            {(user?.role === "hiring" || user?.role === "requester") && user?.companyName ? (
+                            {isHiringRole(user?.role) && user?.companyName ? (
                                 <View style={styles.companyRow}>
                                     <Text style={styles.companyEmoji}>🏢</Text>
                                     <Text style={[styles.companyText, { color: colors.foreground }]} numberOfLines={1}>

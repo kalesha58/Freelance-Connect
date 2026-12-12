@@ -31,6 +31,7 @@ import { RootStackParamList } from "@/navigation/types";
 import { BrowseHeaderIconButton, JobsBrowseChrome, JobsBrowseHeader } from "@/features/Jobs/components";
 import { ProfileSkeleton } from "@/components/SkeletonLoader";
 import { ProfileHighlights } from "@/components/ProfileHighlights";
+import { isHiringRole, roleLabel } from '@/utils/roles';
 
 const { width } = Dimensions.get('window');
 
@@ -150,7 +151,7 @@ export default function UserProfileScreen() {
     const portfolioPosts = allPosts.filter(p => p.userId === userId && p.type === "portfolio");
     
     const roleAccentColor = targetUser.role === "freelancer" ? colors.primary : colors.purpleAccent;
-    const roleName = targetUser.role === "freelancer" ? "Freelancer" : "Hiring Partner";
+    const roleName = roleLabel(targetUser.role);
     const canFollow = currentUser?.role === "freelancer";
 
     const statusBarInset =
@@ -250,7 +251,7 @@ export default function UserProfileScreen() {
                         {targetUser.tagline && (
                             <Text style={[styles.tagline, { color: colors.primary }]}>{targetUser.tagline}</Text>
                         )}
-                        {(targetUser.role === 'hiring' || targetUser.role === 'requester') && (
+                        {isHiringRole(targetUser.role) && (
                             <View style={styles.companyInfoRow}>
                                 <Feather name="briefcase" size={14} color={colors.mutedForeground} />
                                 <Text style={[styles.companyText, { color: colors.foreground }]}>
@@ -334,7 +335,7 @@ export default function UserProfileScreen() {
                 </View>
 
                 {/* Hiring managers looking at a freelancer: full profile with portfolio, resume and Invite to apply */}
-                {!isOwnProfile && targetUser.role === "freelancer" && (currentUser?.role === "hiring" || currentUser?.role === "requester") ? (
+                {!isOwnProfile && targetUser.role === "freelancer" && isHiringRole(currentUser?.role) ? (
                     <TouchableOpacity
                         style={[styles.fullProfileBtn, { borderColor: colors.primary }]}
                         onPress={() => navigation.navigate("FreelancerProfile", { id: userId })}
@@ -346,7 +347,7 @@ export default function UserProfileScreen() {
 
                 <ProfileHighlights
                     userId={String(userId)}
-                    isHiring={targetUser.role === "hiring" || targetUser.role === "requester"}
+                    isHiring={isHiringRole(targetUser.role)}
                 />
 
                 {/* Content Tabs */}

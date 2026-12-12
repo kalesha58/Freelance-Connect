@@ -39,6 +39,7 @@ import { formatNumber, formatCurrency } from "@/utils/formatters";
 import { normalizeHttpUrl } from "@/utils/urlHelpers";
 import { openPdfViewer } from "@/navigation/openPdfViewer";
 import { VerifyEmailBanner } from "@/components/VerifyEmailBanner";
+import { isHiringRole as checkHiringRole, roleLabel } from '@/utils/roles';
 const { width } = Dimensions.get('window');
 
 const COVER_HEIGHT = 180;
@@ -324,7 +325,7 @@ export default function ProfileScreen() {
         Platform.OS === "android"
             ? Math.max(insets.top, StatusBar.currentHeight ?? 0)
             : insets.top;
-    const isHiringRole = user?.role === "hiring" || user?.role === "requester";
+    const isHiringRole = checkHiringRole(user?.role);
 
     if (!user) {
         return (
@@ -342,7 +343,7 @@ export default function ProfileScreen() {
     }
 
     const roleAccentColor = user.role === "freelancer" ? colors.primary : colors.purpleAccent;
-    const roleName = user.role === "freelancer" ? "Freelancer" : "Hiring Partner";
+    const roleName = roleLabel(user.role);
     // Only show the back header when viewing another user's profile (not own profile tab)
     const showStackHeader = !isOwnProfile;
 
@@ -763,7 +764,7 @@ export default function ProfileScreen() {
                     /* ===== ABOUT TAB ===== */
                     <View style={styles.tabContent}>
                         {/* Company Details (Hiring/Requester Only) */}
-                        {(user.role === "hiring" || user.role === "requester") && (
+                        {checkHiringRole(user.role) && (
                             <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                                 <Text style={[styles.sectionHeader, { color: colors.foreground, marginBottom: 12 }]}>Company Details</Text>
                                 <View style={{ gap: 12 }}>

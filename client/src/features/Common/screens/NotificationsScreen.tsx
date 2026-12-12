@@ -23,6 +23,7 @@ import { NotificationRow } from "@/features/Common/components/NotificationRow";
 import { hapticSuccess } from "@/utils/haptics";
 import { ErrorState } from "@/components/ErrorState";
 import { ListSkeleton } from "@/components/SkeletonLoader";
+import { isHiringRole } from '@/utils/roles';
 
 const JOB_FILTER_TYPES = new Set([
     "job_application",
@@ -139,7 +140,7 @@ export default function NotificationsScreen() {
 
         if (jobId && JOB_FILTER_TYPES.has(item.type)) {
             // New applications and hiring reminders take the job's owner straight to its applicants
-            const isHiring = user?.role === "hiring" || user?.role === "requester";
+            const isHiring = isHiringRole(user?.role);
             if (isHiring && (item.type === "job_application" || item.type === "job")) {
                 navigation.navigate("Applicants", { jobId, jobTitle: (data.jobTitle as string) || "Applicants" });
                 return;

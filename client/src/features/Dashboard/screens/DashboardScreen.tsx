@@ -17,6 +17,7 @@ import { StatsCard } from "@/components/StatsCard/StatsCard";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import { Fonts } from "@/theme";
+import { isHiringRole } from '@/utils/roles';
 
 const FREELANCER_ACTIVITY = [
     { id: "1", title: "New job application received", time: "2h ago", icon: "briefcase" as const, colorKey: "primary" as const },
@@ -40,7 +41,7 @@ export default function DashboardScreen() {
     const { user } = useApp();
     const navigation = useNavigation<any>();
 
-    const isHiring = user?.role === "hiring" || user?.role === "requester";
+    const isHiring = isHiringRole(user?.role);
     const topInsetOffset = Platform.OS === "ios" ? insets.top : 20;
 
     // Mock data based on role

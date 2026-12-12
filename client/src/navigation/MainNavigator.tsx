@@ -19,6 +19,7 @@ import { useApp } from '@/context/AppContext';
 import { MainTabParamList } from './types';
 import { withScreenBoundary } from '@/components/ErrorBoundary/withScreenBoundary';
 import { hapticSelection } from '@/utils/haptics';
+import { isHiringRole as checkHiringRole } from '@/utils/roles';
 
 const IOSTab = createNativeBottomTabNavigator<MainTabParamList>();
 const AndroidTab = createBottomTabNavigator<MainTabParamList>();
@@ -65,7 +66,7 @@ export const MainTabNavigator = () => {
     const isIOS = Platform.OS === 'ios';
     const [activeTab, setActiveTab] = useState<keyof MainTabParamList>('Feed');
     const [drawerVisible, setDrawerVisible] = useState(false);
-    const isHiringRole = user?.role === 'hiring' || user?.role === 'requester';
+    const isHiringRole = checkHiringRole(user?.role);
     const openCreate = (navigation: any) => openCreateFor(isHiringRole, navigation);
 
     return (

@@ -29,6 +29,7 @@ import { hapticSuccess } from "@/utils/haptics";
 import { apiClient } from "@/utils/apiClient";
 import { toast } from "@/components/AppFeedback";
 import { FlashList } from "@shopify/flash-list";
+import { isHiringRole as checkHiringRole } from '@/utils/roles';
 
 /** Most common categories/skills in what's loaded, so chips always match real results. */
 const MAX_FILTER_CHIPS = 8;
@@ -136,7 +137,7 @@ export default function HomeScreen() {
     const [draftBudgetMaxFilter, setDraftBudgetMaxFilter] = useState<number | null>(null);
     const jobsLoadRequestIdRef = useRef(0);
 
-    const isHiringRole = user?.role === "hiring" || user?.role === "requester";
+    const isHiringRole = checkHiringRole(user?.role);
 
     const loadFreelancers = useCallback(async () => {
         setIsLoadingFreelancers(true);

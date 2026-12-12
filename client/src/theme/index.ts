@@ -1,4 +1,9 @@
-import { COLORS_LIGHT } from './colors';
+import { COLORS_LIGHT, FONTS, FONT_SIZE, FONT_WEIGHT, LINE_HEIGHT, RADIUS, SIZE, SPACING } from './tokens.generated';
+
+/*
+ * Theme values come from design-tokens/tokens.mjs, shared with the website (website/).
+ * Change them there and run `node design-tokens/build.mjs`; don't hard-code new values here.
+ */
 
 /**
  * @deprecated Use the `useColors()` hook instead for theme-aware colors.
@@ -14,46 +19,17 @@ export const Colors = {
  * Heading typeface (Bricolage Grotesque). Body text stays on the system font.
  * Use instead of fontWeight: on Android a custom family plus fontWeight can fall back to the system font.
  */
-export const Fonts = {
-    heading: 'BricolageGrotesque-Bold',
-    headingHeavy: 'BricolageGrotesque-ExtraBold',
-};
+export const Fonts = FONTS;
 
-export const Spacing = {
-    xs: 4,
-    sm: 8,
-    base: 16,
-    md: 12,
-    lg: 20,
-    xl: 24,
-    '2xl': 32,
-    '3xl': 40,
-    '4xl': 48,
-};
+export const Spacing = SPACING;
 
 export const Typography = {
-    xs: 12,
-    sm: 14,
-    base: 16,
-    md: 18,
-    lg: 20,
-    xl: 24,
-    '2xl': 28,
-    '3xl': 32,
-    '4xl': 40,
-    bold: '700' as const,
-    semibold: '600' as const,
-    medium: '500' as const,
-    regular: '400' as const,
-    extrabold: '800' as const,
-    tight: 1.1,
-    relaxed: 1.5,
+    ...FONT_SIZE,
+    ...FONT_WEIGHT,
+    ...LINE_HEIGHT,
 };
 
-export const BorderRadius = {
-    xs: 4,
-    sm: 8,
-    md: 12,
-    lg: 16,
-    xl: 24,
-};
+export const BorderRadius = RADIUS;
+
+/** Fixed component sizes (button/input height, chip height, tab bar height). */
+export const Sizes = SIZE;
