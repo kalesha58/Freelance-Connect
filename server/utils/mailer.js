@@ -3,11 +3,17 @@ const { otpEmail, BRAND } = require('./emailTemplates');
 
 const parseSecure = (value) => String(value || '').toLowerCase() === 'true';
 
+const formatBrandFrom = (raw) => {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return '';
+    return trimmed.includes('<') ? trimmed : `${BRAND} <${trimmed}>`;
+};
+
 /** Sends through Resend when RESEND_API_KEY is set, otherwise through SMTP (older setup). */
 async function sendEmail({ to, subject, html, text }) {
     if (process.env.RESEND_API_KEY) {
-        const from = process.env.RESEND_FROM;
-        if (!from) throw new Error('RESEND_FROM must be set (e.g. "Kaam Hub Connect <noreply@thebasicx.in>").');
+        const from = formatBrandFrom(process.env.RESEND_FROM);
+        if (!from) throw new Error(`RESEND_FROM must be set (e.g. "${BRAND} <noreply@kaam-hub.com>").`);
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 15000);
         try {
@@ -40,13 +46,14 @@ async function sendEmail({ to, subject, html, text }) {
         secure: parseSecure(SMTP_SECURE),
         auth: { user: SMTP_USER, pass: SMTP_PASS },
     });
-    await transporter.sendMail({ from: process.env.SMTP_FROM || SMTP_USER, to, subject, html, text });
+    const from = formatBrandFrom(process.env.SMTP_FROM || SMTP_USER);
+    await transporter.sendMail({ from, to, subject, html, text });
 }
 
 const sendVerificationOtpEmail = async ({ to, otp, name }) => {
     const { html, text } = otpEmail({
         heading: 'Verify your email',
-        intro: `Welcome to ${BRAND}! Enter this code in the app to confirm your email address and finish setting up your account.`,
+        intro: `Welcome to ${BRAND}! Enter this code to confirm your email address and finish setting up your account.`,
         otp,
         name,
         footerNote: "If you didn't create an account, you can ignore this email.",
@@ -57,7 +64,7 @@ const sendVerificationOtpEmail = async ({ to, otp, name }) => {
 const sendPasswordResetOtpEmail = async ({ to, otp, name }) => {
     const { html, text } = otpEmail({
         heading: 'Reset your password',
-        intro: 'We received a request to reset your password. Enter this code in the app to choose a new one.',
+        intro: 'We received a request to reset your password. Enter this code to choose a new one.',
         otp,
         name,
         footerNote: "If you didn't ask to reset your password, you can ignore this email. Your password won't change.",

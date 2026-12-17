@@ -109,7 +109,7 @@ export default function TermsPage() {
                   For any questions regarding these Terms, please contact us:
                 </p>
                 <div className="mt-6 text-sm">
-                  <p><strong>Email:</strong> <a href="mailto:kaleshabox8@gmail.com" className="text-primary hover:underline">kaleshabox8@gmail.com</a></p>
+                  <p><strong>Email:</strong> <a href="mailto:support@kaam-hub.com" className="text-primary hover:underline">support@kaam-hub.com</a></p>
                 </div>
               </section>
             </div>

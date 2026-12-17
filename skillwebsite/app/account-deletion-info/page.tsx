@@ -7,7 +7,7 @@ export const metadata = {
   description: "How to delete your Kaam Hub Connect account and associated data in the app.",
 };
 
-const SUPPORT_EMAIL = "kaleshabox8@gmail.com";
+const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@kaam-hub.com";
 
 export default function AccountDeletionInfoPage() {
   return (

@@ -11,3 +11,4 @@ export const API_BASE_URL = (process.env.API_BASE_URL || "https://freelance-conn
 export const LEGAL_SITE_URL = (process.env.NEXT_PUBLIC_LEGAL_SITE_URL || "https://skill-link-portfolio.vercel.app").replace(/\/$/, "");
 export const TERMS_URL = `${LEGAL_SITE_URL}/terms`;
 export const PRIVACY_URL = `${LEGAL_SITE_URL}/privacy`;
+export const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@kaam-hub.com";

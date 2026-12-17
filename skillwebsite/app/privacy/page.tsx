@@ -156,7 +156,7 @@ export default function PrivacyPage() {
                   </div>
                   <div className="flex gap-4 rounded-xl border border-border p-4">
                     <div className="h-2 w-2 mt-2 shrink-0 rounded-full bg-primary" />
-                    <p className="text-sm"><strong>If you cannot access the app</strong>: Email <a href="mailto:kaleshabox8@gmail.com" className="text-primary hover:underline font-medium">kaleshabox8@gmail.com</a> for assistance.</p>
+                    <p className="text-sm"><strong>If you cannot access the app</strong>: Email <a href="mailto:support@kaam-hub.com" className="text-primary hover:underline font-medium">support@kaam-hub.com</a> for assistance.</p>
                   </div>
                 </div>
 
@@ -210,7 +210,7 @@ export default function PrivacyPage() {
                 </p>
                 <div className="mt-6 space-y-2 text-sm">
                   <p><strong>Account deletion (web):</strong> <a href="https://skill-link-portfolio.vercel.app/account-deletion-info" className="text-primary hover:underline">https://skill-link-portfolio.vercel.app/account-deletion-info</a></p>
-                  <p><strong>Email:</strong> <a href="mailto:kaleshabox8@gmail.com" className="text-primary hover:underline">kaleshabox8@gmail.com</a></p>
+                  <p><strong>Email:</strong> <a href="mailto:support@kaam-hub.com" className="text-primary hover:underline">support@kaam-hub.com</a></p>
                   <p><strong>Founder:</strong> Harsha</p>
                   <p><strong>Platform / Developer:</strong> Kaam Hub Connect</p>
                   <p><strong>Address:</strong> 171 Mahindra Luxuria, Pocharam, Sagareddy, Telangana, India - 502293</p>

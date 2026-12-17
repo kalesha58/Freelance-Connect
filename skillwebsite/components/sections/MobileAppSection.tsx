@@ -52,7 +52,7 @@ export function MobileAppSection() {
             <p className="mt-6 text-sm text-muted-foreground">
               Want updates?{" "}
               <a
-                href="mailto:kaleshabox8@gmail.com"
+                href="mailto:support@kaam-hub.com"
                 className="font-medium text-primary underline-offset-4 hover:underline"
               >
                 Email us

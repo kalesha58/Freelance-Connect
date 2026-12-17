@@ -53,7 +53,7 @@ export default function TermsScreen() {
         {
             title: "7. Your data and account deletion",
             body:
-                "You may delete your account and associated personal data at any time, whether you use Kaam Hub Connect as a freelancer or as a hiring partner. In the app, open Settings, tap Delete account, confirm, and enter your current password. Deletion takes effect immediately. More information is available at https://skill-link-portfolio.vercel.app/account-deletion-info. If you cannot access the app, you may email kaleshabox8@gmail.com for assistance. We may retain certain records only where required by law (for example, tax or accounting).",
+                "You may delete your account and associated personal data at any time, whether you use Kaam Hub Connect as a freelancer or as a hiring partner. In the app, open Settings, tap Delete account, confirm, and enter your current password. Deletion takes effect immediately. More information is available at https://skill-link-portfolio.vercel.app/account-deletion-info. If you cannot access the app, you may email support@kaam-hub.com for assistance. We may retain certain records only where required by law (for example, tax or accounting).",
         },
         {
             title: "8. Limitation of Liability",
@@ -95,7 +95,7 @@ export default function TermsScreen() {
                     <Text style={[styles.contactSecondaryDesc, { color: colors.mutedForeground }]}>
                         If you have any questions about our Terms of Service or Privacy Policy, please contact us at:
                     </Text>
-                    <Text style={[styles.contactEmailActionLabel, { color: colors.primary }]}>kaleshabox8@gmail.com</Text>
+                    <Text style={[styles.contactEmailActionLabel, { color: colors.primary }]}>support@kaam-hub.com</Text>
                 </View>
             </ScrollView>
         </View>

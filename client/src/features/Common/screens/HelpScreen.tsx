@@ -38,7 +38,7 @@ export default function HelpScreen() {
 
     const topInsetOffset = Platform.OS === "ios" ? insets.top : 20;
 
-    const SUPPORT_EMAIL = "kaleshabox8@gmail.com";
+    const SUPPORT_EMAIL = "support@kaam-hub.com";
 
     const openMail = (subject: string) => {
         const url = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`;
