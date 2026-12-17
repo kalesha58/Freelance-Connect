@@ -3,7 +3,6 @@
 import { useState, type ReactNode } from "react";
 import { api, errorMessage } from "../../lib/client-api";
 import { useSession } from "../session/SessionProvider";
-import { AppOnlyAction } from "./AppOnlyAction";
 import { CommentsPanel } from "./CommentsPanel";
 import { Icon } from "./icons";
 import { SignInSheet } from "./SignInSheet";
@@ -28,7 +27,7 @@ export function PostSocial({
   canInteract: boolean;
   children?: ReactNode;
 }) {
-  const { user } = useSession();
+  const { user, setUser } = useSession();
   const [likes, setLikes] = useState(initialLikes);
   const [count, setCount] = useState(commentsCount);
   const [open, setOpen] = useState(false);
@@ -36,7 +35,10 @@ export function PostSocial({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [shared, setShared] = useState(false);
+  const [saving, setSaving] = useState(false);
   const liked = !!user && likes.includes(user._id);
+  const savedPosts = (user?.savedPosts ?? []).map(String);
+  const isSaved = savedPosts.includes(postId);
   const iconBtn = "flex h-10 w-10 items-center justify-center rounded-chip text-foreground transition-colors hover:bg-muted";
 
   async function toggleLike() {
@@ -71,6 +73,23 @@ export function PostSocial({
     }
   }
 
+  async function toggleSave() {
+    if (!user) return setSignIn("save posts");
+    if (saving) return;
+    const prev = savedPosts;
+    const next = isSaved ? prev.filter((id) => id !== postId) : [...prev, postId];
+    setSaving(true);
+    setUser({ ...user, savedPosts: next });
+    try {
+      await api("profile", { method: "PUT", body: { savedPosts: next } });
+    } catch {
+      setUser({ ...user, savedPosts: prev });
+      setError("Couldn't save this post.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <>
       <div className="flex items-center justify-between px-2 pt-1">
@@ -90,9 +109,15 @@ export function PostSocial({
           </button>
           {shared ? <span className="self-center text-xs font-semibold text-success">Link copied</span> : null}
         </div>
-        <AppOnlyAction action="save posts" variant="icon" className={iconBtn} ariaLabel="Save post">
-          <Icon name="bookmark" size={22} />
-        </AppOnlyAction>
+        <button
+          type="button"
+          onClick={toggleSave}
+          aria-pressed={isSaved}
+          aria-label={isSaved ? "Unsave post" : "Save post"}
+          className={iconBtn}
+        >
+          <Icon name="bookmark" size={22} className={isSaved ? "fill-primary text-primary" : undefined} />
+        </button>
       </div>
 
       <div className="px-4 pb-4">
