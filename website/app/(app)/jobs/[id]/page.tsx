@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { AppOnlyAction } from "../../../../components/app/AppOnlyAction";
+import { JobActions } from "../../../../components/app/JobActions";
 import { Avatar } from "../../../../components/app/Avatar";
 import { Icon } from "../../../../components/app/icons";
 import { RelativeTime } from "../../../../components/app/RelativeTime";
@@ -102,18 +102,7 @@ async function JobDetail({ params }: { params: Params }) {
         </Section>
       ) : null}
 
-      {!isClosed ? (
-        <div className="sticky bottom-0 z-10 border-t border-border bg-card/95 px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] backdrop-blur lg:bottom-0 lg:rounded-b-card lg:border-x lg:border-b">
-          <div className="flex gap-2">
-            <AppOnlyAction action="save this job" variant="outline" size="icon" ariaLabel="Save job">
-              <Icon name="bookmark" />
-            </AppOnlyAction>
-            <AppOnlyAction action="apply for this job" className="flex-1">
-              Apply now
-            </AppOnlyAction>
-          </div>
-        </div>
-      ) : null}
+      <JobActions jobId={job._id} jobTitle={job.title} clientId={job.clientId} isClosed={isClosed} />
     </>
   );
 }

@@ -9,3 +9,4 @@ export type { ITabBarItem } from "./TabBar";
 export { Sheet } from "./Sheet";
 export { Switch } from "./Switch";
 export { Textarea, Select, TagInput } from "./Field";
+export { FormAlert } from "../auth/AuthShell";

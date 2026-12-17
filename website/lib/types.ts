@@ -94,4 +94,30 @@ export interface Me extends PublicUser {
   referralCode?: string;
   notificationPrefs?: { jobAlerts?: boolean; messages?: boolean; activity?: boolean };
   isAvailableForHire?: boolean;
+  savedJobs?: string[];
+  savedPosts?: string[];
+}
+
+export interface TimelineEvent {
+  type: string;
+  at: string;
+}
+
+export interface JobApplication {
+  _id: string;
+  jobId: string | Job;
+  applicantId: string;
+  applicantName?: string;
+  applicantAvatar?: string;
+  status: "pending" | "shortlisted" | "hired" | "rejected" | "withdrawn";
+  coverLetter?: string;
+  bidAmount?: number;
+  deliveryDays?: number;
+  workStatus?: "in_progress" | "completed";
+  completedAt?: string;
+  reviewedByClient?: boolean;
+  reviewedByFreelancer?: boolean;
+  declineReason?: string;
+  createdAt: string;
+  timeline?: TimelineEvent[];
 }

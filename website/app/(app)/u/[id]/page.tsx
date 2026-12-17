@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AppOnlyAction } from "../../../../components/app/AppOnlyAction";
+import { ProfileActions } from "../../../../components/app/ProfileActions";
 import { Avatar } from "../../../../components/app/Avatar";
 import { Icon } from "../../../../components/app/icons";
 import { RelativeTime } from "../../../../components/app/RelativeTime";
@@ -91,22 +91,7 @@ async function Profile({ params }: { params: Params }) {
             ))}
           </div>
 
-          <div className="mt-4 flex gap-2">
-            {freelancer ? (
-              <>
-                <AppOnlyAction action={`invite ${user.name} to apply`} className="flex-1">
-                  Invite to apply
-                </AppOnlyAction>
-                <AppOnlyAction action={`message ${user.name}`} variant="outline" className="flex-1">
-                  Message
-                </AppOnlyAction>
-              </>
-            ) : (
-              <AppOnlyAction action={`message ${user.name}`} variant="outline" className="flex-1">
-                Message
-              </AppOnlyAction>
-            )}
-          </div>
+          <ProfileActions targetId={user._id} targetName={user.name} isTargetFreelancer={freelancer} />
         </div>
       </section>
 
