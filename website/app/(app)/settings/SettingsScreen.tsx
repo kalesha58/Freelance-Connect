@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AppOnlyAction } from "../../../components/app/AppOnlyAction";
 import { Icon } from "../../../components/app/icons";
 import { FormAlert } from "../../../components/auth/AuthShell";
 import { SettingRow, SettingSection } from "../../../components/settings/SettingRow";
@@ -99,12 +98,8 @@ export function SettingsScreen() {
       </SettingSection>
 
       <SettingSection title="Plans and payments">
-        <AppOnlyAction action="manage your subscription" variant="icon" className="block w-full">
-          <SettingRow icon="zap" label="Subscription" right={<Icon name="chevronRight" size={18} className="text-muted-foreground" />} />
-        </AppOnlyAction>
-        <AppOnlyAction action="invite friends and earn rewards" variant="icon" className="block w-full">
-          <SettingRow icon="gift" label="Invite friends" right={<Icon name="chevronRight" size={18} className="text-muted-foreground" />} />
-        </AppOnlyAction>
+        <SettingRow icon="zap" label="Subscription" href="/settings/subscription" />
+        <SettingRow icon="gift" label="Invite friends" href="/settings/referrals" />
       </SettingSection>
 
       <SettingSection title="Notifications">
@@ -123,12 +118,8 @@ export function SettingsScreen() {
       </SettingSection>
 
       <SettingSection title="Help and legal">
-        <AppOnlyAction action="get help from our team" variant="icon" className="block w-full">
-          <SettingRow icon="helpCircle" label="Help" right={<Icon name="chevronRight" size={18} className="text-muted-foreground" />} />
-        </AppOnlyAction>
-        <AppOnlyAction action="report a problem" variant="icon" className="block w-full">
-          <SettingRow icon="flag" label="Report a problem" right={<Icon name="chevronRight" size={18} className="text-muted-foreground" />} />
-        </AppOnlyAction>
+        <SettingRow icon="helpCircle" label="Help" href="/settings/help" />
+        <SettingRow icon="flag" label="Report a problem" href="/settings/report" />
         <SettingRow icon="fileText" label="Terms of service" href={TERMS_URL} external />
       </SettingSection>
 
